@@ -1,31 +1,31 @@
 #version 440
-// Pounceling: 24 yuvarlak hacim tek bir yumuşak yüzeyde erir. Işın yalnızca z boyunca ilerler (ortografik).
-// Mürekkep çizgisi, ışının bir yüzeyin yanından geçerken gördüğü en kısa mesafeden doğar; bu yüzden
-// hem dış hatta hem de öndeki uzvun arkadaki gövdeye bindiği yerde kendiliğinden oluşur.
+// The cat is one soft surface melted together from round volumes. Rays only travel along z (orthographic).
+// The ink line comes from the shortest distance a ray saw while passing a surface, so it appears by itself
+// both on the outline and wherever a nearer limb overlaps the body behind it.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
-    float unit;      // bir pikselin birim karşılığı
+    float unit;      // size of one pixel in cat units
     float extent;
     float ground;
     mat4 p0; mat4 p1; mat4 p2; mat4 p3; mat4 p4; mat4 p5;
     mat4 p6; mat4 p7; mat4 p8; mat4 p9; mat4 p10; mat4 p11;
     mat4 head; mat4 body;
     vec4 neck; vec4 axis; vec4 shadow;
-    vec4 face;       // göz, ağız, mutlu, iri
-    vec4 misc;       // zaman, sersem, hız, çizgi
+    vec4 face;       // eye, mouth, happy, wide
+    vec4 misc;       // time, dizzy, running, pen
     vec4 fur; vec4 shade; vec4 light; vec4 mark; vec4 collar; vec4 ink; vec4 eyec;
-    vec4 shape;      // baş, kulak boyu, kulak eni, kuyruk boyu
-    vec4 pat;        // çizgi, benek, maske, çorap
-    vec4 pat2;       // halka, kuyruk ucu (0 yok, 1 desen, 2 açık), erime, örnek sayısı
+    vec4 shape;      // head, ear length, ear width, tail length
+    vec4 pat;        // stripes, spots, mask, socks
+    vec4 pat2;       // rings, tail tip (0 none, 1 mark, 2 belly), melt, samples
 };
 
 vec4 A[24];
 vec4 B[24];
-vec4 T[12];            // kuyruk eğrisinin noktaları: konum, yarıçap
-vec4 tailBall;         // kuyruğu saran küre; uzaktaki nokta için eğriye bakılmaz
+vec4 T[12];            // points of the tail curve: position, radius
+vec4 tailBall;         // sphere around the tail, so far points skip the curve
 
 float cone(vec3 p, int i) {
     vec3 pa = p - A[i].xyz, ba = B[i].xyz - A[i].xyz;
@@ -33,7 +33,7 @@ float cone(vec3 p, int i) {
     return length(pa - ba * h) - mix(A[i].w, B[i].w, h);
 }
 float smin(float a, float b, float k) {
-    k *= pat2.z;                       // erime 0 iken hacimler tek tek görünür (sitedeki gösterim)
+    k *= pat2.z;                       // at 0 every volume stands alone
     if (k < 0.01) return min(a, b);
     float h = max(k - abs(a - b), 0.0) / k;
     return min(a, b) - h * h * h * k * (1.0 / 6.0);
@@ -54,8 +54,7 @@ float dSkull(vec3 p) {
     return smin(d, ellipsoid(m, vec3(4.0, 3.5, 4.0)), 3.0) * shape.x;
 }
 float dEars(vec3 p) { return min(cone(p, 21), cone(p, 22)); }
-float dLeg(vec3 p, int i) { return smin(smin(cone(p, 3 + i), cone(p, 7 + i), 4.0), cone(p, 11 + i), 2.5); }
-// Kuyruk: (uzaklık, kökten uca 0..1). Önce kırık çizgide en yakın yer, sonra o yerdeki yumuşak eğri.
+// Tail: (distance, 0..1 from root to tip). Nearest place on the polyline first, then the smooth curve there.
 vec2 tailAt(vec3 p) {
     float far = length(p - tailBall.xyz) - tailBall.w;
     if (far > 7.0) return vec2(far, 0.5);
@@ -77,26 +76,30 @@ vec2 tailAt(vec3 p) {
     vec4 at = mix(mix(m0, k, t), mix(k, m1, t), t);
     return vec2(length(p - at.xyz) - at.w, s / 11.0);
 }
+// Distances to the separate parts, left behind by the last map() call; material() reads them.
+float gTrunk, gSkull, gEars, gTail, gAlong, gLeg, gPaw;
+
+// map() is called from a single place in the whole shader. The Windows compiler expands every call in full,
+// so each extra call site costs seconds before the cat first appears.
 float map(vec3 p) {
-    float d = dTrunk(p);
+    gTrunk = dTrunk(p);
     vec2 tl = tailAt(p);
-    d = smin(d, tl.x, mix(6.0, 0.7, smoothstep(0.02, 0.2, tl.y)));      // yalnız kökte erir, sonra ayrı durur
-    float hind = min(dLeg(p, 2), dLeg(p, 3));
-    float fore = min(dLeg(p, 0), dLeg(p, 1));
+    gTail = tl.x; gAlong = tl.y;
+    float d = smin(gTrunk, tl.x, mix(6.0, 0.7, smoothstep(0.02, 0.2, tl.y)));     // melts at the root only, then stands apart
+    gLeg = 1e3; gPaw = 1e3;
+    float fore = 1e3, hind = 1e3;
+    for (int i = 0; i < 4; i++) {
+        float a = cone(p, 3 + i), b = cone(p, 7 + i), c = cone(p, 11 + i);
+        float l = smin(smin(a, b, 4.0), c, 2.5);
+        gLeg = min(gLeg, min(a, b)); gPaw = min(gPaw, c);
+        if (i < 2) fore = min(fore, l); else hind = min(hind, l);
+    }
     d = smin(d, hind, 6.0);
     d = smin(d, fore, 4.5);
-    d = smin(d, smin(dSkull(p), dEars(p), 2.6), 2.2);
+    gSkull = dSkull(p); gEars = dEars(p);
+    d = smin(d, smin(gSkull, gEars, 2.6), 2.2);
     if (A[23].w > 0.1) d = min(d, cone(p, 23));
     return d;
-}
-// Döngüler bilerek: map() her çağrı yerinde açılır, Windows'un derleyicisi az çağrı yeri ister.
-vec3 normalAt(vec3 p) {
-    vec3 n = vec3(0.0);
-    for (int i = 0; i < 4; i++) {
-        vec3 e = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
-        n += e * map(p + 0.2 * e);
-    }
-    return normalize(n);
 }
 float band(float d, float w) { return 1.0 - smoothstep(w - unit * 0.6, w + unit * 0.6, d); }
 float seg(vec2 p, vec2 a, vec2 b) {
@@ -104,7 +107,7 @@ float seg(vec2 p, vec2 a, vec2 b) {
     return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
 }
 
-// Çizgi kalınlığı: ışığa bakan yanda ince, altta ve arkada kalın; zamanla ağır ağır nefes alır.
+// Pen width: thin on the lit side, thick below and behind, slowly breathing over time.
 float penWidth(vec2 n, vec3 p) {
     float dir = 0.5 - 0.5 * dot(n, normalize(vec2(-0.45, 0.9)));
     float a = atan(n.y, n.x);
@@ -114,26 +117,26 @@ float penWidth(vec2 n, vec3 p) {
 
 vec3 paintFace(vec3 q, vec3 c) {
     float front = smoothstep(1.5, 4.0, q.x);
-    float hl = head[2].x;                         // parıltı ekranda hep aynı yanda dursun
-    // alın çizgileri
+    float hl = head[2].x;                         // keep the glint on the same side of the screen
+    // forehead stripes
     for (int i = -1; i <= 1; i++) {
         float z = float(i) * 4.0;
         float w = 1.15 * smoothstep(4.2, 9.0, q.y) * (1.0 - smoothstep(10.5, 13.0, q.y + abs(float(i)) * 1.2));
         c = mix(c, mark.rgb, band(abs(q.z - z * (0.75 + q.y * 0.03)), w) * step(0.05, w) * pat.x * smoothstep(-6.0, -3.0, q.x));
     }
-    // maske: yanaklardan alna doğru incelen açık yüz
+    // mask: a light face that narrows from the cheeks to the forehead
     if (pat.z > 0.01) {
         float cut = 2.2 + 3.0 * smoothstep(4.0, 12.0, abs(q.z)) - 9.0 * (1.0 - pat.z);
         float mk = max(q.y - cut, 4.0 - abs(q.z) - max(1.0 - q.y, 0.0) * 1.6);
         c = mix(c, light.rgb, band(mk, 0.0) * smoothstep(-1.0, 1.5, q.x));
     }
-    // burun çevresi
+    // muzzle
     float mz = length((vec2(abs(q.z) - 2.4, q.y + 4.9)) / vec2(5.0, 4.3)) - 1.0;
     c = mix(c, light.rgb, band(mz * 4.2, 0.0) * front);
-    // yanak
+    // cheeks
     float bl = length(vec2(abs(q.z) - 10.2, (q.y + 4.0) * 1.5));
     c = mix(c, vec3(0.94, 0.47, 0.41), (1.0 - smoothstep(1.4, 3.4, bl)) * 0.5 * front);
-    // gözler
+    // eyes
     vec2 e = vec2(abs(q.z) - 6.6, q.y - 0.4);
     float sgn = q.z < 0.0 ? -1.0 : 1.0;
     if (misc.y > 0.01) {
@@ -150,12 +153,12 @@ vec3 paintFace(vec3 q, vec3 c) {
     ec = mix(ec, vec3(1.0), band(length(g), 1.15));
     ec = mix(ec, vec3(1.0), band(length(g + vec2(hl * 1.9, 2.5 * open)), 0.5) * 0.8);
     c = mix(c, ec, eyeA * front * (1.0 - misc.y));
-    // kapalı göz: mutluyken yukarı, kırparken aşağı kavis
+    // closed eye: curves up when happy, down in a blink
     float bow = mix(-0.11, 0.17, face.z);
     float ld = abs(e.y + bow * e.x * e.x - bow * 4.0) - (0.62 - 0.06 * abs(e.x));
     float la = band(ld, 0.0) * band(abs(e.x), 2.9) * (1.0 - smoothstep(0.12, 0.34, open));
     c = mix(c, ink.rgb, la * front * (1.0 - misc.y));
-    // ağız ve burun
+    // mouth and nose
     float mo = face.y;
     vec2 m = vec2(q.z, q.y + 5.9);
     vec2 mr = vec2(2.0 + mo * 1.2, 0.3 + mo * 3.6);
@@ -171,14 +174,7 @@ vec3 paintFace(vec3 q, vec3 c) {
 }
 
 vec3 material(vec3 p, vec3 n) {
-    float trunk = dTrunk(p), skull = dSkull(p), ears = dEars(p);
-    vec2 tl = tailAt(p);
-    float tail = tl.x;
-    float leg = 1e3, paw = 1e3;
-    for (int i = 0; i < 4; i++) {
-        paw = min(paw, cone(p, 11 + i));
-        leg = min(leg, min(cone(p, 3 + i), cone(p, 7 + i)));
-    }
+    float trunk = gTrunk, skull = gSkull, ears = gEars, tail = gTail, leg = gLeg, paw = gPaw;
     if (A[23].w > 0.1 && cone(p, 23) < 0.12) {
         vec3 c = mix(vec3(0.97, 0.79, 0.28), vec3(0.85, 0.6, 0.16), smoothstep(0.1, -0.3, n.y));
         return mix(c, ink.rgb, band(length(p.xy - A[23].xy + vec2(0.0, 1.0)), 0.7));
@@ -189,38 +185,38 @@ vec3 material(vec3 p, vec3 n) {
     float headish = smoothstep(-1.0, 1.0, trunk - min(skull, ears));
     vec3 c = fur.rgb;
 
-    // karın ve göğüs
+    // belly and chest
     float belly = smoothstep(0.34, 0.46, -nb.y + max(nb.x, 0.0) * 0.6 - max(-nb.x, 0.0) * 0.9);
     belly *= (1.0 - headish) * smoothstep(-2.6, 0.4, min(leg, tail) - trunk);
     c = mix(c, light.rgb, belly);
-    // sırt çizgileri
+    // back stripes
     float up = smoothstep(0.05, 0.8, nb.y);
     for (int i = 0; i < 4; i++) {
         float x = -13.0 + float(i) * 6.4 + 1.5 * (1.0 - nb.y);
         c = mix(c, mark.rgb, band(abs(pb.x - x), 1.5 * up) * step(0.08, up) * pat.x * (1.0 - headish) * smoothstep(-0.5, 1.0, min(leg, tail) - trunk));
     }
-    // benekler: gövde koordinatında dağınık yuvarlaklar
+    // spots scattered in body coordinates
     if (pat.y > 0.01) {
         for (int i = 0; i < 9; i++) {
             float k = float(i);
-            float a = sin(k * 4.1) * 1.75;                     // sırttan yanlara dağılır, karna inmez
+            float a = sin(k * 4.1) * 1.75;                     // from the back to the sides, never on the belly
             vec2 skin = normalize(pb.yz + 1e-4) * 12.0;
             vec3 v = vec3(pb.x + 15.0 - 29.0 * fract(k * 7.3 / 29.0), skin - 12.0 * vec2(cos(a), sin(a)));
             float sp = length(v) - (3.3 + 1.0 * sin(k * 3.7)) * pat.y;
             c = mix(c, mark.rgb, band(sp, 0.0) * (1.0 - headish) * smoothstep(-0.5, 1.0, min(leg, tail) - trunk));
         }
     }
-    // kuyruk halkaları ve ucu
+    // tail rings and tip
     if (tail < trunk && tail < leg && tail < skull) {
         float len = 47.0 * shape.w;
-        float ring = band(abs(tl.y - 0.6) * len, 1.5) + band(abs(tl.y - 0.42) * len, 1.4);
+        float ring = band(abs(gAlong - 0.6) * len, 1.5) + band(abs(gAlong - 0.42) * len, 1.4);
         c = mix(c, mark.rgb, clamp(ring, 0.0, 1.0) * pat2.x);
-        c = mix(c, pat2.y > 1.5 ? light.rgb : mark.rgb, band((0.76 - tl.y) * len, 0.0) * step(0.5, pat2.y));
+        c = mix(c, pat2.y > 1.5 ? light.rgb : mark.rgb, band((0.76 - gAlong) * len, 0.0) * step(0.5, pat2.y));
     }
-    // çoraplar
+    // socks
     c = mix(c, light.rgb, smoothstep(0.5, -0.1, paw - 0.05) * step(paw, min(trunk, min(skull, tail)) + 0.6) * pat.w);
 
-    // tasma
+    // collar
     vec3 nk = p - neck.xyz;
     float along = dot(nk, axis.xyz);
     float near = 1.0 - smoothstep(13.5, 15.5, length(nk));
@@ -232,7 +228,7 @@ vec3 material(vec3 p, vec3 n) {
         vec3 q = toHead(p);
         vec3 h = ears < skull - 0.3 ? c : paintFace(q, fur.rgb);
         vec3 nh = vec3(dot(n, head[0].xyz), dot(n, head[1].xyz), dot(n, head[2].xyz));
-        float et = (q.y - 7.0) / (11.6 * shape.y);                 // kulak boyunca 0..1
+        float et = (q.y - 7.0) / (11.6 * shape.y);                 // 0..1 along the ear
         float lat = abs(abs(q.z) - 8.2 - et * 3.1);
         float inner = smoothstep(0.1, 0.4, nh.x) * smoothstep(-2.0, -0.5, q.x) * smoothstep(9.6, 10.6, q.y)
                     * band(lat, 3.0 * shape.z * clamp((0.98 - et) / 0.73, 0.0, 1.0));
@@ -244,7 +240,7 @@ vec3 material(vec3 p, vec3 n) {
 
 vec4 over(vec4 top, vec4 under) { return top + under * (1.0 - top.a); }
 
-// Gövdenin ekrandaki izine kaba uzaklık: boş pikselde ışın hiç yürütülmez.
+// Rough screen distance to the body: empty pixels never march a ray.
 float footprint(vec2 s) {
     float d = length(s - head[3].xy) - 17.5 * shape.x;
     for (int i = 0; i < 24; i++) {
@@ -252,7 +248,7 @@ float footprint(vec2 s) {
         float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
         d = min(d, length(pa - ba * h) - max(A[i].w, B[i].w));
     }
-    for (int i = 1; i < 10; i += 2) {              // kuyruk noktalarının çiftler arasında kalan parçaları
+    for (int i = 1; i < 10; i += 2) {              // tail pieces between the point pairs
         vec2 pa = s - T[i].xy, ba = T[i + 1].xy - T[i].xy;
         float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
         d = min(d, length(pa - ba * h) - max(T[i].w, T[i + 1].w));
@@ -260,55 +256,67 @@ float footprint(vec2 s) {
     return d;
 }
 
+// One loop, five jobs: march the ray, sharpen the closest near miss, take its direction, take the normal,
+// then look at the surface point itself.
 vec4 trace(vec2 s, bool empty) {
+    const int MARCH = 0, NEAR = 1, EDGE = 2, NORMAL = 3, PAINT = 4;
     float z = 58.0, prev = 1e3, prevZ = z;
-    float inkA = 0.0, inkZ = 0.0, near = 1e3, nearZ = 0.0;
+    float near = 1e3, nearZ = 0.0, inkA = 0.0, h = 0.0;
     bool hit = false;
     float limit = misc.w * 2.0 + unit;
-    for (int i = 0; i < 110 && !empty; i++) {
-        vec3 p = vec3(s, z);
-        float d = map(p);
-        if (d < 0.02) { hit = true; break; }
-        if (d > prev && prev < limit && prevZ < 57.0 && prev < near) { near = prev; nearZ = prevZ; }
-        prev = d; prevZ = z;
-        z -= max(d * 0.9, 0.05);
-        if (z < -58.0) break;
-    }
-    if (near < limit) {
-        // en yakın geçişi keskinleştir, yoksa çizgi kenarı adım adım titrer
-        float h = max(near * 0.9, 0.3);
-        for (int i = 0; i < 8; i++) {
-            float side = (i & 1) == 0 ? h : -h;
-            float a = map(vec3(s, nearZ + side));
-            if (a < near) { nearZ += side; near = a; }
-            if ((i & 1) == 1) h *= 0.5;
-        }
-        vec3 p = vec3(s, nearZ);
-        vec2 n = vec2(0.0);
-        for (int i = 0; i < 4; i++) {
-            vec2 e = i < 2 ? vec2(i == 0 ? 1.0 : -1.0, 0.0) : vec2(0.0, i == 2 ? 1.0 : -1.0);
-            n += e * map(p + vec3(0.2 * e, 0.0));
-        }
-        n /= max(length(n), 1e-4);
-        float w = penWidth(n, p);
-        if (hit) w *= 0.8 * smoothstep(1.2, 7.0, nearZ - z);     // uzuv gövdeye eridikçe çizgi incelip kaybolur
-        inkA = (1.0 - smoothstep(w - unit * 0.75, w + unit * 0.75, near)) * smoothstep(0.0, unit, w);
-    }
+    int job = MARCH, k = 0;
+    vec3 n = vec3(0.0);
     vec4 col = vec4(0.0);
-    if (hit) {
-        vec3 p = vec3(s, z), n = normalAt(p);
-        vec3 c = material(p, n);
-        float l = dot(n, normalize(vec3(-0.42, 0.8, 0.45)));
-        vec3 dark = c * (shade.rgb / max(fur.rgb, vec3(0.05)));
-        c = mix(dark, c, smoothstep(-0.32, 0.02, l));
-        c = mix(c, min(c * 1.07 + 0.02, vec3(1.0)), smoothstep(0.72, 0.9, l) * 0.8);
-        col = vec4(c, 1.0);
+    for (int i = 0; i < 130 && !empty; i++) {
+        vec3 e = vec3(0.0), p = vec3(s, z);
+        if (job == NEAR) p.z = nearZ + ((k & 1) == 0 ? h : -h);
+        else if (job == EDGE) { e.xy = k < 2 ? vec2(k == 0 ? 1.0 : -1.0, 0.0) : vec2(0.0, k == 2 ? 1.0 : -1.0); p = vec3(s, nearZ) + 0.2 * e; }
+        else if (job == NORMAL) { e = 0.5773 * (2.0 * vec3(float(((k + 3) >> 1) & 1), float((k >> 1) & 1), float(k & 1)) - 1.0); p += 0.2 * e; }
+        float d = map(p);
+        bool done = false;
+        if (job == MARCH) {
+            if (d < 0.02) { hit = true; done = true; }
+            else {
+                if (d > prev && prev < limit && prevZ < 57.0 && prev < near) { near = prev; nearZ = prevZ; }
+                prev = d; prevZ = z;
+                z -= max(d * 0.9, 0.05);
+                done = z < -58.0 || i > 108;
+            }
+            if (done) {
+                job = near < limit ? NEAR : hit ? NORMAL : -1;
+                h = max(near * 0.9, 0.3);                    // without sharpening, the line edge would shimmer in steps
+            }
+        } else if (job == NEAR) {
+            if (d < near) { nearZ = p.z; near = d; }
+            if ((k & 1) == 1) h *= 0.5;
+            if (++k == 8) { job = EDGE; k = 0; }
+        } else if (job == EDGE) {
+            n += e * d;
+            if (++k == 4) {
+                float w = penWidth(n.xy / max(length(n.xy), 1e-4), vec3(s, nearZ));
+                if (hit) w *= 0.8 * smoothstep(1.2, 7.0, nearZ - z);     // the line thins out where a limb melts into the body
+                inkA = (1.0 - smoothstep(w - unit * 0.75, w + unit * 0.75, near)) * smoothstep(0.0, unit, w);
+                job = hit ? NORMAL : -1; k = 0; n = vec3(0.0);
+            }
+        } else if (job == NORMAL) {
+            n += e * d;
+            if (++k == 4) { n = normalize(n); job = PAINT; }
+        } else {
+            vec3 c = material(p, n);
+            float l = dot(n, normalize(vec3(-0.42, 0.8, 0.45)));
+            vec3 dark = c * (shade.rgb / max(fur.rgb, vec3(0.05)));
+            c = mix(dark, c, smoothstep(-0.32, 0.02, l));
+            c = mix(c, min(c * 1.07 + 0.02, vec3(1.0)), smoothstep(0.72, 0.9, l) * 0.8);
+            col = vec4(c, 1.0);
+            break;
+        }
+        if (job < 0) break;
     }
     col = over(vec4(ink.rgb, 1.0) * inkA, col);
 
-    // bıyıklar
+    // whiskers
     for (int k = 0; k < 4; k++) {
-        float sd = k < 2 ? 1.0 : -1.0, r = float(k % 2);
+        float sd = k < 2 ? 1.0 : -1.0, r = float(k & 1);
         vec3 a = head[3].xyz + (head[0].xyz * 9.5 + head[1].xyz * (-4.0 - r * 1.8) + head[2].xyz * sd * 7.6) * shape.x;
         float sway = sin(misc.x * 2.0 + float(k)) * 0.5;
         vec3 b = head[3].xyz + (head[0].xyz * 8.0 + head[1].xyz * (-2.6 - r * 4.2 + sway) + head[2].xyz * sd * 20.0) * shape.x;
@@ -317,7 +325,7 @@ vec4 trace(vec2 s, bool empty) {
         float d = length(s - a.xy - (b.xy - a.xy) * h - vec2(0.0, sin(h * 3.14) * 0.6));
         col = over(vec4(ink.rgb, 1.0) * band(d, 0.42 * (1.0 - h * 0.75)) * 0.75 * vis, col);
     }
-    // gölge
+    // shadow
     vec2 g = (s - vec2(shadow.x, shadow.y)) / vec2(shadow.z, shadow.z * 0.34);
     float sh = (1.0 - smoothstep(0.55, 1.05, length(g))) * 0.2 * shadow.w;
     return over(col, vec4(vec3(0.07, 0.04, 0.03) * sh, sh));
@@ -345,11 +353,11 @@ void main() {
     vec2 s = vec2(qt_TexCoord0.x - 0.5, ground - qt_TexCoord0.y) * 2.0 * extent;
     bool empty = footprint(s) > misc.w * 2.0 + 5.0;
     vec4 c = vec4(0.0);
-    for (int i = 0; i < 4; i++) {                   // döndürülmüş ızgarada dört örnek
+    for (int i = 0; i < 4; i++) {                   // four samples on a rotated grid
         vec2 o = i == 0 ? vec2(0.125, 0.375) : i == 1 ? vec2(-0.375, 0.125) : i == 2 ? vec2(0.375, -0.125) : vec2(-0.125, -0.375);
         if (pat2.w < 2.0) o = vec2(0.0);
         c += trace(s + unit * o, empty);
-        if (float(i) + 1.5 > pat2.w) break;                       // zayıf ekran kartında tek örnek
+        if (float(i) + 1.5 > pat2.w) break;                       // one sample on weak graphics cards
     }
     fragColor = c / clamp(pat2.w, 1.0, 4.0) * qt_Opacity;
 }
