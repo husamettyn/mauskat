@@ -1,4 +1,4 @@
-"""Kalıcı ayarlar ve ayar penceresi."""
+"""Persistent settings and the settings window."""
 import json
 import os
 import time
@@ -26,7 +26,7 @@ def config_dir():
     return os.path.join(config_home(), "pounceling")
 
 
-# config klasöründeki characters/ de okunur: karakterini PR açmadan kendi bilgisayarında dene
+# characters/ in the config folder is read too: try your character locally before opening a PR
 CAST = load_all(os.path.join(config_dir(), "characters"))
 
 
@@ -34,7 +34,7 @@ class Settings(dict):
     def __init__(self):
         super().__init__(DEFAULTS)
         self.path = os.path.join(config_dir(), "settings.json")
-        old = os.path.join(config_home(), "patimlec", "ayarlar.json")      # projenin eski adından geçiş
+        old = os.path.join(config_home(), "patimlec", "ayarlar.json")      # migration from the project's old name
         try:
             with open(self.path if os.path.exists(self.path) else old, encoding="utf-8") as f:
                 self.update({k: v for k, v in json.load(f).items()
@@ -54,13 +54,13 @@ class Settings(dict):
 
 
 def app_icon(coat=DEFAULT):
-    """Simgeler tests/studio.py icons ile aynı shader'dan üretilir."""
+    """The icons come from the same shader, made with tests/studio.py icons."""
     p = os.path.join(HERE, "icons", f"{coat}.png")
     return QIcon(p if os.path.exists(p) else os.path.join(HERE, "icons", f"{DEFAULT}.png"))
 
 
 class FxItem(QQuickPaintedItem):
-    """Kedinin üstündeki toz, z ve kalpler; imleç gizliyken de tıklama noktası."""
+    """Dust, z's and hearts over the cat, and the click dot while the cursor is hidden."""
 
     def __init__(self, parent, cat, st, dot=lambda: None):
         super().__init__(parent)
@@ -83,7 +83,7 @@ class FxItem(QQuickPaintedItem):
 
 
 def place(item, fx, cat, coat, x, y, dpr):
-    """Kediyi (x, y) ayak noktasına koyar; efekt katmanı yalnızca gerekince çizilir."""
+    """Puts the cat's feet at (x, y); the effects layer is drawn only when needed."""
     size = 2 * EXTENT * cat.scale
     at = QPointF(x - size / 2, y - size * GROUND)
     item.setSize(QSizeF(size, size))
@@ -98,7 +98,7 @@ def place(item, fx, cat, coat, x, y, dpr):
 
 
 class Preview(QQuickWidget):
-    """Kedi burada büyük boyda yaşar ve pencere içindeki fareyi izler."""
+    """Here the cat lives at a large size and follows the mouse inside the window."""
     ZOOM = 2.4
 
     def __init__(self, st):
@@ -152,7 +152,7 @@ class Swatch(QAbstractButton):
         super().__init__(checkable=True, autoExclusive=True)
         self.name = name
         self.setFixedSize(40, 40)
-        self.setToolTip(f"{CAST[name]['ad']}: {CAST[name]['slogan']}")
+        self.setToolTip(f"{CAST[name]['name']}: {CAST[name]['motto']}")
         self.setAccessibleName(CAST[name]["name"])
         self.setCursor(Qt.PointingHandCursor)
 

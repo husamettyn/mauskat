@@ -2,8 +2,8 @@
   "KPackageStructure": "KWin/Effect",
   "KPlugin": {
     "Id": "pounceling",
-    "Name": "Pounceling fare köprüsü",
-    "Description": "Fare düğmelerini Pounceling uygulamasına iletir",
+    "Name": "Pounceling mouse bridge",
+    "Description": "Passes mouse buttons to the Pounceling app",
     "Category": "Accessibility",
     "EnabledByDefault": false,
     "License": "MIT"

@@ -1,4 +1,4 @@
-"""İskeleti shader'a aktarır; parçacıkları QPainter ile çizer."""
+"""Hands the skeleton to the shader; draws particles with QPainter."""
 import math
 import os
 
@@ -9,8 +9,8 @@ from .characters import uniforms
 from .rig import build
 
 INK = QColor("#3b2620")
-EXTENT = 78      # çizim karesinin yarı kenarı, birim
-GROUND = .64     # ayakların kare içindeki yüksekliği
+EXTENT = 78      # half the side of the drawing square, in units
+GROUND = .64     # height of the feet within the square
 PEN = 1.55
 
 
@@ -19,7 +19,7 @@ def _mat(cols):
 
 
 def push(item, cat, who, pixels):
-    """cat'in o anki halini, `who` karakteriyle CatView öğesine yazar. pixels: karenin fiziksel piksel kenarı."""
+    """Writes the current state of cat, as character `who`, into a CatView item. pixels: square side in device pixels."""
     g = build(cat, who["shape"])
     pr = g["prims"]
     for i in range(12):
@@ -33,7 +33,7 @@ def push(item, cat, who, pixels):
     item.setProperty("axis", QVector4D(*g["axis"], 0))
     item.setProperty("shadow", QVector4D(*g["shadow"]))
     item.setProperty("face", QVector4D(p["eye"], p["mouth"], p["happy"], p["wide"]))
-    # küçük boyda çizgi, okunur kalsın diye görece kalınlaşır
+    # at small sizes the outline gets relatively thicker to stay readable
     pen = PEN * max(1.0, min(1.5, 170 / max(pixels, 1)))
     item.setProperty("misc", QVector4D(cat.t % 1000, cat.dizzy.x, cat.run.x, pen))
     item.setProperty("unit", 2 * EXTENT / max(pixels, 1))

@@ -1,4 +1,4 @@
-"""KDE Plasma 6, Wayland: layer-shell katmanı, konum için KWin betiği, düğmeler için KWin efekti."""
+"""KDE Plasma 6, Wayland: layer-shell overlay, a KWin script for position, a KWin effect for buttons."""
 import os
 import shutil
 
@@ -47,7 +47,7 @@ class KDE(DBusBackend):
         e = "org.kde.kwin.Effects"
         self._call("/Effects", e, "unloadEffect", "pounceling")
         ok = bool(self._call("/Effects", e, "loadEffect", "pounceling"))
-        if not ok:                   # KWin yeni kurulan efektleri ancak oturum açılışında tarar
+        if not ok:                   # KWin only scans newly installed effects at login
             self.warn = tr("Log out and back in once so the cat can see your clicks.")
         return ok
 

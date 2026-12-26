@@ -1,4 +1,4 @@
-// İmleç konumunu ve düğme durumunu Pounceling'e iletir. Hiçbir şey kaydetmez.
+// Passes the cursor position and button state to Pounceling. Records nothing.
 function send(s) { callDBus("io.github.husamettyn.Pounceling", "/Pounceling", "io.github.husamettyn.Pounceling", "Event", s); }
 
 var timer = new QTimer();
@@ -13,7 +13,7 @@ function pos() {
 timer.timeout.connect(function () { if (dirty) pos(); });
 workspace.cursorPosChanged.connect(function () { if (timer.active) dirty = true; else pos(); });
 
-// Düğme durumu, efektin oynattığı 1 piksellik yardımcı pencerenin x konumundan okunur.
+// Button state is read from the x position of the 1-pixel helper window that the effect moves.
 function hook(w) {
     if (w.caption !== "pounceling-helper") return;
     w.skipTaskbar = true;

@@ -1,5 +1,5 @@
 #!/bin/bash
-# macOS'ta çalıştır: dist/Pounceling.app üretir. Python 3.10+ kurulu olmalı.
+# Run on macOS: builds dist/Pounceling.app. Needs Python 3.10+.
 set -e
 cd "$(dirname "$0")/.."
 python3 -m venv .venv

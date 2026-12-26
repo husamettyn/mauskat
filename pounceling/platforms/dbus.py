@@ -1,4 +1,4 @@
-"""KWin ve GNOME eklentilerinin konuştuğu DBus servisi."""
+"""DBus service that the KWin and GNOME extensions talk to."""
 from PySide6.QtCore import ClassInfo, Slot
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
 
@@ -12,7 +12,7 @@ class DBusBackend(LinuxAutostart, Base):
     def __init__(self):
         super().__init__()
         self.bus = QDBusConnection.sessionBus()
-        self.alive = False           # eklentiden ilk olay geldi mi
+        self.alive = False           # has the first event from the extension arrived
 
     def claim(self):
         if not self.bus.registerService(SERVICE):

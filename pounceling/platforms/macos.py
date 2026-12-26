@@ -1,4 +1,4 @@
-"""macOS 12 ve sonrası. Erişilebilirlik izni gerektirmez: yalnızca imleç konumu ve düğme durumu okunur."""
+"""macOS 12 and later. Needs no accessibility permission: only cursor position and button state are read."""
 import ctypes as C
 import os
 import plistlib
@@ -8,7 +8,7 @@ from .base import Polling
 
 ID, SEL = C.c_void_p, C.c_void_p
 SCREENSAVER_LEVEL = 1000
-# tüm masaüstlerinde | sabit | pencere döngüsünde yok | tam ekran uygulamaların üstünde
+# on all spaces | stationary | not in window cycling | above full-screen apps
 SPACES = 1 << 0 | 1 << 4 | 1 << 6 | 1 << 8
 
 
@@ -23,7 +23,7 @@ class ObjC:
         return self.o.objc_getClass(name.encode())
 
     def send(self, obj, sel, *args, ret=ID, types=()):
-        """types, args ile birebir eşleşmeli; ARM64'te yanlış imza belleği bozar."""
+        """types must match args exactly; on ARM64 a wrong signature corrupts memory."""
         fn = C.CFUNCTYPE(ret, ID, SEL, *types)(self.addr)
         return fn(obj, self.o.sel_registerName(sel.encode()), *args)
 
@@ -35,10 +35,10 @@ class MacOS(Polling):
         self.event = self.oc.cls("NSEvent")
         self.cg = None
         app = self.oc.send(self.oc.cls("NSApplication"), "sharedApplication")
-        self.oc.send(app, "setActivationPolicy:", 1, ret=C.c_bool, types=(C.c_long,))     # Dock'ta görünmez
+        self.oc.send(app, "setActivationPolicy:", 1, ret=C.c_bool, types=(C.c_long,))     # no Dock icon
 
     def read_buttons(self):
-        # bit 0 sol, bit 1 sağ, bit 2 orta: bizim düzenimizle aynı
+        # bit 0 left, bit 1 right, bit 2 middle: same as our layout
         return self.oc.send(self.event, "pressedMouseButtons", ret=C.c_ulong) & 7
 
     def prepare(self, window):
@@ -50,8 +50,8 @@ class MacOS(Polling):
         for sel, v in (("setIgnoresMouseEvents:", True), ("setHidesOnDeactivate:", False), ("setHasShadow:", False)):
             self.oc.send(win, sel, v, ret=None, types=(C.c_bool,))
 
-    # Uygulama öndeyken olmasa da imleci gizleyebilmek belgelenmemiş bir bağlantı özelliği ister.
-    # Süreç kapanınca pencere sunucusu imleci kendisi geri getirir.
+    # Hiding the cursor while the app is not in front needs an undocumented connection property.
+    # When the process exits, the window server brings the cursor back by itself.
     def _cursor(self, name):
         try:
             if self.cg is None:

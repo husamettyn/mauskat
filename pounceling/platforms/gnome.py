@@ -1,4 +1,4 @@
-"""GNOME, Wayland: konumu ve düğmeleri küçük bir Shell eklentisi iletir, katman XWayland üzerinden çizilir."""
+"""GNOME, Wayland: a small Shell extension sends position and buttons, the overlay is drawn via XWayland."""
 import json
 import os
 import shutil
@@ -20,7 +20,7 @@ class Gnome(DBusBackend):
     stage = None
 
     def scale(self, x, y):
-        """Shell'in mantıksal koordinatlarını XWayland'in koordinatlarına çevirir."""
+        """Converts Shell logical coordinates to XWayland coordinates."""
         g = QGuiApplication.primaryScreen().virtualGeometry()
         if self.stage and self.stage[0] and self.stage[1]:
             return round(x * g.width() / self.stage[0]), round(y * g.height() / self.stage[1])
@@ -35,7 +35,7 @@ class Gnome(DBusBackend):
             subprocess.run(["gnome-extensions", "enable", UUID], capture_output=True, timeout=10)
         except (OSError, subprocess.SubprocessError):
             pass
-        if fresh:                    # Wayland'de Shell yeni eklentiyi ancak oturum açılışında görür
+        if fresh:                    # on Wayland the Shell only sees a new extension after the next login
             self._enable_later()
             self.warn = tr("GNOME extension installed. Log out and back in once so the cat can follow the cursor.")
             return False
@@ -44,7 +44,7 @@ class Gnome(DBusBackend):
 
     @staticmethod
     def _enable_later():
-        """Shell henüz tanımasa da eklentiyi etkinler listesine yazar."""
+        """Adds the extension to the enabled list even if the Shell does not know it yet."""
         key = ["org.gnome.shell", "enabled-extensions"]
         try:
             now = subprocess.run(["gsettings", "get", *key], capture_output=True, text=True, timeout=10).stdout.strip()
@@ -56,5 +56,5 @@ class Gnome(DBusBackend):
 
     def _check(self):
         if not self.alive:
-            print("pounceling: GNOME eklentisinden ses yok; oturumu kapatıp aç ya da "
-                  f"'gnome-extensions enable {UUID}' dene")
+            print("pounceling: no word from the GNOME extension; log out and back in, or try "
+                  f"'gnome-extensions enable {UUID}'")

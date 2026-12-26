@@ -1,6 +1,6 @@
-"""Zerdali'yi gerçek shader ile kare kare çizen test stüdyosu (bir Wayland oturumu ister).
+"""Test studio that draws Apricot frame by frame with the real shader (needs a Wayland session).
 
-python3 tests/studio.py sheet cikti.png | turn cikti.png | film cikti.mp4 | icons klasor
+python3 tests/studio.py sheet out.png | turn out.png | film out.mp4 | icons folder
 """
 import math
 import os
@@ -23,7 +23,7 @@ CAST = load_all()
 
 
 class Studio:
-    """n adet kediyi tek pencerede yan yana çizip görüntüyü geri okur."""
+    """Draws n cats side by side in one window and reads the image back."""
 
     def __init__(self, w, h, bg="#dfe6e4"):
         self.win = QQuickWindow()
@@ -115,46 +115,46 @@ def sheet(path, cells, cols=6, cell=250, scale=2.0, coats=("apricot",)):
 
 def poses():
     P = math.pi
-    return [("dur", run(.8)), ("yuru", run(1, None, (3, 0))), ("yuru 2", run(1.15, None, (3, 0))),
-            ("kos", run(1, None, (13, 0))), ("kos 2", run(1.1, None, (13, 0))), ("sola kos", run(1, None, (-13, 0))),
-            ("yukari", run(1, None, (0, -4))), ("asagi", run(1, None, (0, 4))), ("capraz", run(1, None, (3, 3))),
-            ("otur .6", run(3)), ("otur on", facing(P / 2)), ("otur arka", facing(-P / 2)),
-            ("yalan", groom()), ("esne", acted("yawn", .9)), ("uyu", run(9, None, nap=2)),
-            ("pati", acted("swipe", .16)), ("pati 2", acted("swipe", .28)), ("miyav", acted("meow", .4)),
-            ("yuvarlan", acted("roll", .5)), ("yuvarlan 2", acted("roll", .75)), ("yuvarlan 3", acted("roll", .95)),
-            ("takla", acted("hop", .35)), ("takla 2", acted("hop", .5)), ("irkil", acted("startle", .25)),
-            ("sersem", acted("dizzy", 1.1)), ("tasi", run(.6, run(.4), (5, 0), 1)), ("don", acted("spin", .5)),
-            ("don 2", acted("spin", .7)), ("yarim esne", acted("yawn", .35)), ("kalk", run(.18, run(9, None, nap=2), (4, 0)))]
+    return [("stand", run(.8)), ("walk", run(1, None, (3, 0))), ("walk 2", run(1.15, None, (3, 0))),
+            ("run", run(1, None, (13, 0))), ("run 2", run(1.1, None, (13, 0))), ("run left", run(1, None, (-13, 0))),
+            ("up", run(1, None, (0, -4))), ("down", run(1, None, (0, 4))), ("diagonal", run(1, None, (3, 3))),
+            ("sit .6", run(3)), ("sit front", facing(P / 2)), ("sit back", facing(-P / 2)),
+            ("groom", groom()), ("yawn", acted("yawn", .9)), ("sleep", run(9, None, nap=2)),
+            ("swat", acted("swipe", .16)), ("swat 2", acted("swipe", .28)), ("meow", acted("meow", .4)),
+            ("roll", acted("roll", .5)), ("roll 2", acted("roll", .75)), ("roll 3", acted("roll", .95)),
+            ("flip", acted("hop", .35)), ("flip 2", acted("hop", .5)), ("startle", acted("startle", .25)),
+            ("dizzy", acted("dizzy", 1.1)), ("carry", run(.6, run(.4), (5, 0), 1)), ("spin", acted("spin", .5)),
+            ("spin 2", acted("spin", .7)), ("half yawn", acted("yawn", .35)), ("get up", run(.18, run(9, None, nap=2), (4, 0)))]
 
 
 def rear():
-    """İmleç yukarı gidince arkasını dönme, bekleme, tık, uyku ve geri dönüş."""
+    """Turning its back when the cursor goes up: waiting, clicks, sleep and turning back."""
     import copy
     c, out = run(1.5, run(.5, None, (6, 0))), []
     for i in range(12):
         c = run(4 / 60, c, (0, -9) if i < 7 else (0, 0))
-        out.append((f"yukari +{(i + 1) * 67} ms", copy.deepcopy(c)))
+        out.append((f"up +{(i + 1) * 67} ms", copy.deepcopy(c)))
     c = run(1.5, c)
-    out.append(("arkasi donuk otur", copy.deepcopy(c)))
+    out.append(("sit, back turned", copy.deepcopy(c)))
     for t in (.1, .22):
         k = copy.deepcopy(c)
         k.act("swipe")
-        out.append((f"arkadan pati {t}", run(t, k)))
+        out.append((f"swat from behind {t}", run(t, k)))
     k = copy.deepcopy(c)
     k.groom_left = 9
-    out.append(("arkadan yalan", run(1, k)))
-    out.append(("arkadan uyu", run(9, copy.deepcopy(c), nap=2)))
-    out.append(("sola", run(1.5, run(.4, copy.deepcopy(c), (-6, -6)))))
+    out.append(("groom from behind", run(1, k)))
+    out.append(("sleep from behind", run(9, copy.deepcopy(c), nap=2)))
+    out.append(("left", run(1.5, run(.4, copy.deepcopy(c), (-6, -6)))))
     for i in range(12):
         c = run(4 / 60, c, (0, 9) if i < 7 else (0, 0))
-        out.append((f"asagi +{(i + 1) * 67} ms", copy.deepcopy(c)))
-    for i, (_, k) in enumerate(out):                 # imleç kediye göre nerede?
+        out.append((f"down +{(i + 1) * 67} ms", copy.deepcopy(c)))
+    for i, (_, k) in enumerate(out):                 # where is the cursor relative to the cat?
         k.mark = ((k.cur[0] - k.x) / k.scale, (k.cur[1] - k.y) / k.scale)
     return out
 
 
 def hang():
-    """Yakalama, savrulma, pati kayması ve bırakma."""
+    """Grab, swing, paw slip and release."""
     import copy
     c, out = run(1.2, run(.4, None, (6, 0))), []
 
@@ -167,23 +167,23 @@ def hang():
             out.append((f"{name} {i + 1}", k))
 
     c = run(.1, c, (3, -2), 1)
-    step("yakala", 6, (3, -3))
-    step("savrul", 6, (17, 0))
-    step("dur", 6, (0, 0))
+    step("grab", 6, (3, -3))
+    step("swing", 6, (17, 0))
+    step("hold", 6, (0, 0))
     c = run(1.0, c, (0, 0), 1)
     c.next_slip = 0
-    step("kay", 6, (0, 0), dt=9 / 60)
-    step("birak", 6, (0, 0), 0, dt=5 / 60)
+    step("slip", 6, (0, 0), dt=9 / 60)
+    step("release", 6, (0, 0), 0, dt=5 / 60)
     return out
 
 
 def cast():
-    """Her karakter dört halde: çapraz, ön, arka, koşu."""
+    """Every character in four poses: diagonal, front, back, running."""
     return [(CAST[k]["name"], c) for k in CAST for c in (facing(.8), facing(math.pi / 2), facing(-2.2), run(1, None, (13, 0)))]
 
 
 def preview(path, files):
-    """PR önizlemesi: verilen karakter dosyalarını kendi sahne renginde altı halde çizer."""
+    """PR preview: draws the given character files on their own stage colour in six poses."""
     from pounceling.characters import load
     cell, scale, rows = 260, 2.0, []
     for f in files:
@@ -196,7 +196,7 @@ def preview(path, files):
     out = QImage(cell * len(cats), cell * len(rows), QImage.Format_RGB32)
     qp = QPainter(out)
     for r, c in enumerate(rows):
-        st = Studio(cell * len(cats), cell, c["colors"]["zemin"])
+        st = Studio(cell * len(cats), cell, c["colors"]["stage"])
         for i, cat in enumerate(cats):
             st.put(st.item(), cat, c["slug"], (i + .5) * cell, .82 * cell, scale)
         qp.drawImage(0, r * cell, st.grab())
@@ -206,7 +206,7 @@ def preview(path, files):
 
 
 def pivot():
-    """Yerinde dönüş: imleç öbür yana geçer, sonra kedinin çevresinde dolanır."""
+    """Turning in place: the cursor crosses to the other side, then circles the cat."""
     import copy
     c, out = run(1.6, run(.5, None, (6, 0))), []
     ox, oy = c.x, c.y
@@ -214,25 +214,25 @@ def pivot():
     def keep(name):
         k = copy.deepcopy(c)
         k.mark = ((k.cur[0] - k.x) / k.scale, (k.cur[1] - k.y) / k.scale)
-        out.append((f"{name} kayma {math.hypot(k.x - ox, k.y - oy):.1f}", k))
+        out.append((f"{name} drift {math.hypot(k.x - ox, k.y - oy):.1f}", k))
 
     for i in range(12):
         c = run(4 / 60, c, (-12, 0) if i < 1 else (0, 0))
-        keep(f"sola +{(i + 1) * 67} ms")
+        keep(f"left +{(i + 1) * 67} ms")
     for i in range(18):
         a = math.pi - .62 - math.tau * (i + 1) / 18
         tx, ty = ox + 34 * math.cos(a), oy + 34 * math.sin(a) * .33
         for _ in range(3):
             c = run(4 / 60, c, ((tx - c.cur[0]) / 4, (ty - c.cur[1]) / 4))
-        keep(f"daire {i + 1}")
+        keep(f"circle {i + 1}")
     return out
 
 
 def leap():
-    """Otururken imlece sıçrama: uzak, yakın, arkaya ve olduğu yerde dönüş."""
+    """Pouncing from a sit: far, near, behind, and turning in place."""
     import copy
     out = []
-    for name, v, n in (("uzak", (20, 0), 12), ("yakin", (9, 0), 8), ("yukari", (3, -13), 9), ("don", (-12, 0), 4)):
+    for name, v, n in (("far", (20, 0), 12), ("near", (9, 0), 8), ("up", (3, -13), 9), ("turn", (-12, 0), 4)):
         c = run(1.5, run(.5, None, (6, 0)))
         ox = c.x
         for i in range(36):
@@ -243,7 +243,7 @@ def leap():
 
 
 def leap_film(path, w=1120, h=630, scale=2.6):
-    """Sıçramanın kısa videosu: önce başıyla izler, sonra atlar."""
+    """Short video of the pounce: first follows with the head, then leaps."""
     st = Studio(w, h, "#cfe6df")
     it, cat = st.item(), Cat(seed=4)
     cat.scale, cat.nap_after = scale, 99
@@ -276,11 +276,11 @@ def leap_film(path, w=1120, h=630, scale=2.6):
         qp.end()
         ff.stdin.write(bytes(img.constBits()))
     ff.stdin.close()
-    print("film", ff.wait(), round(len(track) / 60, 1), "sn")
+    print("film", ff.wait(), round(len(track) / 60, 1), "s")
 
 
 def pivot_film(path, w=960, h=540, scale=3.0):
-    """Yerinde dönüşün kısa videosu."""
+    """Short video of turning in place."""
     st = Studio(w, h, "#cfe6df")
     it, cat = st.item(), Cat(seed=4)
     cat.scale, cat.nap_after = scale, 99
@@ -315,7 +315,7 @@ def pivot_film(path, w=960, h=540, scale=3.0):
 
 
 def reversal():
-    """Sağa koşarken sola dönüş: ardışık kareler."""
+    """Turning left while running right: consecutive frames."""
     c = run(1, None, (8, 0))
     out = []
     for i in range(18):
@@ -351,13 +351,13 @@ def film(path, w=1280, h=720, scale=3.0):
     seg(.8)
     seg(.35, 1000, 500)
     seg(.7)
-    for i in range(300):                          # geniş daire: her açıdan görünüm
+    for i in range(300):                          # wide circle: views from every angle
         a = math.tau * i / 300 * 2
         track.append((700 + 300 * math.cos(a), 430 + 190 * math.sin(a), 0, None))
     cur[:] = [1000, 430]
     seg(.5, 640, 590)
     seg(.9)
-    seg(.7, 660, 300)                             # yukarı: arkasını döner
+    seg(.7, 660, 300)                             # up: turns its back
     seg(1.8)
     seg(.1, b=1)
     seg(.9)
@@ -365,7 +365,7 @@ def film(path, w=1280, h=720, scale=3.0):
     seg(1.2)
     seg(.6, 760, 420)
     seg(1.0)
-    for dx, dy in ((26, 8), (-34, 12), (12, -26), (-4, 4)):   # yakında oynat: kafa izler
+    for dx, dy in ((26, 8), (-34, 12), (12, -26), (-4, 4)):   # play close by: the head follows
         seg(.4, 760 + dx, 420 + dy)
         seg(.45)
     seg(2.0, cue="groom")
@@ -420,7 +420,7 @@ def film(path, w=1280, h=720, scale=3.0):
         qp.end()
         ff.stdin.write(bytes(img.constBits()))
     ff.stdin.close()
-    print("film", ff.wait(), round(len(track) / 60, 1), "sn", img.width(), img.height())
+    print("film", ff.wait(), round(len(track) / 60, 1), "s", img.width(), img.height())
 
 
 def icons(folder):
@@ -428,7 +428,7 @@ def icons(folder):
     c = facing(.95, .8)
     for coat in CAST:
         shots = []
-        for bg in ("#000000", "#ffffff"):         # iki zeminden saydamlığı geri çöz
+        for bg in ("#000000", "#ffffff"):         # recover transparency from two backgrounds
             st = Studio(256, 256, bg)
             st.put(st.item(), c, coat, 128 - 5.2 * 14, 128 + 5.2 * 37, 5.2)
             shots.append(st.grab())
@@ -448,7 +448,7 @@ if __name__ == "__main__":
     if kind == "sheet":
         sheet(dst, poses(), coats=tuple(CAST) if len(sys.argv) > 3 else ("apricot",))
     elif kind == "turn":
-        sheet(dst, [(f"{a} derece", facing(math.radians(a), 1.6)) for a in range(0, 360, 30)] + reversal())
+        sheet(dst, [(f"{a} degrees", facing(math.radians(a), 1.6)) for a in range(0, 360, 30)] + reversal())
     elif kind == "preview":
         preview(dst, sys.argv[3:])
     elif kind == "cast":

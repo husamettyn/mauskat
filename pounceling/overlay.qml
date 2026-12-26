@@ -1,6 +1,6 @@
 import QtQuick
 
-// Windows, macOS ve X11 için tıklamayı geçiren, saydam, en üstte duran katman.
+// Transparent, click-through, always-on-top overlay for Windows, macOS and X11.
 Window {
     visible: false
     color: "transparent"

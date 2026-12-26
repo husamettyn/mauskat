@@ -1,4 +1,4 @@
-"""README'deki kadro tablosunu characters/ klasöründen yeniler. Simgeler: python3 tests/studio.py icons pounceling/icons"""
+"""Refreshes the cast table in README from characters/. Icons: python3 tests/studio.py icons pounceling/icons"""
 import os
 import sys
 
@@ -26,6 +26,6 @@ with open(p, encoding="utf-8") as f:
 i, j = s.index(A) + len(A), s.index(B)
 new = s[:i] + "\n" + table() + "\n" + s[j:]
 if "--check" in sys.argv:
-    sys.exit(0 if new == s else "README kadrosu eski: python3 tools/cast.py çalıştır")
+    sys.exit(0 if new == s else "README cast is out of date: run python3 tools/cast.py")
 with open(p, "w", encoding="utf-8") as f:
     f.write(new)

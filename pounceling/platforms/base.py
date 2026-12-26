@@ -1,4 +1,4 @@
-"""Arka uçların ortak yüzü."""
+"""Common interface of the backends."""
 import os
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
@@ -10,19 +10,19 @@ from . import dirs
 
 class Base(QObject):
     moved = Signal(int, int)
-    buttons = Signal(int)            # 1 sol, 2 sağ, 4 orta
+    buttons = Signal(int)            # 1 left, 2 right, 4 middle
     show_requested = Signal()
 
-    qpa = None                       # zorunlu Qt platform eklentisi
+    qpa = None                       # required Qt platform plugin
     overlay = "overlay.qml"
-    can_hide = True                  # sistem imlecini gizleyebilir mi
-    warn = ""                        # ayar penceresinde gösterilecek uyarı
+    can_hide = True                  # can it hide the system cursor
+    warn = ""                        # warning shown in the settings window
 
     def __init__(self):
         super().__init__()
         self.server = None
 
-    # -- tek kopya --------------------------------------------------------
+    # -- single instance --------------------------------------------------
     def claim(self):
         name = "pounceling-" + "".join(c for c in os.path.basename(os.path.expanduser("~")) if c.isalnum())
         s = QLocalSocket()
@@ -43,29 +43,29 @@ class Base(QObject):
         c.disconnected.connect(c.deleteLater)
         self.show_requested.emit()
 
-    # -- girdi ------------------------------------------------------------
+    # -- input ------------------------------------------------------------
     def start(self):
-        """Eksiksiz çalışıyorsa True; False ise `warn` nedenini söyler."""
+        """True if everything works; if False, `warn` says why."""
         return True
 
     def stop(self):
         pass
 
-    # -- pencere ----------------------------------------------------------
+    # -- window -----------------------------------------------------------
     def geometry(self, screen):
         return screen.geometry()
 
     def prepare(self, window):
-        """Katman penceresi gösterildikten sonra çağrılır."""
+        """Called after the overlay window is shown."""
 
-    # -- imleç ------------------------------------------------------------
+    # -- cursor -----------------------------------------------------------
     def hide_cursor(self):
         return False
 
     def restore_cursor(self):
         return True
 
-    # -- oturum açılışı -----------------------------------------------------
+    # -- start at login -----------------------------------------------------
     def autostart(self):
         return False
 
@@ -74,7 +74,7 @@ class Base(QObject):
 
 
 class Polling(Base):
-    """İmleci ve düğmeleri kendisi sorabilen platformlar."""
+    """Platforms that can query the cursor and buttons themselves."""
 
     def __init__(self):
         super().__init__()
@@ -106,7 +106,7 @@ class Polling(Base):
 
 
 class LinuxAutostart:
-    """freedesktop.org açılış girdisi."""
+    """freedesktop.org autostart entry."""
 
     @staticmethod
     def _path():

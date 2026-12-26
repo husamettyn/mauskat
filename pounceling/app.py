@@ -1,4 +1,4 @@
-"""Pounceling: masaüstünde imlecini takip eden kedi (Windows, macOS, Linux)."""
+"""Pounceling: a desktop cat that follows your cursor (Windows, macOS, Linux)."""
 import os
 import signal
 import sys
@@ -29,7 +29,7 @@ class App:
         self.hidden = False
         self.player = None
         self.wins = []
-        bridge.restore_cursor()          # önceki çalıştırmadan kalan bir şey varsa düzelt
+        bridge.restore_cursor()          # fix anything left over from a previous run
         if not bridge.can_hide:
             self.st["hide_cursor"] = False
 
@@ -61,7 +61,7 @@ class App:
         qapp.aboutToQuit.connect(self.close)
 
         self.last = time.monotonic()
-        # Kareler ekranın yenilemesiyle üretilir; bu saat yalnızca uykuda ve pencere kare almazken çalışır.
+        # Frames follow the screen refresh; this timer only runs them while asleep or when the window gets none.
         self.timer = QTimer(interval=33, timerType=Qt.PreciseTimer)
         self.timer.timeout.connect(self.nudge)
         if not bridge.start():
@@ -143,7 +143,7 @@ class App:
             self.hidden = False
 
     def dot(self):
-        """İmleç gizliyken tıklanan noktanın kediye göre yeri."""
+        """Where the click is relative to the cat while the cursor is hidden."""
         return (self.pos[0] - self.cat.x, self.pos[1] - self.cat.y) if self.hidden else None
 
     def nudge(self):
@@ -156,11 +156,11 @@ class App:
             return
         now = time.monotonic()
         if self.cat.calm and not self.queue and now - self.last < .028 and self.pos == self.cat.last_cursor:
-            return                      # uykuda saniyede 30 kare yeter
+            return                      # 30 frames per second is enough while asleep
         dt, self.last = now - self.last, now
         hz = self.wins[0][0].screen().refreshRate() or 60
         n = round(dt * hz)
-        if 1 <= n <= 4:                 # ölçüm titremesi harekete yansımasın
+        if 1 <= n <= 4:                 # keep timing jitter out of the motion
             dt = n / hz
         elif n == 0:
             dt = max(dt, 1e-4)
@@ -186,11 +186,11 @@ class App:
 
 
 def self_test(app, qapp, path):
-    """Paketi doğrular: katmanı gerçekten çizer, kediyi görüntüde arar, sonucu dosyaya yazar."""
+    """Checks the package: really draws the overlay, looks for the cat in the image, writes the result."""
     began = time.monotonic()
 
     def check():
-        # ekran kartı olmayan makinede ilk kareler çok yavaş gelir: süreyi değil kareyi bekle
+        # without a GPU the first frames are very slow: wait for frames, not time
         if (app.frames < 20 or time.monotonic() - began < 4) and time.monotonic() - began < 90:
             QTimer.singleShot(250, check)
             return
@@ -226,7 +226,7 @@ def main():
         return 1
     if host.qpa:
         os.environ["QT_QPA_PLATFORM"] = host.qpa
-    if sys.platform == "win32":                  # Direct3D bu shader'ı dakikalarca derleyebiliyor, OpenGL saniyeler içinde
+    if sys.platform == "win32":                  # Direct3D can take minutes to compile this shader, OpenGL takes seconds
         os.environ.setdefault("QSG_RHI_BACKEND", "opengl")
     QQuickWindow.setDefaultAlphaBuffer(True)
     qapp = QApplication(sys.argv[:1])
@@ -245,7 +245,7 @@ def main():
         self_test(app, qapp, test)
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: qapp.quit())
-    wake = QTimer(interval=300)  # duraklatılmışken de sinyaller işlensin
+    wake = QTimer(interval=300)  # handle signals while paused too
     wake.timeout.connect(lambda: None)
     wake.start()
     rc = qapp.exec()

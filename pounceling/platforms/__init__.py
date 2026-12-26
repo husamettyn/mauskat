@@ -1,4 +1,4 @@
-"""İşletim sistemine özgü her şey bu pakettedir; uygulamanın kalanı platformu bilmez."""
+"""Everything OS-specific lives in this package; the rest of the app knows nothing about the platform."""
 import os
 import sys
 
@@ -10,7 +10,7 @@ class Unsupported(RuntimeError):
 
 
 def pick():
-    """Uygun arka ucu seçer. POUNCELING_PLATFORM ile zorlanabilir: windows, macos, kde, gnome, x11."""
+    """Picks the right backend. POUNCELING_PLATFORM forces one: windows, macos, kde, gnome, x11."""
     want = os.environ.get("POUNCELING_PLATFORM", "")
     if not want:
         if sys.platform == "win32":

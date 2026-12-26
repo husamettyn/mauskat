@@ -29,11 +29,11 @@ class T(unittest.TestCase):
 
     def test_catches_cursor(self):
         s = Sim().go(1, (9, 4)).go(1.5)
-        self.assertAlmostEqual(s.pos[0] - s.c.x, 30, delta=10)        # imleç patilerin önünde
-        self.assertAlmostEqual(s.pos[1], s.c.y, delta=9)              # ve aynı zeminde
+        self.assertAlmostEqual(s.pos[0] - s.c.x, 30, delta=10)        # cursor in front of the paws
+        self.assertAlmostEqual(s.pos[1], s.c.y, delta=9)              # and on the same ground
 
     def test_fast_follow(self):
-        s = Sim().go(1.2, (16, 0))                                     # saniyede 960 piksel
+        s = Sim().go(1.2, (16, 0))                                     # 960 pixels per second
         self.assertLess(s.pos[0] - s.c.x, 100)
         s.go(.3)
         self.assertLess(abs(s.pos[0] - s.c.x), 42)
@@ -49,19 +49,19 @@ class T(unittest.TestCase):
 
     def test_turns_its_back(self):
         sin = __import__("math").sin
-        for speed in (2, 8, 20):                      # yavaşken de hızlıyken de
+        for speed in (2, 8, 20):                      # slow as well as fast
             for side in (1, -1):
                 s = Sim().go(.5, (6 * side, 0)).go(.6)
                 self.assertGreater(sin(s.c.yaw_c.x), .3)
                 s.go(1, (0, -speed)).go(2)
-                self.assertLess(sin(s.c.yaw_c.x), -.8)              # sırtı dönük bekliyor
+                self.assertLess(sin(s.c.yaw_c.x), -.8)              # waits with its back turned
                 self.assertEqual(s.c.facing, side)
                 self.assertLess(abs(s.pos[0] - s.c.x), 30)
                 s.go(1, (0, speed)).go(1)
-                self.assertGreater(sin(s.c.yaw_c.x), .3)            # aşağı inince yüzünü döner
+                self.assertGreater(sin(s.c.yaw_c.x), .3)            # faces us again when the cursor comes down
 
     def test_turns_in_place(self):
-        """İmleç öbür yana geçince kedi yer değiştirmez, olduğu yerde döner."""
+        """When the cursor crosses to the other side, the cat stays put and turns in place."""
         import math
         s = Sim().go(.5, (6, 0)).go(1.5)
         x, y = s.c.x, s.c.y
@@ -71,11 +71,11 @@ class T(unittest.TestCase):
             self.assertEqual(s.c.facing, side)
             self.assertGreater(math.cos(s.c.yaw_c.x) * side, .5)
             self.assertLess(math.hypot(s.c.x - x, s.c.y - y), 1)
-        s.go(.3, (-8, 0)).go(1)                       # uzaklaşınca yürür
+        s.go(.3, (-8, 0)).go(1)                       # walks once the cursor moves away
         self.assertGreater(x - s.c.x, 60)
 
     def test_small_moves_never_walk(self):
-        """Yeni durmuş kedi, hangi yöne olursa olsun 30 px'lik kaymada yalnızca döner; uzağa vururken yaklaşır."""
+        """A cat that just stopped only turns for a 30 px shift in any direction; it steps closer to hit far away."""
         for d in ((5, 0), (-5, 0), (0, 5), (0, -5), (3.5, 3.5), (3.5, -3.5), (-3.5, 3.5), (-3.5, -3.5)):
             s = Sim().go(.5, (6, 0)).go(1.5)
             x, y = s.c.x, s.c.y
@@ -87,7 +87,7 @@ class T(unittest.TestCase):
         self.assertGreater(s.c.x - x, 5)
 
     def test_leaps_instead_of_standing_up(self):
-        """Menzilden çıkan imlece sıçrar: uzağa daha yüksek; hemen varır, sonra yine oturur."""
+        """Pounces at a cursor that leaves its reach: higher when farther; arrives fast, then sits again."""
         top = []
         for v in ((8, 0), (20, 0), (-20, 0), (0, 14), (0, -14)):
             s = Sim().go(.5, (6, 0)).go(1.5)
@@ -125,20 +125,20 @@ class T(unittest.TestCase):
         self.assertNotIn("pounce", s.acts)
 
     def test_head_does_not_overshoot(self):
-        """Dönüşte kafa imleci geçip arkaya bakmaz; önce kafa, sonra göğüs, sonra kalça gelir."""
+        """When turning, the head does not overshoot the cursor and look back; head first, then chest, then hips."""
         import math
         s = Sim().go(.5, (6, 0)).go(1.5)
         s.go(.1, (-8, 0))
         led = False
         for _ in range(70):
             s.go(1 / 59)
-            self.assertGreater(math.sin(s.c.head_yaw), 0)           # en çok profile gelir, arkaya dönmez
+            self.assertGreater(math.sin(s.c.head_yaw), 0)           # goes as far as profile, never turns back
             self.assertLess(abs(s.c.head_yaw - s.c.yaw_c.x), 1.26)
             led |= s.c.head_yaw > s.c.yaw_c.x + .15 and s.c.yaw_c.x > s.c.yaw_r.x + .05
         self.assertTrue(led)
 
     def test_circling_pivots(self):
-        """Çevresinde küçük daire çizen imleci yerinden kalkmadan izler."""
+        """Follows a cursor circling close around it without getting up."""
         import math
         s = Sim().go(.5, (6, 0)).go(1.5)
         x, y, seen = s.c.x, s.c.y, []
@@ -148,7 +148,7 @@ class T(unittest.TestCase):
             s.c.update(1 / 60, tuple(s.pos), 0)
             seen.append(math.sin(s.c.yaw_c.x))
         self.assertLess(math.hypot(s.c.x - x, s.c.y - y), 1)
-        self.assertGreater(max(seen), .9)             # önden de arkadan da göründü
+        self.assertGreater(max(seen), .9)             # seen from both the front and the back
         self.assertLess(min(seen), -.9)
 
     def test_small_moves_only_move_head(self):
@@ -187,7 +187,7 @@ class T(unittest.TestCase):
         self.assertNotEqual(s.go(1).c.mode, "carry")
 
     def test_grip_stays_on_cursor(self):
-        """Savrulurken bile patiler imleçten kopmaz."""
+        """Even while swinging, the paws stay on the cursor."""
         import math
         from pounceling.rig import build
         s = Sim().go(.3).go(.5, (4, 0), LEFT)
@@ -214,14 +214,14 @@ class T(unittest.TestCase):
             s.go(1 / 59, (-8, 0))
             y = s.c.yaw_c.x
             if last is not None:
-                self.assertLess(abs(y - last), .36)          # hiçbir karede sıçrama yok
+                self.assertLess(abs(y - last), .36)          # no jump on any frame
             last = y
             seen.append(y)
-        self.assertTrue(any(abs(y - 1.57) < .25 for y in seen))   # izleyicinin önünden geçer
-        self.assertLess(__import__("math").cos(seen[-1]), -.78)    # sola döndü (duruş açısı pi - .62)
+        self.assertTrue(any(abs(y - 1.57) < .25 for y in seen))   # passes in front of the viewer
+        self.assertLess(__import__("math").cos(seen[-1]), -.78)    # turned left (resting angle pi - .62)
 
     def test_pose_never_jumps(self):
-        """Durum değişimleri dahil hiçbir gövde değeri tek karede sıçramaz."""
+        """No body value jumps in a single frame, state changes included."""
         s = Sim()
         s.c.nap_after = 2
         plan = [(1, (4, 0), 0), (1, (-14, 0), 0), (6, (0, 0), 0), (.5, (9, 3), 0), (.6, (0, 0), 0), (.1, (0, 0), RIGHT),
@@ -238,7 +238,7 @@ class T(unittest.TestCase):
                 if last:
                     worst = max(worst, max((abs(now[k] - last[k]), k + " " + s.c.mode) for k in now))
                 last = now
-        self.assertLess(worst[0], 4.5, worst)      # takla ve zıplamanın doğal hızı buna dahil
+        self.assertLess(worst[0], 4.5, worst)      # includes the natural speed of flips and hops
 
     def test_sounds_drain(self):
         s = Sim().go(.1, b=LEFT)

@@ -1,12 +1,12 @@
-"""İskeleti izleyici uzayına taşır ve shader'ın beklediği sayılara çevirir. Qt'siz."""
+"""Moves the skeleton into viewer space and turns it into the numbers the shader expects. No Qt."""
 import math
 
 from .engine import GRIP_X, GRIP_Y, TAIL, clamp, ease, lerp
 
-PITCH = .33                       # kameranın yukarıdan bakışı
+PITCH = .33                       # camera looking down from above
 CP, SP = math.cos(PITCH), math.sin(PITCH)
-SEG = 7.9                         # kuyruk boğumu
-KNOTS = 12                        # shader'a giden kuyruk noktası; aralarını shader eğriyle doldurur
+SEG = 7.9                         # tail segment
+KNOTS = 12                        # tail points sent to the shader; it fills the gaps with a curve
 
 
 def _norm(v):
@@ -22,10 +22,10 @@ PLAIN = dict(head=1, body=1, ear_length=1, ear_width=1, ear_round=0, tail_length
 
 
 def build(cat, b=PLAIN):
-    """(24 hacim, baş çatısı, gövde çatısı, tasma, gölge) döndürür. Hepsi izleyici uzayında, y yukarı."""
+    """Returns (24 volumes, head frame, body frame, collar, shadow). All in viewer space, y up."""
     p = dict(cat.p)
     fat, hs, ts, thick = b["body"], b["head"], b["tail_length"], b["tail_width"]
-    if fat != 1:                               # tombullaşınca yere gömülmesin diye biraz yükselir
+    if fat != 1:                               # a chubbier body rises a little so it does not sink into the ground
         for r, y, w in (("rr", "ry", .6), ("mr", "my", 1), ("cr", "cy", .5)):
             grow = p[r] * (fat - 1) * w
             p[r] += grow
@@ -37,13 +37,13 @@ def build(cat, b=PLAIN):
     sqx = 1 / math.sqrt(sqy)
     hung = abs(cat.swing) > 1e-4 or abs(cat.bend) > 1e-4
     hx0 = GRIP_X * math.cos(yc)
-    stay = cat.hold.x * GRIP_Y * (1 - sqy)     # esnerken patiler imleçte kalsın
+    stay = cat.hold.x * GRIP_Y * (1 - sqy)     # keep the paws on the cursor while stretching
 
     def lean(Y):
         return cat.swing + cat.bend * (GRIP_Y - Y) / 55
 
     def view(X, Y, Z):
-        if hung:                               # askı noktasından aşağı doğru kıvrılan gövde
+        if hung:                               # body curving down from the hanging point
             down, a = GRIP_Y - Y, lean(Y)
             m, dx = (cat.swing + a) / 2, X - hx0
             X, Y = hx0 + down * math.sin(m) + dx * math.cos(a), GRIP_Y - down * math.cos(m) + dx * math.sin(a)
@@ -90,7 +90,7 @@ def build(cat, b=PLAIN):
         slack = max(0.0, length - dist) * .5
         knee = ((hip[0] + fx) / 2 + (-.35 if front else .6) * slack, (hip[1] + fy) / 2 + slack * .1,
                 (hip[2] + fz) / 2 + sg * slack * .35)
-        if front and cat.grip[k] > .001:       # tutunurken kollar yanakların dışından dolanır
+        if front and cat.grip[k] > .001:       # while hanging, the arms wrap around the outside of the cheeks
             w = cat.grip[k]
             knee = (lerp(knee[0], p["hx"] + 2.5, w), lerp(knee[1], p["hy"] + 3, w), lerp(knee[2], sg * 17.5, w))
         H, K, F = place(*hip), place(*knee), place(fx, fy, fz)
@@ -100,7 +100,7 @@ def build(cat, b=PLAIN):
         paws.append((F, 3.9, T, 4.0))
     prims += thighs + shins + paws
 
-    # kuyruk dünya yönlerinde yaşar; takla sırasında kalçayla birlikte döner
+    # the tail lives in world directions; during a roll it turns with the hips
     root = place(p["rx"] - p["rr"] * .72, p["ry"] + 1.5, 0)
     floor = 3.7 * thick
     pt = root
@@ -114,13 +114,13 @@ def build(cat, b=PLAIN):
         else:
             d = [X, Y * CP - Z * SP, Y * SP + Z * CP]
         nx = [pt[j] + d[j] * SEG * ts for j in range(3)]
-        height = nx[1] * CP + nx[2] * SP          # yerden yükseklik
+        height = nx[1] * CP + nx[2] * SP          # height above the ground
         if height < floor and cat.mode != "carry" and not lift:
             nx[1] += (floor - height) * CP
             nx[2] += (floor - height) * SP
         pt = nx
         bones.append(nx)
-    # boğumlardan geçen tek bir yumuşak eğri (kübik B-spline); uçlarda yansıtılarak uzatılır
+    # one smooth curve through the segments (cubic B-spline), extended at the ends by reflection
     first = [2 * bones[0][j] - bones[1][j] for j in range(3)]
     last = [2 * bones[TAIL][j] - bones[TAIL - 1][j] for j in range(3)]
     ctrl = [first] + bones + [last]
@@ -152,7 +152,7 @@ def build(cat, b=PLAIN):
         prims.append((on_head(-1, 7, sg * 8.2), 6.6 * ew * hs, tip, (1.5 + 3.6 * rnd) * ew * hs))
     k = .4
     bx, by = lerp(p["cx"], p["hx"], k), lerp(p["cy"], p["hy"], k)
-    # çan, boyun ekseninin önünde ve altında durur
+    # the bell sits in front of and below the neck axis
     ax, ay = p["hx"] - p["cx"], p["hy"] - p["cy"]
     ln = math.hypot(ax, ay) or 1
     bell = place(bx + ay / ln * 11.2 - ax / ln * 2.5, by - ax / ln * 11.2 - ay / ln * 2.5, 0)
@@ -165,12 +165,12 @@ def build(cat, b=PLAIN):
     bf = _norm([chest[j] - rump[j] for j in range(3)])
     bs = turn(0, 0, 1, ym)
     bu = turn(-dy / dl, dx / dl, 0, ym)
-    # sayısal olarak dik tut
+    # keep it numerically orthogonal
     dot = sum(bf[j] * bu[j] for j in range(3))
     bu = _norm([bu[j] - bf[j] * dot for j in range(3)])
     bs = _norm(bs)
     air = 0 if cat.mode == "carry" else 1 - clamp(lift / 70)
-    # gölge, gövdenin yerdeki izi
+    # shadow: the body's footprint on the ground
     span = abs(chest[0] - rump[0]) * .5 + 15
     shadow = ((chest[0] + rump[0]) / 2, -((chest[2] + rump[2]) / 2 - 20 * SP) * SP * .3, span * lerp(.6, 1, air), air)
     return dict(prims=prims, head=(f, u, s, head), body=(bf, bu, bs, mid), neck=neck, axis=axis, shadow=shadow)

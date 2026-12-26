@@ -1,9 +1,9 @@
-# PyInstaller tarifi. Her sistem kendi paketini üretir: pyinstaller packaging/pounceling.spec
+# PyInstaller recipe. Each system builds its own package: pyinstaller packaging/pounceling.spec
 import os
 import sys
 
 root = os.path.dirname(SPECPATH)
-icon = os.path.join(root, "pounceling", "icons", "apricot.png")          # Pillow ile .ico/.icns'e çevrilir
+icon = os.path.join(root, "pounceling", "icons", "apricot.png")          # Pillow converts it to .ico/.icns
 data = [(os.path.join(root, "pounceling", f), "pounceling") for f in
         ("CatView.qml", "Preview.qml", "overlay.qml", "cat.frag.qsb", "cat.vert.qsb", "check.svg")]
 data += [(os.path.join(root, "pounceling", "icons"), "pounceling/icons"), (os.path.join(root, "characters"), "pounceling/characters")]
@@ -12,7 +12,7 @@ host = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "x11")
 a = Analysis([os.path.join(root, "pounceling_main.py")], pathex=[root], datas=data,
              hiddenimports=[f"pounceling.platforms.{host}", "pounceling.sounds", "PySide6.QtMultimedia"],
              excludes=["tkinter", "PySide6.QtWebEngineCore", "PySide6.Qt3DCore", "PySide6.QtCharts", "PySide6.QtPdf"])
-# Kullanılmayan büyük Qt parçaları pakete girmesin
+# Keep large unused Qt parts out of the package
 UNUSED = ("webengine", "qt6pdf", "qt63d", "qt6charts", "qt6datavis", "qt6graphs", "qt6quick3d", "qt6designer",
             "qtwebengine", "qt6location", "qt6virtualkeyboard", "translations")
 keep = lambda t: not any(g in t[0].lower().replace("\\", "/") for g in UNUSED)

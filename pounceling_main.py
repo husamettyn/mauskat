@@ -1,4 +1,4 @@
-"""Paketlenmiş uygulamanın ve kaynak koddan çalıştırmanın giriş noktası."""
+"""Entry point for the packaged app and for running from source."""
 import sys
 
 from pounceling.app import main

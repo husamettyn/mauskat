@@ -1,4 +1,4 @@
-"""Sitedeki JavaScript motoru, masaüstündeki Python motoruyla aynı sonucu vermeli. Node ister."""
+"""The JavaScript engine on the site must match the Python engine on the desktop. Needs Node."""
 import json
 import os
 import shutil
@@ -14,14 +14,14 @@ from pounceling.characters import load_all
 from pounceling.engine import LEFT, MIDDLE, RIGHT, Cat
 from pounceling.rig import build
 
-# (kare, dx, dy, düğme)
+# (frames, dx, dy, buttons)
 PLAN = [(40, 6, 0, 0), (90, 0, 0, 0), (8, -7, 0, 0), (60, 0, 0, 0), (50, -14, 3, 0), (30, 0, -8, 0), (80, 0, 0, 0), (6, 0, 0, LEFT),
         (50, 0, 0, 0), (6, 0, 0, RIGHT), (100, 0, 0, 0), (6, 0, 0, MIDDLE), (70, 0, 0, 0), (60, 9, -5, LEFT), (150, 0, 0, LEFT),
         (60, 0, 0, 0)] + [(5, 24 * (-1) ** i, 0, 0) for i in range(9)] + [(600, 0, 0, 0), (40, 5, 5, 0)]
 
 
 class Flat:
-    """İki dilde de aynı 'rastgele' dizi."""
+    """The same 'random' sequence in both languages."""
     n = 0
 
     def random(self):
@@ -40,7 +40,7 @@ def numbers(cat, shape):
     return out
 
 
-@unittest.skipUnless(shutil.which("node"), "node yok")
+@unittest.skipUnless(shutil.which("node"), "node not found")
 class Parity(unittest.TestCase):
     def test_same_cat(self):
         shape = load_all()["cotton"]["shape"]

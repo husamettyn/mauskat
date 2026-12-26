@@ -1,7 +1,7 @@
-"""engine.py ve rig.py'yi JavaScript'e çevirir: masaüstü ve site aynı motoru kullanır.
+"""Converts engine.py and rig.py to JavaScript, so the desktop and the site share one engine.
 
-Genel amaçlı bir çevirici değildir; yalnızca bu iki dosyada geçen Python'u bilir ve
-tanımadığı bir şey görünce sessizce geçmek yerine durur.
+Not a general-purpose converter: it only knows the Python used in these two files and
+stops at anything it does not recognise instead of silently skipping it.
 """
 import ast
 
@@ -25,7 +25,7 @@ MATH = {"pi": "Math.PI", "tau": "(2 * Math.PI)", "copysign": "$sign"}
 RESERVED = {"new", "in", "with", "default", "var", "let", "function", "this", "delete", "do", "switch", "case"}
 OPS = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/", ast.Pow: "**", ast.BitAnd: "&", ast.BitOr: "|"}
 CMP = {ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">="}
-LISTS = {"prims", "thighs", "shins", "paws"}          # rig.py'de toplanan listeler
+LISTS = {"prims", "thighs", "shins", "paws"}          # lists that rig.py accumulates
 
 
 class Js(ast.NodeVisitor):
@@ -34,9 +34,9 @@ class Js(ast.NodeVisitor):
         self.names = []
 
     def generic_visit(self, n):
-        raise SyntaxError(f"transpile.py bunu bilmiyor: {type(n).__name__} (satır {getattr(n, 'lineno', '?')})")
+        raise SyntaxError(f"transpile.py does not know this: {type(n).__name__} (line {getattr(n, 'lineno', '?')})")
 
-    # -- ifadeler
+    # -- expressions
     def e(self, n):
         return self.visit(n)
 
@@ -155,7 +155,7 @@ class Js(ast.NodeVisitor):
             if k == "setattr":
                 return f"({args[0]}[{args[1]}] = {args[2]})"
             if n.keywords:
-                assert not args, "konumsal ve adlı değer karışık"
+                assert not args, "positional and keyword arguments mixed"
                 a = self.kwargs(n.keywords)
             return f"{'new ' if k in self.classes else ''}{self.id(k)}({a})"
         o, m = self.e(f.value), f.attr
@@ -166,10 +166,10 @@ class Js(ast.NodeVisitor):
         if m == "update" and o != "self":
             return f"$upd({o}, {self.kwargs(n.keywords) if n.keywords else a})"
         table = {"get": f"$get({o}, {a})", "items": f"Object.entries({o})", "setdefault": f"$setd({o}, {a})", "append": f"{o}.push({a})"}
-        assert not n.keywords, f"satır {n.lineno}"
+        assert not n.keywords, f"line {n.lineno}"
         return table.get(m) or f"{self.e(f)}({a})"
 
-    # -- deyimler
+    # -- statements
     def body(self, stmts):
         return "{\n" + "".join(self.visit(s) for s in stmts) + "}\n"
 
@@ -251,12 +251,12 @@ def convert(*paths):
     for p in paths:
         with open(p, encoding="utf-8") as f:
             out.append(js.module(ast.parse(f.read())))
-    return "(function (kok) {\n\"use strict\";" + "\n".join(out) + \
-        "\nkok.Motor = {Cat, build, ease, clamp, lerp, ramp, wrap, Spring};\n})(typeof window === 'undefined' ? globalThis : window);\n"
+    return "(function (root) {\n\"use strict\";" + "\n".join(out) + \
+        "\nroot.Motor = {Cat, build, ease, clamp, lerp, ramp, wrap, Spring};\n})(typeof window === 'undefined' ? globalThis : window);\n"
 
 
 def shader(path):
-    """Qt shader'ını WebGL 2'ye uyarlar: tek blok yerine ayrı uniform'lar."""
+    """Adapts the Qt shader to WebGL 2: separate uniforms instead of one block."""
     import re
     with open(path, encoding="utf-8") as f:
         s = f.read()

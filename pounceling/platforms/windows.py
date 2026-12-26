@@ -1,4 +1,4 @@
-"""Windows 10 ve 11."""
+"""Windows 10 and 11."""
 import ctypes as C
 import os
 import subprocess
@@ -36,7 +36,7 @@ def restore_system_cursor():
 
 
 def guard(pid):
-    """Uygulama nasıl kapanırsa kapansın imleci geri getiren ayrı süreç."""
+    """Separate process that brings the cursor back however the app exits."""
     k = C.WinDLL("kernel32")
     k.OpenProcess.argtypes, k.OpenProcess.restype = [C.c_uint, C.c_int, C.c_uint], C.c_void_p
     k.WaitForSingleObject.argtypes = [C.c_void_p, C.c_uint]
@@ -51,7 +51,7 @@ class Windows(Polling):
         super().__init__()
         self.u = _user32()
         self.windows, self.watch = [], None
-        self.top = QTimer(self, interval=1000)   # görev çubuğu ve menüler öne geçmesin
+        self.top = QTimer(self, interval=1000)   # keep the taskbar and menus from covering it
         self.top.timeout.connect(self._raise)
 
     def stop(self):
@@ -59,7 +59,7 @@ class Windows(Polling):
         self.top.stop()
 
     def read_buttons(self):
-        left, right = (2, 1) if self.u.GetSystemMetrics(23) else (1, 2)      # solak fare ayarı
+        left, right = (2, 1) if self.u.GetSystemMetrics(23) else (1, 2)      # left-handed mouse setting
         b = 0
         for key, bit in ((left, 1), (right, 2), (4, 4)):
             if self.u.GetAsyncKeyState(key) & 0x8000:
@@ -67,7 +67,7 @@ class Windows(Polling):
         return b
 
     def geometry(self, screen):
-        g = screen.geometry()                    # tam ekran sayılırsa Windows bildirimleri susturur
+        g = screen.geometry()                    # if it counts as full screen, Windows mutes notifications
         return QRect(g.x(), g.y(), g.width(), g.height() - 1)
 
     def prepare(self, window):
@@ -84,7 +84,7 @@ class Windows(Polling):
                 if w.isVisible():
                     self.u.SetWindowPos(int(w.winId()), HWND_TOPMOST, 0, 0, 0, 0, SWP)
                 alive.append(w)
-            except RuntimeError:                 # pencere silinmiş
+            except RuntimeError:                 # window was deleted
                 pass
         self.windows = alive
 

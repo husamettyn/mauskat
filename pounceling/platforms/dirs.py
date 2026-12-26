@@ -1,4 +1,4 @@
-"""Ayar ve önbellek klasörleri, başlatma komutu."""
+"""Config and cache folders, launch command."""
 import os
 import sys
 
@@ -22,7 +22,7 @@ def cache_dir():
 
 
 def command():
-    """Uygulamayı yeniden başlatan komut, liste olarak."""
+    """The command that starts the app again, as a list."""
     if getattr(sys, "frozen", False):
         return [sys.executable]
     if sys.platform.startswith("linux"):

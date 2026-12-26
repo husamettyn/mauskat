@@ -1,7 +1,7 @@
-"""Siteyi site/dist klasörüne üretir. Yalnızca standart kütüphane kullanır.
+"""Builds the site into site/dist. Uses only the standard library.
 
-python3 site/build.py            üret
-python3 site/build.py --serve      üret ve http://localhost:8123 adresinde aç
+python3 site/build.py            build
+python3 site/build.py --serve      build and serve it at http://localhost:8123
 """
 import json
 import os
@@ -14,7 +14,7 @@ sys.path[:0] = [ROOT, HERE]
 from transpile import convert, shader
 from pounceling.characters import PATTERN, SHAPE, load_all
 
-DEPO = os.environ.get("GITHUB_REPOSITORY") or "husamettyn/pounceling"
+REPO = os.environ.get("GITHUB_REPOSITORY") or "husamettyn/pounceling"
 OUT = os.path.join(HERE, "dist")
 
 
@@ -28,11 +28,11 @@ def main():
     pkg = os.path.join(ROOT, "pounceling")
     with open(os.path.join(OUT, "engine.js"), "w", encoding="utf-8") as f:
         f.write(convert(os.path.join(pkg, "engine.py"), os.path.join(pkg, "rig.py")))
-    data = dict(depo=DEPO, characters=list(load_all().values()), sinirlar=dict(bicim=SHAPE, desen=PATTERN),
+    data = dict(depo=REPO, characters=list(load_all().values()), sinirlar=dict(bicim=SHAPE, desen=PATTERN),
                 shader=shader(os.path.join(ROOT, "shader", "cat.frag")))
     with open(os.path.join(OUT, "data.js"), "w", encoding="utf-8") as f:
         f.write("window.VERI = " + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + ";\n")
-    print(f"site hazır: {OUT} ({len(data['characters'])} karakter, depo {DEPO})")
+    print(f"site ready: {OUT} ({len(data['characters'])} characters, repo {REPO})")
 
 
 if __name__ == "__main__":

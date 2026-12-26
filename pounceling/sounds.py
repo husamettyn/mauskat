@@ -1,4 +1,4 @@
-"""Sesleri kodla üretir (kayıt kullanılmaz), önbelleğe WAV yazar."""
+"""Synthesises the sounds in code (no recordings) and writes WAV files to the cache."""
 import array
 import math
 import os
@@ -13,7 +13,7 @@ def _env(t, d, a=.02, r=.1):
 
 
 def _voice(dur, pitch, formant, breath=.02, seed=1):
-    """Testere benzeri kaynak + hareketli iki rezonans."""
+    """Sawtooth-like source plus two moving resonances."""
     rng, out, ph = random.Random(seed), [], 0.0
     for i in range(int(dur * RATE)):
         t = i / RATE

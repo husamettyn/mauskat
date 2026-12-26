@@ -1,7 +1,7 @@
-"""Sistem imlecini saydam temayla gizler ve HER durumda geri getirir.
+"""Hides the system cursor with a transparent theme and brings it back in EVERY case.
 
-Ayrı bir bekçi süreç uygulamayı izler; uygulama çökerse de öldürülse de temayı
-geri yükler. Elektrik kesintisine karşı ayrıca bir oturum açılış girdisi bırakılır.
+A separate guard process watches the app and restores the theme whether the app
+crashes or is killed. A login autostart entry is also left in case of a power cut.
 """
 import configparser
 import os
@@ -39,7 +39,7 @@ def install_blank():
     cur = os.path.join(root, "cursors")
     os.makedirs(cur, exist_ok=True)
     with open(os.path.join(root, "index.theme"), "w") as f:
-        f.write("[Icon Theme]\nName=Pounceling (saydam)\nComment=Pounceling calisirken kullanilir\n")
+        f.write("[Icon Theme]\nName=Pounceling (transparent)\nComment=Used while Pounceling is running\n")
     size, n = 24, 24
     head = struct.pack("<4sIII", b"Xcur", 16, 0x10000, 1) + struct.pack("<III", 0xFFFD0002, size, 28)
     img = struct.pack("<IIIIIIIII", 36, 0xFFFD0002, size, 1, n, n, 0, 0, 50) + bytes(n * n * 4)
@@ -52,7 +52,7 @@ def install_blank():
 
 
 def current():
-    """Kullanıcının seçtiği tema; hiç seçilmemişse boş metin."""
+    """The theme the user chose, or an empty string if none was chosen."""
     c = configparser.ConfigParser(strict=False, interpolation=None)
     try:
         c.read(os.path.join(CONFIG(), "kcminputrc"))
@@ -62,7 +62,7 @@ def current():
 
 
 def _apply(theme):
-    """plasma-apply-cursortheme saydam temayı listelemediği için ayar doğrudan yazılır."""
+    """Writes the setting directly: plasma-apply-cursortheme does not list the transparent theme."""
     if not theme:
         return _forget() and _notify()
     cmd = ["kwriteconfig6", "--file", "kcminputrc", "--group", "Mouse", "--key", "cursorTheme"]
@@ -75,7 +75,7 @@ def _apply(theme):
 
 
 def _forget():
-    """Kaydımızı satırıyla birlikte siler. "[$d]" işareti kalırsa Plasma'nın kendi varsayılanı da ezilir."""
+    """Removes our entry, line and all. A leftover "[$d]" marker would also override Plasma's own default."""
     path = os.path.join(CONFIG(), "kcminputrc")
     try:
         with open(path) as f:
@@ -99,7 +99,7 @@ def _forget():
 
 
 def _marked():
-    """Eski sürümün bıraktığı silme işareti."""
+    """Delete marker left by an older version."""
     try:
         with open(os.path.join(CONFIG(), "kcminputrc")) as f:
             return os.path.exists(STATE()) and "cursorTheme[$d]" in f.read()
@@ -118,7 +118,7 @@ def _notify():
 
 
 def hide():
-    """Başarılıysa bekçi süreci döndürür."""
+    """Returns the guard process on success."""
     now = current()
     os.makedirs(os.path.dirname(STATE()), exist_ok=True)
     if now != BLANK:
@@ -127,9 +127,9 @@ def hide():
     install_blank()
     os.makedirs(os.path.dirname(RESCUE()), exist_ok=True)
     with open(RESCUE(), "w") as f:
-        f.write("[Desktop Entry]\nType=Application\nName=Pounceling imlec kurtarma\nNoDisplay=true\n"
-                f'Exec=/usr/bin/python3 "{HERE}" geri\n')
-    guard = subprocess.Popen(["/usr/bin/python3", HERE, "bekci", str(os.getpid())], start_new_session=True,
+        f.write("[Desktop Entry]\nType=Application\nName=Pounceling cursor rescue\nNoDisplay=true\n"
+                f'Exec=/usr/bin/python3 "{HERE}" restore\n')
+    guard = subprocess.Popen(["/usr/bin/python3", HERE, "guard", str(os.getpid())], start_new_session=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if not _apply(BLANK):
         restore()
@@ -168,7 +168,7 @@ def guard(pid):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["geri"]:
+    if sys.argv[1:2] == ["restore"]:
         sys.exit(0 if restore() else 1)
-    if sys.argv[1:2] == ["bekci"]:
+    if sys.argv[1:2] == ["guard"]:
         guard(int(sys.argv[2]))

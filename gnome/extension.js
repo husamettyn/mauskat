@@ -1,4 +1,4 @@
-// Pounceling açıkken imleci izler; Pounceling kapalıyken hiçbir şey yapmaz.
+// Follows the cursor while Pounceling runs; does nothing while it is closed.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -33,7 +33,7 @@ export default class PouncelingExtension extends Extension {
             const p = `p,${Math.round(x)},${Math.round(y)}`;
             if (p !== pos)
                 this._send(pos = p);
-            // Clutter: 1<<8 sol, 1<<9 orta, 1<<10 sağ
+            // Clutter: 1<<8 left, 1<<9 middle, 1<<10 right
             const b = (mods & 256 ? 1 : 0) | (mods & 1024 ? 2 : 0) | (mods & 512 ? 4 : 0);
             if (b !== buttons)
                 this._send(`b,${buttons = b}`);

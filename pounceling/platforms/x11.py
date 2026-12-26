@@ -1,10 +1,10 @@
-"""X11 oturumları: XFCE, Cinnamon, MATE, KDE ve GNOME'un X11 oturumu."""
+"""X11 sessions: XFCE, Cinnamon, MATE, and the X11 sessions of KDE and GNOME."""
 import ctypes as C
 
 from ..i18n import tr
 from .base import LinuxAutostart, Polling
 
-# X maskesi -> (1 sol, 2 sağ, 4 orta)
+# X mask -> (1 left, 2 right, 4 middle)
 MASKS = ((1 << 8, 1), (1 << 10, 2), (1 << 9, 4))
 
 
@@ -27,7 +27,7 @@ class X11(LinuxAutostart, Polling):
         x.XQueryPointer.argtypes = [C.c_void_p, C.c_ulong] + [C.c_void_p] * 7
         self.dpy = x.XOpenDisplay(None)
         if not self.dpy:
-            raise RuntimeError("X sunucusuna bağlanılamadı")
+            raise RuntimeError("cannot connect to the X server")
         self.root = x.XDefaultRootWindow(self.dpy)
         self.fixes = None
 
@@ -38,7 +38,7 @@ class X11(LinuxAutostart, Polling):
     def start(self):
         super().start()
         if not self.composited():
-            # saydamlık yoksa katman bütün ekranı siyaha boyar; hiç açma
+            # without transparency the overlay paints the whole screen black; don't open it
             self.overlay = None
             self.warn = tr("Desktop compositing is off. Turn it on (or run picom) and restart Pounceling.")
             return False
@@ -51,7 +51,7 @@ class X11(LinuxAutostart, Polling):
         self.x.XQueryPointer(self.dpy, self.root, C.byref(r), C.byref(c), *(C.byref(v) for v in n), C.byref(m))
         return sum(b for mask, b in MASKS if m.value & mask)
 
-    # XFixes gizlemesi bağlantı kapanınca sunucu tarafından geri alınır, bekçi gerekmez
+    # the server undoes an XFixes hide when the connection closes, no guard needed
     def _fix(self, name):
         try:
             if self.fixes is None:
