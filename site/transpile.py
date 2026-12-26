@@ -1,6 +1,6 @@
-"""Converts engine.py and rig.py to JavaScript, so the desktop and the site share one engine.
+"""Converts engine.py, home.py and rig.py to JavaScript, so the desktop and the site share one engine.
 
-Not a general-purpose converter: it only knows the Python used in these two files and
+Not a general-purpose converter: it only knows the Python used in these files and
 stops at anything it does not recognise instead of silently skipping it.
 """
 import ast
@@ -179,6 +179,9 @@ class Js(ast.NodeVisitor):
     def visit_Pass(self, n):
         return ""
 
+    def visit_Break(self, n):
+        return "break;\n"
+
     def visit_Return(self, n):
         return f"return {self.e(n.value) if n.value else ''};\n"
 
@@ -252,7 +255,7 @@ def convert(*paths):
         with open(p, encoding="utf-8") as f:
             out.append(js.module(ast.parse(f.read())))
     return "(function (root) {\n\"use strict\";" + "\n".join(out) + \
-        "\nroot.Motor = {Cat, build, ease, clamp, lerp, ramp, wrap, Spring};\n})(typeof window === 'undefined' ? globalThis : window);\n"
+        "\nroot.Motor = {Cat, Home, build, ease, clamp, lerp, ramp, wrap, Spring};\n})(typeof window === 'undefined' ? globalThis : window);\n"
 
 
 def shader(path):

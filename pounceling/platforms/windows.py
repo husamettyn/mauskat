@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-from PySide6.QtCore import QRect, QTimer
+from PySide6.QtCore import QAbstractNativeEventFilter, QCoreApplication, QRect, QTimer
 
 from . import dirs
 from .base import Polling
@@ -46,6 +46,24 @@ def guard(pid):
     restore_system_cursor()
 
 
+class Hotkey(QAbstractNativeEventFilter):
+    """Global Ctrl+Alt+H; Windows posts it to this thread as WM_HOTKEY."""
+
+    def __init__(self, user32, pressed):
+        super().__init__()
+        self.pressed = pressed
+        user32.RegisterHotKey.argtypes = [C.c_void_p, C.c_int, C.c_uint, C.c_uint]
+        self.ok = bool(user32.RegisterHotKey(None, 1, 0x1 | 0x2 | 0x4000, 0x48))      # Alt | Ctrl | no repeat
+        if self.ok:
+            QCoreApplication.instance().installNativeEventFilter(self)
+
+    def nativeEventFilter(self, kind, message):
+        if int(message) and C.c_uint.from_address(int(message) + C.sizeof(C.c_void_p)).value == 0x0312:
+            self.pressed()
+            return True, 0
+        return False, 0
+
+
 class Windows(Polling):
     def __init__(self):
         super().__init__()
@@ -53,6 +71,9 @@ class Windows(Polling):
         self.windows, self.watch = [], None
         self.top = QTimer(self, interval=1000)   # keep the taskbar and menus from covering it
         self.top.timeout.connect(self._raise)
+        self.keys = Hotkey(self.u, self.home_requested.emit)
+        if not self.keys.ok:                     # another program owns it
+            self.shortcut = None
 
     def stop(self):
         super().stop()

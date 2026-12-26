@@ -27,7 +27,7 @@ def main():
     shutil.copy(os.path.join(ROOT, "pounceling", "icons", "apricot.png"), os.path.join(OUT, "favicon.png"))
     pkg = os.path.join(ROOT, "pounceling")
     with open(os.path.join(OUT, "engine.js"), "w", encoding="utf-8") as f:
-        f.write(convert(os.path.join(pkg, "engine.py"), os.path.join(pkg, "rig.py")))
+        f.write(convert(*(os.path.join(pkg, f) for f in ("engine.py", "home.py", "rig.py"))))
     data = dict(depo=REPO, characters=list(load_all().values()), sinirlar=dict(bicim=SHAPE, desen=PATTERN),
                 shader=shader(os.path.join(ROOT, "shader", "cat.frag")))
     with open(os.path.join(OUT, "data.js"), "w", encoding="utf-8") as f:

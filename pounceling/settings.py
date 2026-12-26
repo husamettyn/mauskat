@@ -1,5 +1,6 @@
 """Persistent settings and the settings window."""
 import json
+import math
 import os
 import time
 
@@ -11,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QFormLayout, QGridLay
                                QPushButton, QSlider, QVBoxLayout, QWidget)
 
 from .characters import DEFAULT, load_all
-from .draw import EXTENT, GROUND, INK, paint_particles, push
+from .draw import BOWL_H, BOWL_W, EXTENT, GROUND, INK, paint_bowl, paint_particles, push
 from .engine import Cat
 from .i18n import tr
 from .platforms.dirs import config_home
@@ -19,7 +20,7 @@ from .platforms.dirs import config_home
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 DEFAULTS = dict(coat=DEFAULT, size=100, gap=100, nap=14, sound=True, volume=45, hide_cursor=False,
-                dark=True, paused=False)
+                dark=True, paused=False, home=False)
 
 
 def config_dir():
@@ -80,6 +81,35 @@ class FxItem(QQuickPaintedItem):
             qp.setPen(QPen(INK, 1.6))
             qp.setBrush(QColor(CAST[self.st["coat"]]["colors"]["collar"]))
             qp.drawEllipse(QPointF(*d), 3.6, 3.6)
+
+
+class BowlItem(QQuickPaintedItem):
+    """The food bowl in home mode. Stands still, so it is repainted only when something about it changes."""
+
+    def __init__(self, parent, st):
+        super().__init__(parent)
+        self.setParentItem(parent)
+        self.setVisible(False)
+        self.st, self.now = st, None
+
+    def put(self, home, scale, x, y):
+        """x, y: where the bowl stands, in window coordinates."""
+        self.setVisible(home is not None and home.shown.x > .02)
+        if not self.isVisible():
+            return
+        self.setPosition(QPointF(x - BOWL_W / 2 * scale, y - (BOWL_H - 4) * scale))
+        now = (self.st["coat"], scale, math.ceil(home.level * 9), round(home.shown.x, 2))
+        if now != self.now:
+            self.now = now
+            self.setSize(QSizeF(BOWL_W * scale, BOWL_H * scale))
+            self.update()
+
+    def paint(self, qp):
+        if self.now:
+            coat, scale, level, shown = self.now
+            qp.translate(BOWL_W / 2 * scale, (BOWL_H - 4) * scale)
+            qp.scale(scale, scale)
+            paint_bowl(qp, CAST[coat], level / 9, shown)
 
 
 def place(item, fx, cat, coat, x, y, dpr):
@@ -274,9 +304,14 @@ class SettingsWindow(QWidget):
         a.toggled.connect(host.set_autostart)
         right.addWidget(a)
         right.addStretch()
+        self.home = QPushButton()
+        self.home.setObjectName("main")
+        self.home.clicked.connect(lambda: self.set("home", not st["home"]))
+        if host.shortcut:
+            self.home.setToolTip(host.shortcut)
+        right.addWidget(self.home)
         foot = QHBoxLayout()
         self.pause = QPushButton()
-        self.pause.setObjectName("main")
         self.pause.clicked.connect(lambda: self.set("paused", not st["paused"]))
         q = QPushButton(tr("Quit"))
         q.clicked.connect(self.quit_requested)
@@ -313,4 +348,6 @@ class SettingsWindow(QWidget):
         self.preview.setClearColor(QColor((DARK if self.st["dark"] else LIGHT)["bg"]))
         self.theme.setText(tr("Light theme") if self.st["dark"] else tr("Dark theme"))
         self.pause.setText(tr("Resume") if self.st["paused"] else tr("Pause"))
+        self.home.setText(tr("Call the cat back") if self.st["home"] else tr("Send the cat home"))
+        self.home.setEnabled(not self.st["paused"])
         self.chk_hide_cursor.setChecked(self.st["hide_cursor"])

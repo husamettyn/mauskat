@@ -67,8 +67,18 @@ def _purr():
     return out
 
 
-MAKERS = {"meow": _meow, "chirp": _chirp, "yawn": _yawn, "swat": _swat, "dizzy": _dizzy, "purr": _purr}
-LEVEL = {"meow": .75, "chirp": .5, "yawn": .5, "swat": .45, "dizzy": .4, "purr": .35}
+def _crunch():
+    rng, out, lp = random.Random(6), [], 0.0
+    for i in range(int(.13 * RATE)):
+        t = i / RATE
+        grain = 1.0 if rng.random() < .05 else .25
+        lp += (rng.uniform(-1, 1) * grain - lp) * .42
+        out.append(lp * (math.exp(-t * 34) + .7 * math.exp(-abs(t - .06) * 60)))
+    return out
+
+
+MAKERS = {"meow": _meow, "chirp": _chirp, "yawn": _yawn, "swat": _swat, "dizzy": _dizzy, "purr": _purr, "crunch": _crunch}
+LEVEL = {"meow": .75, "chirp": .5, "yawn": .5, "swat": .45, "dizzy": .4, "purr": .35, "crunch": .16}
 
 
 def ensure(folder):

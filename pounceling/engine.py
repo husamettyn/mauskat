@@ -47,6 +47,8 @@ POSES = {
     "carry": pose(rx=6, ry=13, rr=12, cx=2, cy=32.5, cr=9.8, my=22, mr=11.6, hx=-1.5, hy=45, hp=.24,
                   f1x=2.6, f1y=62.3, f1z=3.6, f2x=2.6, f2y=62.3, f2z=-3.6, b1x=12, b1y=0, b1z=6.5, b2x=12, b2y=0, b2z=-6.5,
                   tp=-1.0, tcp=.3, wide=.55, ear=-.25),
+    "eat": pose(rx=-10, ry=14, rr=12.4, cx=8, cy=16.5, cr=10.6, my=14.5, mr=12.4, hx=19.5, hy=25.5, hp=-.36,
+                f1x=11, f1z=6.4, f2x=11, f2z=-6.4, b1x=-3, b1z=9.5, b2x=-3, b2z=-9.5, tw=PI * .9, tp=-.3, tcw=-.2, tcp=.24, ear=-.1),
     "dizzy": pose(**{**SIT, "f1z": 8, "f2z": -8, "eye": 1, "ear": -.5}),
 }
 ACTIONS = {"swipe": .42, "roll": 1.5, "hop": .95, "dizzy": 2.4, "startle": .5, "yawn": 1.9, "meow": .8,
@@ -163,6 +165,10 @@ class Cat:
         self.hold = Spring(0.0)
         self.hold_t, self.slip_t, self.next_slip, self.slip_paw = 0.0, 9.0, 3.0, "f2"
         self.grip = {"f1": 0.0, "f2": 0.0}
+        self.home = None                        # home.Home while the cat is off duty
+        self.gentle = False                     # walks where it would otherwise pounce
+        self.eat_to, self.pet_to, self.pet_side = 0.0, 0.0, 0.0
+        self.pet = Spring(0.0)
         self.buttons = 0
         self.held = self.drag = 0.0
         self.clicks, self.flips = [], []
@@ -213,11 +219,28 @@ class Cat:
     def emit(self, kind, x, y, vx, vy, life, size):
         self.particles.append(Particle(kind, x, y, vx, vy, life, size))
 
+    def send_home(self, home):
+        """Off duty: `home` (a home.Home) leads the cat until call()."""
+        self.home, self.last_cursor = home, (self.x, self.y)
+
+    def call(self):
+        if self.home:
+            self.home.leaving = True
+            self.gentle, self.eat_to, self.pet_to = False, 0.0, 0.0
+            self.flips, self.trail = [], [0.0, 0.0]
+            if self.mode == "nap":
+                self.act("startle")
+
     # -- every frame ------------------------------------------------------
     def update(self, dt, cursor, buttons=0):
         dt = min(max(dt, 1e-4), .05)
         self.t += dt
         s = self.scale
+        if self.home and self.x is not None:
+            if not self.home.leaving:
+                cursor, buttons = self.home.drive(self, dt, cursor), 0
+            elif self.home.shown.to(0.0, 14, dt) < .02:
+                self.home = None
         cx, cy = cursor
         if self.x is None:
             self.x, self.y, self.last_cursor = cx - REACH * s, cy, cursor
@@ -356,6 +379,8 @@ class Cat:
 
     def _leap(self, size):
         """Coils and pounces instead of suddenly standing up."""
+        if self.gentle:
+            return
         if self.action == "pounce" and self.at < self.touch:
             if self.at < COIL:
                 self.leap = max(self.leap, size)
@@ -383,6 +408,8 @@ class Cat:
             hi = 380 if self.mode == "run" else 440
             self.mode = "run" if gait > hi else "walk"
             self.groom_left = 0.0
+        elif self.eat_to > 0 and self.planted and not self.action:
+            self.mode = "eat"
         elif self.mode == "nap" and self.idle > 0 and not self.action:
             pass
         elif self.idle >= self.nap_after and not self.action:
@@ -477,7 +504,7 @@ class Cat:
     def _pose(self, dt, gait, ax, vx):
         t, m, a = self.t, self.mode, self.action
         target = dict(POSES.get(m, BASE))
-        rate = {"nap": 4.6, "groom": 9.0, "sit": 9.5, "carry": 15.0, "dizzy": 9.0}.get(m, 15.0)
+        rate = {"nap": 4.6, "groom": 9.0, "sit": 9.5, "carry": 15.0, "dizzy": 9.0, "eat": 8.0}.get(m, 15.0)
         add = dict.fromkeys(("rx", "ry", "cx", "cy", "my", "hx", "hy", "hp", "hr", "mr", "eye", "mouth"), 0.0)
         paws = {k: [0.0, 0.0] for k in ("f1", "f2", "b1", "b2")}
         q = clamp(self.at / ACTIONS[a]) if a else 0
@@ -535,6 +562,12 @@ class Cat:
             target[k + "x"], target[k + "y"], target[k + "z"] = 20, 28 + lick * 2.2, 5.5 * sg
             add["hp"] += lick * .13
             target["mouth"] = .3 + .15 * lick
+        elif m == "eat":
+            chew = math.sin(t * 11)
+            add["hp"] += .05 * chew + .04 * math.sin(t * 2.3)
+            add["hy"] += .9 * chew
+            add["hx"] += .8 * math.sin(t * 1.7)
+            target["mouth"] = .4 + .35 * chew
         elif m == "dizzy":
             add["hx"] += math.cos(t * 6.5) * 3
             add["hr"] += math.sin(t * 6.5) * .3
@@ -702,6 +735,14 @@ class Cat:
         p[self.paw + "z"] += reachz
         p[self.slip_paw + "z"] += slip * 14 * (1 if self.slip_paw == "f1" else -1)   # keep it from crossing the face
         p["mouth"] = clamp(p["mouth"])
+        love = self.pet.to(self.pet_to, 7, dt)
+        if love > .004:                          # pushes its head into the hand, eyes shut
+            lean = love * self.pet_side
+            p["happy"], p["ear"] = max(p["happy"], love), p["ear"] - .35 * love
+            p["hy"] += 1.6 * love + .8 * love * math.sin(t * 3.1)
+            p["hr"] += .26 * lean * math.sin(self.yaw_c.x)
+            p["hp"] += .16 * love
+            p["hx"] += 1.8 * lean * math.cos(self.yaw_c.x)
         c = math.cos(self.yaw_c.x)
         if abs(c) > .15:
             self.mirror = 1 if c > 0 else -1
@@ -719,7 +760,7 @@ class Cat:
         if self.next_blink <= 0:
             self.blink_t = 0.0
             self.next_blink = self.rng.uniform(1.8, 5) if self.rng.random() > .2 else .32
-        p["eye"] = clamp(p["eye"]) * (1 - math.sin(PI * clamp(self.blink_t / .19)) ** .7)
+        p["eye"] = clamp(p["eye"]) * (1 - math.sin(PI * clamp(self.blink_t / .19)) ** .7) * (1 - love)
 
         # squash-stretch and pendulum
         n = 3

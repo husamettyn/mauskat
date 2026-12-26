@@ -5,6 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pounceling.engine import LEFT, MIDDLE, RIGHT, Cat
+from pounceling.home import Home
 
 
 class Sim:
@@ -239,6 +240,54 @@ class T(unittest.TestCase):
                     worst = max(worst, max((abs(now[k] - last[k]), k + " " + s.c.mode) for k in now))
                 last = now
         self.assertLess(worst[0], 4.5, worst)      # includes the natural speed of flips and hops
+
+    def at_home(self, seed=1, scale=1.0, start=(300, 200)):
+        c = Cat(seed=seed)
+        c.scale, c.nap_after = scale, 14
+        for _ in range(60):
+            c.update(1 / 60, start, 0)
+        c.send_home(Home(0, 1920, 1034, 1344))
+        return c
+
+    def test_home_life(self):
+        """Walks to the taskbar, stays on it, and does everything it should within ten minutes."""
+        for seed, scale in ((1, 1.0), (2, 1.6), (3, .6), (4, 2.2)):
+            c, modes, acts = self.at_home(seed, scale), set(), set()
+            for i in range(60 * 600):
+                c.update(1 / 60, (50, 50), 0)
+                if i > 60 * 9:
+                    self.assertLess(abs(c.y - 1034), 9 * scale, (seed, i / 60, c.home.plan))
+                    self.assertTrue(10 * scale < c.x < 1920 - 10 * scale, c.x)
+                    modes.add(c.mode)
+                    acts.add(c.action)
+                if c.mode == "eat":
+                    self.assertLess(abs(abs(c.x - c.home.bowl) - 24.4 * scale), 8 * scale)
+            self.assertTrue({"walk", "sit", "eat", "nap", "groom"} <= modes, (seed, modes))
+            self.assertTrue({"pounce", "stretch"} <= acts, (seed, acts))
+
+    def test_petting(self):
+        c = self.at_home()
+        for _ in range(60 * 12):
+            c.update(1 / 60, (50, 50), 0)
+        x, sounds, best = c.x, [], 0
+        for i in range(240):
+            c.update(1 / 60, (c.x + 18 * (1 if i // 9 % 2 else -1), c.y - 35), 0)
+            sounds += c.drain_sounds()
+            best = max(best, c.p["happy"])
+        self.assertIn("purr", sounds)
+        self.assertGreater(best, .9)
+        self.assertLess(abs(c.x - x), 60)
+
+    def test_called_back(self):
+        c = self.at_home()
+        for _ in range(60 * 40):
+            c.update(1 / 60, (50, 50), 0)
+        c.call()
+        for _ in range(60 * 3):
+            c.update(1 / 60, (700, 300), 0)
+        self.assertIsNone(c.home)
+        self.assertLess(abs(c.x - 700), 45)
+        self.assertLess(abs(c.y - 300), 20)
 
     def test_sounds_drain(self):
         s = Sim().go(.1, b=LEFT)

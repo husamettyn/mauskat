@@ -30,6 +30,34 @@ class X11(LinuxAutostart, Polling):
             raise RuntimeError("cannot connect to the X server")
         self.root = x.XDefaultRootWindow(self.dpy)
         self.fixes = None
+        self._grab()
+
+    def _grab(self):
+        """Global Ctrl+Alt+H. If another program already owns it, the shortcut is simply missing."""
+        x, P = self.x, C.c_void_p
+        x.XStringToKeysym.restype, x.XStringToKeysym.argtypes = C.c_ulong, [C.c_char_p]
+        x.XKeysymToKeycode.restype, x.XKeysymToKeycode.argtypes = C.c_ubyte, [P, C.c_ulong]
+        x.XGrabKey.argtypes = [P, C.c_int, C.c_uint, C.c_ulong, C.c_int, C.c_int, C.c_int]
+        x.XSync.argtypes, x.XPending.argtypes, x.XNextEvent.argtypes = [P, C.c_int], [P], [P, P]
+        x.XSetErrorHandler.restype, x.XSetErrorHandler.argtypes = P, [P]
+        refused = []
+        quiet = C.CFUNCTYPE(C.c_int, P, P)(lambda *_: refused.append(1) or 0)
+        old = x.XSetErrorHandler(C.cast(quiet, P))
+        code = x.XKeysymToKeycode(self.dpy, x.XStringToKeysym(b"h"))
+        for locks in (0, 2, 16, 18):             # also with Caps Lock and Num Lock on
+            x.XGrabKey(self.dpy, code, 4 | 8 | locks, self.root, 0, 1, 1)
+        x.XSync(self.dpy, 0)
+        x.XSetErrorHandler(old)
+        if refused:
+            self.shortcut = None
+        self.xevent = (C.c_long * 24)()
+
+    def poll(self):
+        super().poll()
+        while self.x.XPending(self.dpy):
+            self.x.XNextEvent(self.dpy, self.xevent)
+            if self.xevent[0] & 0xFFFFFFFF == 2:         # KeyPress
+                self.home_requested.emit()
 
     def composited(self):
         atom = self.x.XInternAtom(self.dpy, f"_NET_WM_CM_S{self.x.XDefaultScreen(self.dpy)}".encode(), 0)

@@ -4,6 +4,9 @@ import os
 from PySide6.QtCore import QLocale
 
 TR = {
+    "Send the cat home": "Kediyi eve yolla", "Call the cat back": "Kediyi geri çağır",
+    "Pounceling lives here now": "Pounceling artık burada",
+    "Open settings, send the cat home or quit from this icon.": "Ayarlar, kediyi eve yollama ve çıkış bu simgede.",
     "Pause": "Duraklat", "Resume": "Devam ettir", "Settings": "Ayarlar", "Quit": "Çıkış",
     "Swat": "Pati at", "Roll": "Yuvarlan", "Flip": "Takla", "Pounce": "Sıçra", "Meow": "Miyavla", "Stretch": "Gerin",
     "Nap": "Uyu", "Get dizzy": "Sersemle",

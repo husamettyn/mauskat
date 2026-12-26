@@ -4,16 +4,17 @@ import signal
 import sys
 import time
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QPoint, Qt, QTimer, QUrl
 from PySide6.QtGui import QCursor
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from .engine import Cat
+from .home import Home
 from .i18n import tr
 from .platforms import Unsupported, dirs, pick
-from .settings import HERE, FxItem, Settings, SettingsWindow, app_icon, place
+from .settings import HERE, BowlItem, FxItem, Settings, SettingsWindow, app_icon, place
 
 
 class App:
@@ -44,6 +45,7 @@ class App:
         self.tray = QSystemTrayIcon(app_icon(self.st["coat"]))
         self.tray.setToolTip("Pounceling")
         self.menu = QMenu()
+        self.a_home = self.menu.addAction("", self.toggle_home)
         self.a_pause = self.menu.addAction(tr("Pause"), lambda: self.win.set("paused", not self.st["paused"]))
         self.menu.addAction(tr("Settings"), self.show)
         self.menu.addSeparator()
@@ -56,6 +58,9 @@ class App:
         bridge.moved.connect(self.on_move)
         bridge.buttons.connect(self.queue.append)
         bridge.show_requested.connect(self.show)
+        bridge.home_requested.connect(self.toggle_home)
+        self.fitter = QTimer(interval=1000)       # the taskbar can move, hide or change height
+        self.fitter.timeout.connect(self.fit_home)
         qapp.screenAdded.connect(self.build)
         qapp.screenRemoved.connect(self.build)
         qapp.aboutToQuit.connect(self.close)
@@ -74,7 +79,7 @@ class App:
             if self.comp.isError():
                 raise RuntimeError(self.comp.errorString())
         self.build()
-        for k in ("size", "gap", "nap", "sound", "hide_cursor"):
+        for k in ("size", "gap", "nap", "sound", "hide_cursor", "home"):
             self.on_change(k, save=False)
         self.timer.start()
         if not quiet or not self.comp:
@@ -93,9 +98,42 @@ class App:
             fx = FxItem(w.contentItem(), self.cat, self.st, self.dot)
             w.setVisible(not self.st["paused"])
             self.bridge.prepare(w)
-            self.wins.append((w, cat, fx))
+            self.wins.append((w, cat, fx, BowlItem(w.contentItem(), self.st)))
         if self.wins:
             self.wins[0][0].afterAnimating.connect(self.frame)
+
+    # -- home mode: the cat lives on the taskbar instead of chasing the cursor --------
+    def toggle_home(self):
+        if not self.st["paused"]:
+            self.win.set("home", not self.st["home"])
+
+    def spot(self):
+        """Left, right and top edge of the taskbar on the cursor's screen, and where the bowl stands."""
+        return self._room(*self.pos)
+
+    def _room(self, x, y):
+        left, top, right, floor = self.bridge.area(x, y)
+        scr = self.qapp.screenAt(QPoint(x, y)) or self.qapp.primaryScreen()
+        if floor >= scr.geometry().y() + scr.geometry().height() - 1:
+            floor -= 4 * self.cat.scale          # no taskbar here: keep the paws on the screen
+        return left, right, floor, left + (right - left) * .7
+
+    def fit_home(self):
+        if self.cat.home and not self.cat.home.leaving and self.cat.x is not None:
+            here = self.cat.home
+            here.fit(*self._room(round(here.bowl), round(here.floor) - 8))
+
+    def apply_home(self, on):
+        c = self.cat
+        self.a_home.setText(tr("Call the cat back") if on else tr("Send the cat home"))
+        if on and (not c.home or c.home.leaving):
+            if c.x is None:
+                c.update(.01, self.pos, 0)
+            c.send_home(Home(*self.spot()))
+            self.fitter.start()
+        elif not on and c.home:
+            c.call()
+            self.fitter.stop()
 
     def show(self):
         self.win.show()
@@ -118,7 +156,10 @@ class App:
         elif key == "sound" and st["sound"] and not self.player:
             from .sounds import Player
             self.player = Player(dirs.cache_dir())
+        elif key == "home":
+            self.apply_home(st["home"])
         elif key == "paused":
+            self.a_home.setEnabled(not st["paused"])
             self.a_pause.setText(tr("Resume") if st["paused"] else tr("Pause"))
             for w, *_ in self.wins:
                 w.setVisible(not st["paused"])
@@ -144,6 +185,8 @@ class App:
 
     def dot(self):
         """Where the click is relative to the cat while the cursor is hidden."""
+        if self.cat.home:
+            return None
         return (self.pos[0] - self.cat.x, self.pos[1] - self.cat.y) if self.hidden else None
 
     def nudge(self):
@@ -155,7 +198,7 @@ class App:
         if self.st["paused"]:
             return
         now = time.monotonic()
-        if self.cat.calm and not self.queue and now - self.last < .028 and self.pos == self.cat.last_cursor:
+        if self.cat.calm and not self.queue and now - self.last < .028 and (self.cat.home or self.pos == self.cat.last_cursor):
             return                      # 30 frames per second is enough while asleep
         dt, self.last = now - self.last, now
         hz = self.wins[0][0].screen().refreshRate() or 60
@@ -172,8 +215,10 @@ class App:
         for s in c.drain_sounds():
             if self.st["sound"] and self.player:
                 self.player.play(s, self.st["volume"] / 100)
-        for w, cat, fx in self.wins:
+        for w, cat, fx, bowl in self.wins:
             g = w.screen().geometry()
+            if c.home or bowl.isVisible():
+                bowl.put(c.home, c.scale, (c.home.bowl if c.home else 0) - g.x(), (c.home.floor if c.home else 0) - g.y())
             place(cat, fx, c, self.st["coat"], c.x - g.x(), c.y - g.y(), w.effectiveDevicePixelRatio())
             if not c.calm:
                 w.update()
@@ -194,7 +239,7 @@ def self_test(app, qapp, path):
         if (app.frames < 20 or time.monotonic() - began < 4) and time.monotonic() - began < 90:
             QTimer.singleShot(250, check)
             return
-        w, cat, _ = app.wins[0]
+        w, cat, *_ = app.wins[0]
         img = w.grabWindow()
         x, y = (int(v * img.width() / w.width()) for v in (app.cat.x - w.x(), app.cat.y - w.y() - 25 * app.cat.scale))
         fur = 0

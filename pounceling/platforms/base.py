@@ -1,8 +1,8 @@
 """Common interface of the backends."""
 import os
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QCursor
+from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 from . import dirs
@@ -12,6 +12,8 @@ class Base(QObject):
     moved = Signal(int, int)
     buttons = Signal(int)            # 1 left, 2 right, 4 middle
     show_requested = Signal()
+    home_requested = Signal()        # the global shortcut was pressed
+    shortcut = "Ctrl+Alt+H"
 
     qpa = None                       # required Qt platform plugin
     overlay = "overlay.qml"
@@ -54,6 +56,12 @@ class Base(QObject):
     # -- window -----------------------------------------------------------
     def geometry(self, screen):
         return screen.geometry()
+
+    def area(self, x, y):
+        """Usable part of the screen at (x, y) as left, top, right, bottom: the bottom is where the taskbar begins."""
+        s = QGuiApplication.screenAt(QPoint(x, y)) or QGuiApplication.primaryScreen()
+        g = s.availableGeometry()
+        return g.x(), g.y(), g.x() + g.width(), g.y() + g.height()
 
     def prepare(self, window):
         """Called after the overlay window is shown."""
