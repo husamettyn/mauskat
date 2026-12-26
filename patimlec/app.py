@@ -225,6 +225,8 @@ def main():
         return 1
     if host.qpa:
         os.environ["QT_QPA_PLATFORM"] = host.qpa
+    if sys.platform == "win32":                  # Direct3D bu shader'ı dakikalarca derleyebiliyor, OpenGL saniyeler içinde
+        os.environ.setdefault("QSG_RHI_BACKEND", "opengl")
     QQuickWindow.setDefaultAlphaBuffer(True)
     qapp = QApplication(sys.argv[:1])
     qapp.setApplicationName("Patimleç")
