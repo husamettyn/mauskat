@@ -4,5 +4,5 @@ __pycache__/
 build/
 dist/
 site/cikti/
-sina.png
-onizleme.png
+self-test.png
+preview.png

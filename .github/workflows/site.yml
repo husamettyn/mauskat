@@ -17,8 +17,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.13"}
-      - run: python site/derle.py
+      - run: python site/build.py
       - uses: actions/upload-pages-artifact@v3
-        with: {path: site/cikti}
+        with: {path: site/dist}
       - id: d
         uses: actions/deploy-pages@v4

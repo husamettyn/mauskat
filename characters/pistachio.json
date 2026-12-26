@@ -1,0 +1,14 @@
+{
+  "name": "Pistachio",
+  "motto": "Has no idea he is green.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#a9c27c",
+    "shade": "#8daa60",
+    "belly": "#eaf2d3",
+    "mark": "#6f8a45",
+    "collar": "#8a4f7d",
+    "eyes": "#3b2620",
+    "stage": "#7c4470"
+  }
+}

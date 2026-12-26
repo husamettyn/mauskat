@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from patimlec.engine import LEFT, MIDDLE, RIGHT, Cat
+from pounceling.engine import LEFT, MIDDLE, RIGHT, Cat
 
 
 class Sim:
@@ -189,7 +189,7 @@ class T(unittest.TestCase):
     def test_grip_stays_on_cursor(self):
         """Savrulurken bile patiler imleçten kopmaz."""
         import math
-        from patimlec.rig import build
+        from pounceling.rig import build
         s = Sim().go(.3).go(.5, (4, 0), LEFT)
         s.c.next_slip = 99
         for v in ((18, 0), (-18, 6), (0, 0), (0, -15)):

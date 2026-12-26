@@ -1,11 +1,11 @@
-// Patimleç açıkken imleci izler; Patimleç kapalıyken hiçbir şey yapmaz.
+// Pounceling açıkken imleci izler; Pounceling kapalıyken hiçbir şey yapmaz.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const NAME = 'tr.patimlec.Patimlec';
+const NAME = 'io.github.husamettyn.Pounceling';
 
-export default class PatimlecExtension extends Extension {
+export default class PouncelingExtension extends Extension {
     enable() {
         this._watch = Gio.bus_watch_name(Gio.BusType.SESSION, NAME, Gio.BusNameWatcherFlags.NONE,
             () => this._start(), () => this._stop());
@@ -18,7 +18,7 @@ export default class PatimlecExtension extends Extension {
     }
 
     _send(text) {
-        Gio.DBus.session.call(NAME, '/Patimlec', NAME, 'Event', new GLib.Variant('(s)', [text]),
+        Gio.DBus.session.call(NAME, '/Pounceling', NAME, 'Event', new GLib.Variant('(s)', [text]),
             null, Gio.DBusCallFlags.NO_AUTO_START, -1, null, null);
     }
 

@@ -1,0 +1,14 @@
+{
+  "name": "Milk",
+  "motto": "Spills before the bowl does.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#f6efe4",
+    "shade": "#dccfbd",
+    "belly": "#fffaf2",
+    "mark": "#e3cfb0",
+    "collar": "#c8553d",
+    "eyes": "#3b2620",
+    "stage": "#b8452f"
+  }
+}

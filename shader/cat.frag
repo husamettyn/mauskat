@@ -1,5 +1,5 @@
 #version 440
-// Patimleç: 24 yuvarlak hacim tek bir yumuşak yüzeyde erir. Işın yalnızca z boyunca ilerler (ortografik).
+// Pounceling: 24 yuvarlak hacim tek bir yumuşak yüzeyde erir. Işın yalnızca z boyunca ilerler (ortografik).
 // Mürekkep çizgisi, ışının bir yüzeyin yanından geçerken gördüğü en kısa mesafeden doğar; bu yüzden
 // hem dış hatta hem de öndeki uzvun arkadaki gövdeye bindiği yerde kendiliğinden oluşur.
 layout(location = 0) in vec2 qt_TexCoord0;

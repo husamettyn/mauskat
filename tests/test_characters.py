@@ -1,4 +1,4 @@
-"""Karakter dosyalarını denetler. Tek dosya için: python3 tests/test_characters.py karakterler/adi.json"""
+"""Karakter dosyalarını denetler. Tek dosya için: python3 tests/test_characters.py characters/adi.json"""
 import copy
 import glob
 import json
@@ -8,11 +8,11 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from patimlec.characters import DEFAULT, load, load_all, parse
-from patimlec.engine import Cat
-from patimlec.rig import build
+from pounceling.characters import DEFAULT, load, load_all, parse
+from pounceling.engine import Cat
+from pounceling.rig import build
 
-FILES = sorted(glob.glob(os.path.join(ROOT, "karakterler", "*")))
+FILES = sorted(glob.glob(os.path.join(ROOT, "characters", "*")))
 
 
 class T(unittest.TestCase):
@@ -23,7 +23,7 @@ class T(unittest.TestCase):
                 self.assertEqual(load(f)[1], [])
 
     def test_names_are_unique(self):
-        names = [c["ad"].casefold() for c in load_all().values()]
+        names = [c["name"].casefold() for c in load_all().values()]
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual(len(names), len(FILES))
 
@@ -33,16 +33,16 @@ class T(unittest.TestCase):
             cat = Cat(seed=1)
             for i in range(200):
                 cat.update(1 / 60, (i * 6, 0))
-                for a, ra, b, rb in build(cat, c["bicim"])["prims"]:
+                for a, ra, b, rb in build(cat, c["shape"])["prims"]:
                     self.assertTrue(all(abs(v) < 110 for v in (*a, ra, *b, rb)), c["slug"])
 
     def test_bad_files_are_explained(self):
-        with open(os.path.join(ROOT, "karakterler", DEFAULT + ".json"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "characters", DEFAULT + ".json"), encoding="utf-8") as f:
             good = json.load(f)
         self.assertEqual(parse("deneme", good)[1], [])
-        for change in (lambda d: d["renkler"].update(tuy="turuncu"), lambda d: d.update(bicim={"bas": 9}), lambda d: d.update(ad="<b>"),
-                       lambda d: d.update(yapan="iki kelime"), lambda d: d.update(fazla=1), lambda d: d.update(desen={"kuyruk_ucu": "mavi"}),
-                       lambda d: d["renkler"].update(zemin=d["renkler"]["tuy"]), lambda d: d.update(bicim=[1])):
+        for change in (lambda d: d["colors"].update(fur="orange"), lambda d: d.update(shape={"head": 9}), lambda d: d.update(name="<b>"),
+                       lambda d: d.update(author="iki kelime"), lambda d: d.update(extra=1), lambda d: d.update(pattern={"tail_tip": "mavi"}),
+                       lambda d: d["colors"].update(stage=d["colors"]["fur"]), lambda d: d.update(shape=[1])):
             bad = copy.deepcopy(good)
             change(bad)
             self.assertTrue(parse("deneme", bad)[1])

@@ -1,9 +1,9 @@
 {
   "KPackageStructure": "KWin/Effect",
   "KPlugin": {
-    "Id": "patimlec",
-    "Name": "Patimleç fare köprüsü",
-    "Description": "Fare düğmelerini Patimleç uygulamasına iletir",
+    "Id": "pounceling",
+    "Name": "Pounceling fare köprüsü",
+    "Description": "Fare düğmelerini Pounceling uygulamasına iletir",
     "Category": "Accessibility",
     "EnabledByDefault": false,
     "License": "MIT"

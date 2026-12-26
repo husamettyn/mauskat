@@ -1,0 +1,45 @@
+# Her PR'da: karakter denetimi, testler, site derlemesi ve karakterin resmi.
+name: kontrol
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: python tests/test_characters.py
+      - run: python tests/test_engine.py
+      - run: python tests/test_site.py
+      - run: python site/build.py && node --check site/dist/scene.js
+  onizleme:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - id: yeni
+        env: {TABAN: "${{ github.event.pull_request.base.sha }}"}
+        run: |
+          git diff --name-only --diff-filter=AM "$TABAN...HEAD" -- 'characters/*.json' > yeni.txt
+          cat yeni.txt
+          echo "var=$(test -s yeni.txt && echo evet)" >> "$GITHUB_OUTPUT"
+      - if: steps.yeni.outputs.var
+        uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - if: steps.yeni.outputs.var
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libdbus-1-3
+          pip install -r requirements.txt
+          QT_QPA_PLATFORM=xcb xargs -d '\n' -a yeni.txt xvfb-run -a -s "-screen 0 1700x1000x24" python tests/studio.py preview onizleme.png
+      - if: steps.yeni.outputs.var
+        uses: actions/upload-artifact@v4
+        with: {name: onizleme, path: onizleme.png}

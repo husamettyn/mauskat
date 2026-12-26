@@ -14,9 +14,9 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPen, QPoly
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 
-from patimlec.characters import load_all
-from patimlec.draw import EXTENT, GROUND, paint_particles, push
-from patimlec.engine import Cat, ease
+from pounceling.characters import load_all
+from pounceling.draw import EXTENT, GROUND, paint_particles, push
+from pounceling.engine import Cat, ease
 
 DT = 1 / 60
 CAST = load_all()
@@ -33,7 +33,7 @@ class Studio:
         self.win.setMaximumSize(QSize(w, h))
         self.win.resize(w, h)
         self.engine = QQmlEngine()
-        self.comp = QQmlComponent(self.engine, QUrl.fromLocalFile(os.path.join(ROOT, "patimlec", "CatView.qml")))
+        self.comp = QQmlComponent(self.engine, QUrl.fromLocalFile(os.path.join(ROOT, "pounceling", "CatView.qml")))
         if self.comp.isError():
             raise RuntimeError(self.comp.errorString())
         self.items = []
@@ -88,7 +88,7 @@ def groom():
     return run(1.2, c)
 
 
-def sheet(path, cells, cols=6, cell=250, scale=2.0, coats=("zerdali",)):
+def sheet(path, cells, cols=6, cell=250, scale=2.0, coats=("apricot",)):
     rows = (len(cells) + cols - 1) // cols
     st = Studio(cols * cell, rows * cell)
     for i, (_, cat) in enumerate(cells):
@@ -99,7 +99,7 @@ def sheet(path, cells, cols=6, cell=250, scale=2.0, coats=("zerdali",)):
         qp.save()
         qp.translate((i % cols + .5) * cell, (i // cols + .8) * cell)
         qp.scale(scale, scale)
-        paint_particles(qp, cat, CAST["zerdali"])
+        paint_particles(qp, cat, CAST["apricot"])
         if hasattr(cat, "mark"):
             qp.translate(*cat.mark)
             qp.scale(1 / scale, 1 / scale)
@@ -179,12 +179,12 @@ def hang():
 
 def cast():
     """Her karakter dört halde: çapraz, ön, arka, koşu."""
-    return [(CAST[k]["ad"], c) for k in CAST for c in (facing(.8), facing(math.pi / 2), facing(-2.2), run(1, None, (13, 0)))]
+    return [(CAST[k]["name"], c) for k in CAST for c in (facing(.8), facing(math.pi / 2), facing(-2.2), run(1, None, (13, 0)))]
 
 
 def preview(path, files):
     """PR önizlemesi: verilen karakter dosyalarını kendi sahne renginde altı halde çizer."""
-    from patimlec.characters import load
+    from pounceling.characters import load
     cell, scale, rows = 260, 2.0, []
     for f in files:
         c, errors = load(f)
@@ -196,7 +196,7 @@ def preview(path, files):
     out = QImage(cell * len(cats), cell * len(rows), QImage.Format_RGB32)
     qp = QPainter(out)
     for r, c in enumerate(rows):
-        st = Studio(cell * len(cats), cell, c["renkler"]["zemin"])
+        st = Studio(cell * len(cats), cell, c["colors"]["zemin"])
         for i, cat in enumerate(cats):
             st.put(st.item(), cat, c["slug"], (i + .5) * cell, .82 * cell, scale)
         qp.drawImage(0, r * cell, st.grab())
@@ -260,14 +260,14 @@ def leap_film(path, w=1120, h=630, scale=2.6):
     for x, y in track:
         cat.next_fidget = 9
         cat.update(DT, (x, y), 0)
-        st.put(it, cat, "zerdali", cat.x, cat.y, scale)
+        st.put(it, cat, "apricot", cat.x, cat.y, scale)
         img = st.grab()
         qp = QPainter(img)
         qp.setRenderHint(QPainter.Antialiasing)
         qp.save()
         qp.translate(cat.x, cat.y)
         qp.scale(scale, scale)
-        paint_particles(qp, cat, CAST["zerdali"])
+        paint_particles(qp, cat, CAST["apricot"])
         qp.restore()
         qp.translate(x, y)
         qp.setPen(QPen(Qt.white, 1.6))
@@ -300,7 +300,7 @@ def pivot_film(path, w=960, h=540, scale=3.0):
         x, y = ox + dx * scale, oy + dy * scale
         cat.next_fidget = 9
         cat.update(DT, (x, y), 0)
-        st.put(it, cat, "zerdali", cat.x, cat.y, scale)
+        st.put(it, cat, "apricot", cat.x, cat.y, scale)
         img = st.grab()
         qp = QPainter(img)
         qp.setRenderHint(QPainter.Antialiasing)
@@ -404,14 +404,14 @@ def film(path, w=1280, h=720, scale=3.0):
         if cat.next_fidget < 1:
             cat.next_fidget = 9
         cat.update(DT, (x, y), b)
-        st.put(it, cat, "zerdali", cat.x, cat.y, scale)
+        st.put(it, cat, "apricot", cat.x, cat.y, scale)
         img = st.grab()
         qp = QPainter(img)
         qp.setRenderHint(QPainter.Antialiasing)
         qp.save()
         qp.translate(cat.x, cat.y)
         qp.scale(scale, scale)
-        paint_particles(qp, cat, CAST["zerdali"])
+        paint_particles(qp, cat, CAST["apricot"])
         qp.restore()
         qp.translate(x, y)
         qp.setPen(QPen(Qt.white, 1.6))
@@ -446,7 +446,7 @@ if __name__ == "__main__":
     app = QGuiApplication([])
     kind, dst = sys.argv[1:3]
     if kind == "sheet":
-        sheet(dst, poses(), coats=tuple(CAST) if len(sys.argv) > 3 else ("zerdali",))
+        sheet(dst, poses(), coats=tuple(CAST) if len(sys.argv) > 3 else ("apricot",))
     elif kind == "turn":
         sheet(dst, [(f"{a} derece", facing(math.radians(a), 1.6)) for a in range(0, 360, 30)] + reversal())
     elif kind == "preview":

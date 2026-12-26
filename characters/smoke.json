@@ -1,0 +1,17 @@
+{
+  "name": "Smoke",
+  "motto": "You never hear her arrive.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#8d9bb0",
+    "shade": "#74829a",
+    "belly": "#d9e0ea",
+    "mark": "#5c6980",
+    "collar": "#f0b429",
+    "eyes": "#3b2620",
+    "stage": "#e0a21c"
+  },
+  "pattern": {
+    "rings": 1
+  }
+}

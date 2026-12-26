@@ -1,5 +1,5 @@
-// İmleç konumunu ve düğme durumunu Patimleç'e iletir. Hiçbir şey kaydetmez.
-function send(s) { callDBus("tr.patimlec.Patimlec", "/Patimlec", "tr.patimlec.Patimlec", "Event", s); }
+// İmleç konumunu ve düğme durumunu Pounceling'e iletir. Hiçbir şey kaydetmez.
+function send(s) { callDBus("io.github.husamettyn.Pounceling", "/Pounceling", "io.github.husamettyn.Pounceling", "Event", s); }
 
 var timer = new QTimer();
 timer.singleShot = true;
@@ -15,7 +15,7 @@ workspace.cursorPosChanged.connect(function () { if (timer.active) dirty = true;
 
 // Düğme durumu, efektin oynattığı 1 piksellik yardımcı pencerenin x konumundan okunur.
 function hook(w) {
-    if (w.caption !== "patimlec-helper") return;
+    if (w.caption !== "pounceling-helper") return;
     w.skipTaskbar = true;
     w.skipPager = true;
     w.skipSwitcher = true;

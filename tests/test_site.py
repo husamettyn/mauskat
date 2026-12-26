@@ -9,10 +9,10 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "site")]
-from cevir import convert
-from patimlec.characters import load_all
-from patimlec.engine import LEFT, MIDDLE, RIGHT, Cat
-from patimlec.rig import build
+from transpile import convert
+from pounceling.characters import load_all
+from pounceling.engine import LEFT, MIDDLE, RIGHT, Cat
+from pounceling.rig import build
 
 # (kare, dx, dy, düğme)
 PLAN = [(40, 6, 0, 0), (90, 0, 0, 0), (8, -7, 0, 0), (60, 0, 0, 0), (50, -14, 3, 0), (30, 0, -8, 0), (80, 0, 0, 0), (6, 0, 0, LEFT),
@@ -43,7 +43,7 @@ def numbers(cat, shape):
 @unittest.skipUnless(shutil.which("node"), "node yok")
 class Parity(unittest.TestCase):
     def test_same_cat(self):
-        shape = load_all()["pamuk"]["bicim"]
+        shape = load_all()["cotton"]["shape"]
         cat, rows, x, y = Cat(), [], 400, 300
         cat.rng, cat.nap_after = Flat(), 5
         for n, dx, dy, b in PLAN:
@@ -51,7 +51,7 @@ class Parity(unittest.TestCase):
                 x, y = x + dx, y + dy
                 cat.update(1 / 60, (x, y), b)
             rows.append([cat.mode, numbers(cat, shape)])
-        js = convert(os.path.join(ROOT, "patimlec", "engine.py"), os.path.join(ROOT, "patimlec", "rig.py")) + """
+        js = convert(os.path.join(ROOT, "pounceling", "engine.py"), os.path.join(ROOT, "pounceling", "rig.py")) + """
 const {plan, shape} = JSON.parse(require('fs').readFileSync(0, 'utf8')), {Cat, build} = globalThis.Motor;
 const c = new Cat(); c.nap_after = 5; let n = 0, x = 400, y = 300;
 c.rng = {random() { n = (n * 73 + 41) % 101; return n / 101; }, uniform(a, b) { return a + (b - a) * this.random(); }};

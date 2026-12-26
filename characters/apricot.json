@@ -1,0 +1,14 @@
+{
+  "name": "Apricot",
+  "motto": "Thinks everything on the floor is a toy.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#f2a65a",
+    "shade": "#dd8a43",
+    "belly": "#fdeacb",
+    "mark": "#c96f2c",
+    "collar": "#17807e",
+    "eyes": "#3b2620",
+    "stage": "#14706e"
+  }
+}
