@@ -198,8 +198,8 @@ class App:
         if self.st["paused"]:
             return
         now = time.monotonic()
-        if self.pace.resting() and not self.queue and now - self.last < .028 and (self.cat.home or self.pos == self.cat.last_cursor):
-            return                      # 30 frames per second is enough while asleep
+        if self.pace.skip(now):
+            return                      # resting, or no vsync: the timer sets the pace
         dt, self.last = now - self.last, now
         hz = self.pace.hz()
         n = round(dt * hz)

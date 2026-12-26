@@ -1,6 +1,7 @@
 """Frame pacing and drawing quality for the overlay windows.
 
 Only windows the cat touches are redrawn. A cat that sits still is drawn 30 times a second, a sleeping one 20.
+Without vsync (Xvfb, some virtual machines) frames are paced by a timer at the screen's refresh rate.
 When frames stop arriving on time, the quality steps down (fewer samples per pixel, then a smaller
 texture scaled up smoothly). A step down that does not help is undone (the bottleneck is elsewhere).
 After a quiet minute it tries one step up again; a step up that fails is not retried for a while,
@@ -32,6 +33,7 @@ class Quality:
         self.gaps = []
         self.next = time.monotonic() + 3        # the first frames are slow anyway (shader compile)
         self.checked = False
+        self.soft = 0                  # best level a software renderer may use
         self.fixed = os.environ.get("POUNCELING_QUALITY", "")     # 0..4 pins a level (tests, bug reports)
         if self.fixed.isdigit():
             self.level = min(int(self.fixed), len(LEVELS) - 1)
@@ -45,7 +47,8 @@ class Quality:
             cpu = info.deviceType == type(info.deviceType).CpuDevice or any(s in name.lower() for s in SOFTWARE)
         except (AttributeError, RuntimeError, TypeError):
             return
-        if cpu:
+        if cpu:                        # and stays there: two samples would cost a second CPU core
+            self.soft = 2
             self.level = max(self.level, 2)
 
     def feed(self, w, gap, busy):
@@ -83,7 +86,7 @@ class Quality:
         elif late < .02 and self.level > 0 and now - self.changed > 60:
             if now > self.best_until:
                 self.best = 0
-            if self.level > self.best:
+            if self.level > max(self.best, self.soft):
                 self.level -= 1
                 self.raised = now
         self.trial = (old, late) if self.level > old else None
@@ -116,6 +119,8 @@ class Pacing:
         self.seen = None
         self.drawn = time.monotonic()
         self.hidden = False            # a full-screen program or the lock screen covers the desktop
+        self.free = False              # no vsync (Xvfb, some VMs): frames would come as fast as the CPU allows
+        self.quick = []
         self.watch = QTimer()
         self.watch.setInterval(2000)
         self.watch.timeout.connect(self.check_busy)
@@ -144,6 +149,15 @@ class Pacing:
         return c.mode in ("sit", "nap") and not c.action and c.idle > 1 and time.monotonic() - self.stirred > 1 \
             and not c.particles and (c.home or a.pos == c.last_cursor)
 
+    def skip(self, now):
+        """True if this frame comes too soon: a resting cat waits for the timer, and so does every frame without vsync."""
+        a, c = self.app, self.app.cat
+        if a.queue:
+            return False
+        if self.resting() and now - a.last < .028 and (c.home or a.pos == c.last_cursor):
+            return True
+        return self.free and now - a.last < .8 * a.timer.interval() / 1000
+
     def stir(self):
         """Called before the engine update: notes cursor and button activity (at home: a hand over the cat)."""
         a, c = self.app, self.app.cat
@@ -159,7 +173,7 @@ class Pacing:
         a = self.app
         if a.st["paused"] or self.hidden:
             return
-        if self.resting() or time.monotonic() - a.last > .1:
+        if self.resting() or self.free or time.monotonic() - a.last > .1:
             for w in self.showing:
                 w.update()
 
@@ -190,7 +204,7 @@ class Pacing:
                 if not on:
                     fx.setVisible(False)
                 w.update()             # one more frame to wipe the cat off
-            elif on and not rest:
+            elif on and not rest and not self.free:
                 w.update()
         self.showing = showing
         if lead is not None:
@@ -201,7 +215,12 @@ class Pacing:
                 for w in showing:
                     w.update()
         self.slow_input(rest)
-        want = 50 if c.calm else 33             # deep sleep only breathes
+        if not rest and not self.free:
+            self.quick.append(gap)
+            if len(self.quick) >= 60:   # steady frames far faster than the screen refreshes: pace them ourselves
+                self.free = sorted(self.quick)[30] < .6 / self.hz()
+                self.quick = []
+        want = 50 if c.calm else 33 if rest or not self.free else max(4, round(1000 / self.hz()))
         if a.timer.interval() != want:
             a.timer.setInterval(want)
 
