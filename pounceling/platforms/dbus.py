@@ -1,6 +1,6 @@
 """DBus service that the KWin and GNOME extensions talk to."""
 from PySide6.QtCore import ClassInfo, Slot
-from PySide6.QtDBus import QDBusConnection, QDBusInterface
+from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
 
 from .base import Base, LinuxAutostart
 
@@ -41,3 +41,14 @@ class DBusBackend(LinuxAutostart, Base):
     @Slot()
     def Show(self):
         self.show_requested.emit()
+
+    def busy(self):
+        """True while the screen is locked or the screen saver runs. Never waits: answers from the last reply."""
+        ask = getattr(self, "_saver", None)
+        if ask is not None and ask.isFinished():
+            r = ask.reply()
+            self._locked = r.type() == QDBusMessage.MessageType.ReplyMessage and bool(r.arguments() and r.arguments()[0])
+        if ask is None or ask.isFinished():
+            self._saver = self.bus.asyncCall(QDBusMessage.createMethodCall(
+                "org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver", "GetActive"), 1000)
+        return getattr(self, "_locked", False)

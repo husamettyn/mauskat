@@ -35,6 +35,11 @@ ShaderEffect {
     property vector4d shape
     property vector4d pat
     property vector4d pat2
+    // set by pacing.py on slow graphics: draw into a smaller texture and scale it up smoothly
+    property size lowres: Qt.size(0, 0)
+    layer.enabled: lowres.width > 0
+    layer.textureSize: lowres
+    layer.smooth: true
     blending: true
     vertexShader: "cat.vert.qsb"
     fragmentShader: "cat.frag.qsb"

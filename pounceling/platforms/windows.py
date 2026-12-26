@@ -58,6 +58,13 @@ class Windows(Polling):
         super().stop()
         self.top.stop()
 
+    def busy(self):
+        """True while a full-screen program or game, a presentation, the lock screen or the screen saver is up."""
+        state = C.c_int(0)
+        if C.windll.shell32.SHQueryUserNotificationState(C.byref(state)) != 0:
+            return False
+        return state.value in (1, 2, 3, 4, 7)    # NOT_PRESENT, BUSY, RUNNING_D3D_FULL_SCREEN, PRESENTATION_MODE, APP
+
     def read_buttons(self):
         left, right = (2, 1) if self.u.GetSystemMetrics(23) else (1, 2)      # left-handed mouse setting
         b = 0

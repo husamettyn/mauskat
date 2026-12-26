@@ -12,8 +12,9 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from .engine import Cat
 from .i18n import tr
+from .pacing import Pacing
 from .platforms import Unsupported, dirs, pick
-from .settings import HERE, FxItem, Settings, SettingsWindow, app_icon, place
+from .settings import HERE, FxItem, Settings, SettingsWindow, app_icon
 
 
 class App:
@@ -29,6 +30,7 @@ class App:
         self.hidden = False
         self.player = None
         self.wins = []
+        self.pace = Pacing(self)
         bridge.restore_cursor()          # fix anything left over from a previous run
         if not bridge.can_hide:
             self.st["hide_cursor"] = False
@@ -89,13 +91,13 @@ class App:
             w = self.comp.create()
             w.setScreen(scr)
             w.setGeometry(self.bridge.geometry(scr))
+            self.pace.attach(w)
             cat = w.findChild(QQuickItem, "cat")
             fx = FxItem(w.contentItem(), self.cat, self.st, self.dot)
             w.setVisible(not self.st["paused"])
             self.bridge.prepare(w)
             self.wins.append((w, cat, fx))
-        if self.wins:
-            self.wins[0][0].afterAnimating.connect(self.frame)
+        self.pace.built()
 
     def show(self):
         self.win.show()
@@ -147,18 +149,16 @@ class App:
         return (self.pos[0] - self.cat.x, self.pos[1] - self.cat.y) if self.hidden else None
 
     def nudge(self):
-        if self.cat.calm or time.monotonic() - self.last > .1:
-            for w, *_ in self.wins:
-                w.update()
+        self.pace.nudge()
 
     def frame(self):
         if self.st["paused"]:
             return
         now = time.monotonic()
-        if self.cat.calm and not self.queue and now - self.last < .028 and self.pos == self.cat.last_cursor:
+        if self.pace.resting() and not self.queue and now - self.last < .028 and self.pos == self.cat.last_cursor:
             return                      # 30 frames per second is enough while asleep
         dt, self.last = now - self.last, now
-        hz = self.wins[0][0].screen().refreshRate() or 60
+        hz = self.pace.hz()
         n = round(dt * hz)
         if 1 <= n <= 4:                 # keep timing jitter out of the motion
             dt = n / hz
@@ -167,16 +167,13 @@ class App:
         if self.queue:
             self.buttons = self.queue.pop(0)
         self.frames += 1
+        self.pace.stir()
         c = self.cat
         c.update(dt, self.pos, self.buttons)
         for s in c.drain_sounds():
             if self.st["sound"] and self.player:
                 self.player.play(s, self.st["volume"] / 100)
-        for w, cat, fx in self.wins:
-            g = w.screen().geometry()
-            place(cat, fx, c, self.st["coat"], c.x - g.x(), c.y - g.y(), w.effectiveDevicePixelRatio())
-            if not c.calm:
-                w.update()
+        self.pace.paint()
 
     def close(self):
         self.timer.stop()
