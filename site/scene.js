@@ -25,6 +25,10 @@ class Painter {
     for (const [t, s] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, shader]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); gl.attachShader(p, o); }
     gl.linkProgram(p);
     this.par = gl.getExtension('KHR_parallel_shader_compile');
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    // Without a graphics card the browser draws on the CPU: one sample per pixel and a small picture from the start.
+    this.soft = /swiftshader|llvmpipe|basic render|software/i.test(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '');
+    if (this.soft) quality = .5;
   }
   /* Compiling takes a second or two on some graphics cards; wait without freezing the page. */
   wait() {
@@ -198,7 +202,8 @@ function live(t, dt) {
   cat.sounds = [];
   watch();
   const size = 2 * EXT * scale, dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(size * dpr);
-  if (Math.abs(canvas.width - W) > 1) { canvas.width = canvas.height = W; canvas.style.width = canvas.style.height = size + 'px'; }
+  const wiped = Math.abs(canvas.width - W) > 1;
+  if (wiped) { canvas.width = canvas.height = W; canvas.style.width = canvas.style.height = size + 'px'; }
   canvas.style.transform = `translate(${cat.x - size / 2}px, ${cat.y - size * GROUND}px)`;
   dish.hidden = !(cat.home && cat.home.shown.x > .02);
   if (!dish.hidden) {
@@ -209,8 +214,11 @@ function live(t, dt) {
     bowl(dctx, who, cat.home.level, cat.home.shown.x);
   }
   if (cat.y < -40 || cat.y - size > innerHeight) return;
-  painter.draw(ctx, cat, who, Math.min(size * dpr, 640) * quality);
+  const resting = (cat.mode === 'sit' || cat.mode === 'nap') && !cat.action && cat.idle > 1 && !cat.particles.length;
+  if (resting && !wiped && (odd = !odd)) return;                     // a cat that only breathes needs half the frames
+  painter.draw(ctx, cat, who, Math.min(size * dpr, painter.soft ? 400 : 640) * quality);
 }
+let odd = false;
 
 /* -- things to try ------------------------------------------------------------------------ */
 const done = new Set();
