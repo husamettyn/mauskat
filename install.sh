@@ -31,12 +31,12 @@ if [ -n "$kde_wayland" ]; then
     cp -r "$D/kwin/effect/." "$S/kwin/effects/pounceling/"
 fi
 mkdir -p "$(dirname "$APP")" "$(dirname "$ICON")"
-cp "$D/pounceling/icons/apricot.png" "$ICON"
+cp "$D/pounceling/icons/app-256.png" "$ICON"
 cat > "$APP" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Pounceling
-Comment=A cat that follows your cursor
+Comment=A cat that hunts your cursor
 Exec="$D/pounceling.sh"
 Icon=pounceling
 Categories=Utility;Amusement;

@@ -20,18 +20,21 @@ OUT = os.path.join(HERE, "dist")
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for f in ("index.html", "style.css", "scene.js", "cover.png"):
+    owner, name = REPO.split("/")
+    url = f"https://{owner}.github.io/{name}/"
+    for f in ("style.css", "scene.js", "cover.png", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"):
         if os.path.exists(os.path.join(HERE, f)):
             shutil.copy(os.path.join(HERE, f), OUT)
+    with open(os.path.join(HERE, "index.html"), encoding="utf-8") as f, open(os.path.join(OUT, "index.html"), "w", encoding="utf-8") as g:
+        g.write(f.read().replace("@URL@", url))
     shutil.copytree(os.path.join(HERE, "fonts"), os.path.join(OUT, "fonts"), dirs_exist_ok=True)
-    shutil.copy(os.path.join(ROOT, "pounceling", "icons", "apricot.png"), os.path.join(OUT, "favicon.png"))
     pkg = os.path.join(ROOT, "pounceling")
     with open(os.path.join(OUT, "engine.js"), "w", encoding="utf-8") as f:
         f.write(convert(*(os.path.join(pkg, f) for f in ("engine.py", "home.py", "rig.py"))))
-    data = dict(depo=REPO, characters=list(load_all().values()), sinirlar=dict(bicim=SHAPE, desen=PATTERN),
+    data = dict(repo=REPO, characters=list(load_all().values()), limits=dict(shape=SHAPE, pattern=PATTERN),
                 shader=shader(os.path.join(ROOT, "shader", "cat.frag")))
     with open(os.path.join(OUT, "data.js"), "w", encoding="utf-8") as f:
-        f.write("window.VERI = " + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + ";\n")
+        f.write("window.DATA = " + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + ";\n")
     print(f"site ready: {OUT} ({len(data['characters'])} characters, repo {REPO})")
 
 

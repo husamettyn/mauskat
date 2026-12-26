@@ -31,6 +31,11 @@ def _user32():
     return u
 
 
+def in_store_package():
+    n = C.c_uint(0)
+    return C.WinDLL("kernel32").GetCurrentPackageFullName(C.byref(n), None) != 15700      # APPMODEL_ERROR_NO_PACKAGE
+
+
 def restore_system_cursor():
     return bool(_user32().SystemParametersInfoW(SPI_SETCURSORS, 0, None, 0))
 
@@ -140,6 +145,9 @@ class Windows(Polling):
             return False
 
     def set_autostart(self, on):
+        if in_store_package():                   # there Windows itself keeps the list
+            os.startfile("ms-settings:startupapps")
+            return
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN) as k:
             if on:

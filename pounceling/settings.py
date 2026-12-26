@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import sys
 import time
 
 from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt, QTimer, QUrl, Signal
@@ -54,10 +55,15 @@ class Settings(dict):
         os.replace(self.path + ".tmp", self.path)
 
 
-def app_icon(coat=DEFAULT):
-    """The icons come from the same shader, made with tests/studio.py icons."""
-    p = os.path.join(HERE, "icons", f"{coat}.png")
-    return QIcon(p if os.path.exists(p) else os.path.join(HERE, "icons", f"{DEFAULT}.png"))
+def app_icon(tray=False):
+    if tray and sys.platform == "darwin":        # the macOS menu bar wants one colour and tints it itself
+        icon = QIcon(os.path.join(HERE, "icons", "tray-mono.png"))
+        icon.setIsMask(True)
+        return icon
+    icon = QIcon()
+    for size in (16, 32, 48, 256):
+        icon.addFile(os.path.join(HERE, "icons", f"app-{size}.png"))
+    return icon
 
 
 class FxItem(QQuickPaintedItem):

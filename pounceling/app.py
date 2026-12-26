@@ -42,7 +42,7 @@ class App:
         self.save_timer = QTimer(singleShot=True, interval=300)
         self.save_timer.timeout.connect(self.st.save)
 
-        self.tray = QSystemTrayIcon(app_icon(self.st["coat"]))
+        self.tray = QSystemTrayIcon(app_icon(tray=True))
         self.tray.setToolTip("Pounceling")
         self.menu = QMenu()
         self.a_home = self.menu.addAction("", self.toggle_home)
@@ -151,8 +151,6 @@ class App:
             self.cat.gap = st["gap"] / 100
         elif key == "nap":
             self.cat.nap_after = st["nap"]
-        elif key == "coat":
-            self.tray.setIcon(app_icon(st["coat"]))
         elif key == "sound" and st["sound"] and not self.player:
             from .sounds import Player
             self.player = Player(dirs.cache_dir())

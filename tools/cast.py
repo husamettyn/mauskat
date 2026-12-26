@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from pounceling.characters import load_all
 
-A, B, COLS = "<!-- kadro:basla -->", "<!-- kadro:bitir -->", 5
+A, B, COLS = "<!-- cast:start -->", "<!-- cast:end -->", 5
 
 
 def table():

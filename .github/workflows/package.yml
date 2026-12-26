@@ -1,5 +1,6 @@
-# Windows ve macOS paketlerini gerçek makinelerde derler ve dener. v1.0.0 gibi bir etiket gönderilince sürüm sayfasına da koyar.
-name: derle
+# Builds and tests the Windows and macOS packages on real machines. Pushing a tag such as v1.0.0 also publishes a release.
+# Signing switches itself on when its account exists, see docs/CODE_SIGNING.md. Without accounts everything still works, unsigned.
+name: package
 on:
   workflow_dispatch:
   push:
@@ -7,56 +8,137 @@ on:
 permissions:
   contents: read
 jobs:
-  motor:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.13"}
       - run: python tests/test_engine.py
-  paket:
-    needs: motor
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {os: windows-latest, ad: Pounceling-Windows-x64}
-          - {os: macos-14, ad: Pounceling-macOS-AppleSilicon}
-          - {os: macos-15-intel, ad: Pounceling-macOS-Intel}
-    runs-on: ${{ matrix.os }}
+      - name: The tag matches the version in the code
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "$GITHUB_REF_NAME" = "v$(python -c 'from pounceling import __version__ as v; print(v)')"
+
+  windows:
+    needs: test
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.13"}
       - run: pip install -r requirements.txt pyinstaller pillow
       - run: pyinstaller --noconfirm packaging/pounceling.spec
-      - name: Windows sinama
-        if: runner.os == 'Windows'
+      - name: Does the package really draw a cat?
         shell: pwsh
         run: |
-          $p = Start-Process dist/Pounceling/Pounceling.exe -ArgumentList '--self-test','sina.png' -PassThru
-          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Pounceling yanit vermedi' }
-          if ($p.ExitCode -ne 0) { throw "Sinama basarisiz: $($p.ExitCode)" }
-          Compress-Archive dist/Pounceling "${{ matrix.ad }}.zip"
-      - name: macOS sinama
-        if: runner.os == 'macOS'
+          $p = Start-Process dist/Pounceling/Pounceling.exe -ArgumentList '--self-test','self-test.png' -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Pounceling did not answer' }
+          if ($p.ExitCode -ne 0) { throw "Self-test failed: $($p.ExitCode)" }
+          New-Item -ItemType Directory -Force unsigned, out | Out-Null
+          Copy-Item -Recurse dist/Pounceling unsigned/Pounceling
+      - uses: actions/upload-artifact@v4
+        id: unsigned
+        with: {name: windows-unsigned, path: unsigned}
+      - name: Sign with SignPath
+        if: vars.SIGNPATH_ORGANIZATION_ID != '' && startsWith(github.ref, 'refs/tags/v')
+        id: sign
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: pounceling
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+      - name: Zip
+        shell: pwsh
         run: |
-          dist/Pounceling.app/Contents/MacOS/Pounceling --self-test sina.png
-          ditto -c -k --keepParent dist/Pounceling.app "${{ matrix.ad }}.zip"
+          $from = if (Test-Path signed/Pounceling) { 'signed/Pounceling' } else { 'dist/Pounceling' }
+          if ($from -like 'signed*') {
+            $s = Get-AuthenticodeSignature "$from/Pounceling.exe"
+            if ($s.Status -ne 'Valid') { throw "Bad signature: $($s.Status)" }
+          }
+          Compress-Archive $from out/Pounceling-Windows-x64.zip
+      - name: Package for the Microsoft Store
+        if: vars.STORE_NAME != ''
+        shell: pwsh
+        env:
+          STORE_NAME: ${{ vars.STORE_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
+        run: |
+          python packaging/msix.py
+          $tool = Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/*/x64/makeappx.exe' | Sort-Object FullName | Select-Object -Last 1
+          & $tool.FullName pack /d dist/msix /p Pounceling-Store.msix
+          if ($LASTEXITCODE) { throw 'makeappx failed' }
+      - uses: actions/upload-artifact@v4
+        if: vars.STORE_NAME != ''
+        with: {name: store-package, path: Pounceling-Store.msix}
+      - uses: actions/upload-artifact@v4
+        with: {name: release-windows, path: out/*.zip}
       - uses: actions/upload-artifact@v4
         if: always()
-        with:
-          name: ${{ matrix.ad }}
-          path: |
-            ${{ matrix.ad }}.zip
-            sina.png
-  surum:
+        with: {name: self-test-windows, path: self-test.png, if-no-files-found: ignore}
+
+  macos:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-14, name: Pounceling-macOS-AppleSilicon}
+          - {os: macos-15-intel, name: Pounceling-macOS-Intel}
+    runs-on: ${{ matrix.os }}
+    env:
+      MAC_SIGN_IDENTITY: ${{ vars.MAC_SIGN_IDENTITY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -r requirements.txt pyinstaller pillow
+      - name: Load the Developer ID certificate
+        if: env.MAC_SIGN_IDENTITY != ''
+        env:
+          CERTIFICATE: ${{ secrets.MAC_CERTIFICATE_P12 }}
+          PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+        run: |
+          K="$RUNNER_TEMP/sign.keychain"; P="$(uuidgen)"
+          echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/id.p12"
+          security create-keychain -p "$P" "$K"
+          security set-keychain-settings -lut 3600 "$K"
+          security unlock-keychain -p "$P" "$K"
+          security import "$RUNNER_TEMP/id.p12" -k "$K" -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$P" "$K" > /dev/null
+          security list-keychains -d user -s "$K" login.keychain
+      - run: pyinstaller --noconfirm packaging/pounceling.spec
+      - name: Does the package really draw a cat?
+        run: dist/Pounceling.app/Contents/MacOS/Pounceling --self-test self-test.png
+      - name: Notarize
+        if: env.MAC_SIGN_IDENTITY != ''
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: packaging/macos-notarize.sh
+      - run: mkdir -p out && ditto -c -k --keepParent dist/Pounceling.app "out/${{ matrix.name }}.zip"
+      - uses: actions/upload-artifact@v4
+        with: {name: "release-${{ matrix.os }}", path: out/*.zip}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "self-test-${{ matrix.os }}", path: self-test.png, if-no-files-found: ignore}
+
+  release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: paket
+    needs: [windows, macos]
     runs-on: ubuntu-latest
-    permissions: {contents: write}
+    permissions: {contents: write, id-token: write, attestations: write}
     steps:
       - uses: actions/download-artifact@v4
-        with: {path: paketler}
+        with: {path: files, pattern: "release-*", merge-multiple: true}
+      - run: cd files && sha256sum *.zip | tee SHA256SUMS.txt
+      - name: Prove which commit and workflow built these files
+        uses: actions/attest-build-provenance@v3
+        with: {subject-path: "files/*.zip"}
       - env: {GH_TOKEN: "${{ github.token }}"}
-        run: gh release create "$GITHUB_REF_NAME" paketler/*/*.zip --repo "$GITHUB_REPOSITORY" --title "Pounceling $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Pounceling $GITHUB_REF_NAME" --generate-notes
