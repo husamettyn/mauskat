@@ -1,0 +1,212 @@
+import math
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from patimlec.engine import LEFT, MIDDLE, RIGHT, Cat
+
+
+class Sim:
+    def __init__(self):
+        self.c, self.pos, self.modes, self.acts = Cat(seed=1), [400, 400], set(), set()
+
+    def go(self, sec, v=(0, 0), b=0):
+        for _ in range(int(sec * 60)):
+            self.pos = [self.pos[0] + v[0], self.pos[1] + v[1]]
+            self.c.update(1 / 60, tuple(self.pos), b)
+            self.modes.add(self.c.mode)
+            self.acts.add(self.c.action)
+        return self
+
+
+class T(unittest.TestCase):
+    def test_gaits_and_facing(self):
+        s = Sim().go(1, (3, 0))
+        self.assertEqual((s.c.mode, s.c.facing), ("walk", 1))
+        s.go(1, (-14, 0))
+        self.assertEqual((s.c.mode, s.c.facing), ("run", -1))
+
+    def test_catches_cursor(self):
+        s = Sim().go(1, (9, 4)).go(1.5)
+        self.assertAlmostEqual(s.pos[0] - s.c.x, 30, delta=10)        # imleç patilerin önünde
+        self.assertAlmostEqual(s.pos[1], s.c.y, delta=9)              # ve aynı zeminde
+
+    def test_fast_follow(self):
+        s = Sim().go(1.2, (16, 0))                                     # saniyede 960 piksel
+        self.assertLess(s.pos[0] - s.c.x, 100)
+        s.go(.3)
+        self.assertLess(abs(s.pos[0] - s.c.x), 42)
+
+    def test_never_turns_while_waiting(self):
+        s = Sim().go(.5, (6, 0)).go(1.5)
+        s.c.nap_after = 60
+        yaw = s.c.yaw_c.x
+        for _ in range(40):
+            s.go(1)
+            self.assertLess(abs(s.c.yaw_c.x - yaw), .05)
+        self.assertNotIn("spin", s.acts)
+
+    def test_turns_its_back(self):
+        sin = __import__("math").sin
+        for speed in (2, 8, 20):                      # yavaşken de hızlıyken de
+            for side in (1, -1):
+                s = Sim().go(.5, (6 * side, 0)).go(.6)
+                self.assertGreater(sin(s.c.yaw_c.x), .3)
+                s.go(1, (0, -speed)).go(2)
+                self.assertLess(sin(s.c.yaw_c.x), -.8)              # sırtı dönük bekliyor
+                self.assertEqual(s.c.facing, side)
+                self.assertLess(abs(s.pos[0] - s.c.x), 30)
+                s.go(1, (0, speed)).go(1)
+                self.assertGreater(sin(s.c.yaw_c.x), .3)            # aşağı inince yüzünü döner
+
+    def test_turns_in_place(self):
+        """İmleç öbür yana geçince kedi yer değiştirmez, olduğu yerde döner."""
+        import math
+        s = Sim().go(.5, (6, 0)).go(1.5)
+        x, y = s.c.x, s.c.y
+        self.assertTrue(s.c.planted)
+        for v, side in ((-8, -1), (8, 1), (-8, -1)):
+            s.go(.1, (v, 0)).go(1.2)
+            self.assertEqual(s.c.facing, side)
+            self.assertGreater(math.cos(s.c.yaw_c.x) * side, .5)
+            self.assertLess(math.hypot(s.c.x - x, s.c.y - y), 1)
+        s.go(.3, (-8, 0)).go(1)                       # uzaklaşınca yürür
+        self.assertGreater(x - s.c.x, 60)
+
+    def test_small_moves_never_walk(self):
+        """Yeni durmuş kedi, hangi yöne olursa olsun 30 px'lik kaymada yalnızca döner; uzağa vururken yaklaşır."""
+        for d in ((5, 0), (-5, 0), (0, 5), (0, -5), (3.5, 3.5), (3.5, -3.5), (-3.5, 3.5), (-3.5, -3.5)):
+            s = Sim().go(.5, (6, 0)).go(1.5)
+            x, y = s.c.x, s.c.y
+            s.go(.1, d).go(1.5)
+            self.assertLess(math.hypot(s.c.x - x, s.c.y - y), 1, d)
+        s = Sim().go(.5, (6, 0)).go(1.5)
+        x = s.c.x
+        s.go(.1, (5, 0)).go(.5).go(.06, b=LEFT).go(1)
+        self.assertGreater(s.c.x - x, 5)
+
+    def test_head_does_not_overshoot(self):
+        """Dönüşte kafa imleci geçip arkaya bakmaz; önce kafa, sonra göğüs, sonra kalça gelir."""
+        import math
+        s = Sim().go(.5, (6, 0)).go(1.5)
+        s.go(.1, (-8, 0))
+        led = False
+        for _ in range(70):
+            s.go(1 / 59)
+            self.assertGreater(math.sin(s.c.head_yaw), 0)           # en çok profile gelir, arkaya dönmez
+            self.assertLess(abs(s.c.head_yaw - s.c.yaw_c.x), 1.26)
+            led |= s.c.head_yaw > s.c.yaw_c.x + .15 and s.c.yaw_c.x > s.c.yaw_r.x + .05
+        self.assertTrue(led)
+
+    def test_circling_pivots(self):
+        """Çevresinde küçük daire çizen imleci yerinden kalkmadan izler."""
+        import math
+        s = Sim().go(.5, (6, 0)).go(1.5)
+        x, y, seen = s.c.x, s.c.y, []
+        for i in range(360):
+            a = .62 + math.tau * i / 180
+            s.pos = [x + 32 * math.cos(a), y + 32 * math.sin(a) * .33]
+            s.c.update(1 / 60, tuple(s.pos), 0)
+            seen.append(math.sin(s.c.yaw_c.x))
+        self.assertLess(math.hypot(s.c.x - x, s.c.y - y), 1)
+        self.assertGreater(max(seen), .9)             # önden de arkadan da göründü
+        self.assertLess(min(seen), -.9)
+
+    def test_small_moves_only_move_head(self):
+        s = Sim().go(.5, (6, 0)).go(2)
+        x, look = s.c.x, s.c.gaze.x
+        s.go(.1, (0, 1)).go(.5)
+        self.assertLess(abs(s.c.x - x), 1.5)
+        self.assertGreater(abs(s.c.gaze.x - look), .05)
+        self.assertEqual(s.c.mode, "sit")
+
+    def test_sleep_cycle(self):
+        s = Sim()
+        s.c.nap_after = 3
+        s.go(9)
+        self.assertIn("yawn", s.acts)
+        self.assertEqual(s.c.mode, "nap")
+        self.assertTrue(s.c.calm)
+        s.go(.2, (6, 0))
+        self.assertIn("startle", s.acts)
+        s.go(1, (6, 0))
+        self.assertNotEqual(s.c.mode, "nap")
+
+    def test_buttons(self):
+        for b, a in ((LEFT, "swipe"), (RIGHT, "roll"), (MIDDLE, "hop")):
+            self.assertEqual(Sim().go(.3).go(.05, b=b).c.action, a)
+
+    def test_click_burst_meows(self):
+        s = Sim().go(.3)
+        for _ in range(4):
+            s.go(.06, b=LEFT).go(.06)
+        self.assertIn("meow", s.acts)
+
+    def test_drag_carries(self):
+        s = Sim().go(.3).go(.8, (4, 0), LEFT)
+        self.assertEqual(s.c.mode, "carry")
+        self.assertNotEqual(s.go(1).c.mode, "carry")
+
+    def test_grip_stays_on_cursor(self):
+        """Savrulurken bile patiler imleçten kopmaz."""
+        import math
+        from patimlec.rig import build
+        s = Sim().go(.3).go(.5, (4, 0), LEFT)
+        s.c.next_slip = 99
+        for v in ((18, 0), (-18, 6), (0, 0), (0, -15)):
+            for _ in range(30):
+                s.go(1 / 59, v, LEFT)
+                paws = build(s.c)["prims"][11:13]
+                x = s.c.x + sum(q[0][0] for q in paws) / 2
+                y = s.c.y - sum(q[0][1] for q in paws) / 2
+                self.assertLess(math.hypot(x - s.pos[0], y - s.pos[1]), 11)
+
+    def test_shake_dizzy(self):
+        s = Sim().go(.3)
+        for i in range(9):
+            s.go(.07, (22 if i % 2 else -22, 0))
+        self.assertIn("dizzy", s.acts)
+
+    def test_turn_passes_front_and_is_continuous(self):
+        s = Sim().go(1, (8, 0))
+        s.go(.05, (-8, 0))
+        seen, last = [], None
+        for _ in range(70):
+            s.go(1 / 59, (-8, 0))
+            y = s.c.yaw_c.x
+            if last is not None:
+                self.assertLess(abs(y - last), .36)          # hiçbir karede sıçrama yok
+            last = y
+            seen.append(y)
+        self.assertTrue(any(abs(y - 1.57) < .25 for y in seen))   # izleyicinin önünden geçer
+        self.assertLess(__import__("math").cos(seen[-1]), -.78)    # sola döndü (duruş açısı pi - .62)
+
+    def test_pose_never_jumps(self):
+        """Durum değişimleri dahil hiçbir gövde değeri tek karede sıçramaz."""
+        s = Sim()
+        s.c.nap_after = 2
+        plan = [(1, (4, 0), 0), (1, (-14, 0), 0), (6, (0, 0), 0), (.5, (9, 3), 0), (.6, (0, 0), 0), (.1, (0, 0), RIGHT),
+                (2, (0, 0), 0), (.1, (0, 0), LEFT), (1, (0, 0), 0), (.8, (6, 0), LEFT), (1, (0, 0), 0), (.1, (0, 0), RIGHT),
+                (.4, (0, 0), 0), (.1, (0, 0), MIDDLE), (.35, (0, 0), 0), (.1, (0, 0), LEFT), (1, (0, 0), 0)]
+        last, worst = None, (0, "")
+        for sec, v, b in plan:
+            for _ in range(int(sec * 60)):
+                s.go(1 / 59, v, b)
+                now = {k: s.c.p[k] for k in ("rx", "ry", "cx", "cy", "hx", "hy", "hz")}
+                now["lift"] = s.c.lift
+                now["barrel"] = 12 * __import__("math").sin(s.c.barrel)
+                now["flip"] = 12 * __import__("math").sin(s.c.flip)
+                if last:
+                    worst = max(worst, max((abs(now[k] - last[k]), k + " " + s.c.mode) for k in now))
+                last = now
+        self.assertLess(worst[0], 4.5, worst)      # takla ve zıplamanın doğal hızı buna dahil
+
+    def test_sounds_drain(self):
+        s = Sim().go(.1, b=LEFT)
+        self.assertIn("swat", s.c.drain_sounds())
+        self.assertEqual(s.c.drain_sounds(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,758 @@
+"""Zerdali'nin davranışı ve hareket fiziği. Qt'ye bağımlı değildir, tek başına test edilir.
+
+Yerel eksenler: x ileri, y yukarı, z yan. Birim: kedi yaklaşık 60 birim boyunda.
+Bakış açısı (psi): 0 sağa, pi/2 izleyiciye, pi sola, -pi/2 izleyiciden uzağa.
+Pozlar arasında kesme yoktur: her değer hızını da koruyan kritik sönümlü bir yaydır.
+"""
+import math
+import random
+
+LEFT, RIGHT, MIDDLE = 1, 2, 4
+PI, TAU = math.pi, math.tau
+
+BASE = dict(
+    rx=-12, ry=20.5, rr=11.8,                 # kalça: konum, yarıçap
+    cx=11, cy=21.5, cr=10.6,                  # göğüs
+    my=19, mr=12.2,                           # karın
+    hx=20, hy=37, hz=0, hp=0, hr=0, hw=0,     # baş: konum, eğim, yatış, ek dönüş
+    f1x=12, f1y=0, f1z=5.6, f2x=12, f2y=0, f2z=-5.6,
+    b1x=-12, b1y=0, b1z=6.2, b2x=-12, b2y=0, b2z=-6.2,
+    tw=PI, tp=.75, tcw=0, tcp=.16,            # kuyruk: yön, eğim ve boğum başına kıvrım
+    eye=1, mouth=0, ear=0, happy=0, wide=0, bell=1,
+)
+
+
+def pose(**kw):
+    p = dict(BASE)
+    p.update(kw)
+    return p
+
+
+SIT = dict(rx=-6, ry=11.8, rr=13, cx=3.5, cy=25.5, cr=10.4, my=16, mr=12.6, hx=8, hy=43.5,
+           f1x=10, f1z=4.4, f2x=10, f2z=-4.4, b1x=4, b1z=10.5, b2x=4, b2z=-10.5,
+           tw=PI * .84, tp=-.12, tcw=-.54, tcp=.05)
+POSES = {
+    "stand": pose(),
+    "sit": pose(**SIT),
+    "groom": pose(**{**SIT, "hx": 10, "hy": 40.5, "hp": -.38, "hr": .12, "eye": 0, "happy": 1}),
+    "nap": pose(rx=-9, ry=11.5, rr=12.2, cx=7, cy=10.8, cr=11.2, my=11.5, mr=12.8, hx=15, hy=12.5, hz=7,
+                hp=-.2, hr=.16, hw=.5, f1x=14, f1y=1, f1z=7, f2x=14, f2y=1, f2z=-7, b1x=-4, b1y=1, b1z=9.5,
+                b2x=-4, b2y=1, b2z=-9.5, tw=PI * .74, tp=-.1, tcw=-.5, tcp=.03,
+                eye=0, happy=1, ear=-.3, bell=0),
+    "stretch": pose(rx=-13, ry=26, cx=11, cy=13, cr=9.8, my=19, mr=11.2, hx=23, hy=18, hp=.3,
+                    f1x=31, f2x=31, b1x=-14, b2x=-14, tp=1.25, tcp=.2, eye=0, happy=1),
+    "roll": pose(rx=-11, ry=13, cx=10, cy=13, my=12.5, hx=21, hy=17, f1x=16, f1y=2, f2x=16, f2y=2,
+                 b1x=-9, b1y=2, b2x=-9, b2y=2, tp=.1, eye=0, happy=1),
+    "startle": pose(rx=-9, ry=25, cx=8, cy=28, my=26, hx=15, hy=45, hp=.1, tp=1.35, tcp=0, wide=1, ear=.5),
+    "carry": pose(rx=6, ry=13, rr=12, cx=2, cy=32.5, cr=9.8, my=22, mr=11.6, hx=-1.5, hy=45, hp=.24,
+                  f1x=2.6, f1y=62.3, f1z=3.6, f2x=2.6, f2y=62.3, f2z=-3.6, b1x=12, b1y=0, b1z=6.5, b2x=12, b2y=0, b2z=-6.5,
+                  tp=-1.0, tcp=.3, wide=.55, ear=-.25),
+    "dizzy": pose(**{**SIT, "f1z": 8, "f2z": -8, "eye": 1, "ear": -.5}),
+}
+ACTIONS = {"swipe": .42, "roll": 1.5, "hop": .95, "dizzy": 2.4, "startle": .5, "yawn": 1.9, "meow": .8,
+           "spin": 1.35, "stretch": 1.7, "poke": 1.1, "land": .52}
+SOUND = {"swipe": "swat", "roll": "chirp", "hop": "chirp", "dizzy": "dizzy", "meow": "meow",
+         "startle": "chirp", "yawn": "yawn", "spin": "chirp", "stretch": "yawn", "poke": None, "land": None}
+WALK_OFF = (.25, .75, 0, .5)          # f1 f2 b1 b2
+RUN_OFF = (.5, .62, 0, .12)
+
+
+def lerp(a, b, t):
+    return a + (b - a) * t
+
+
+def clamp(v, lo=0.0, hi=1.0):
+    return lo if v < lo else hi if v > hi else v
+
+
+def ease(t):
+    t = clamp(t)
+    return t * t * t * (t * (6 * t - 15) + 10)
+
+
+def ramp(a, b, v):
+    return ease((v - a) / (b - a))
+
+
+def wrap(a):
+    return (a + PI) % TAU - PI
+
+
+class Spring:
+    """Kritik sönümlü yayın kapalı çözümü: kare hızından bağımsız, taşma yok."""
+    __slots__ = ("x", "v")
+
+    def __init__(self, x=0.0):
+        self.x, self.v = x, 0.0
+
+    def to(self, target, w, dt):
+        y = self.x - target
+        j = self.v + w * y
+        e = math.exp(-w * dt)
+        self.x = target + (y + j * dt) * e
+        self.v = (self.v - w * j * dt) * e
+        return self.x
+
+
+class Particle:
+    __slots__ = ("kind", "x", "y", "vx", "vy", "age", "life", "size")
+
+    def __init__(self, kind, x, y, vx, vy, life, size):
+        self.kind, self.x, self.y, self.vx, self.vy = kind, x, y, vx, vy
+        self.age, self.life, self.size = 0.0, life, size
+
+
+TAIL = 6
+GRIP_X, GRIP_Y = 5.0, 66.0        # tutunurken patilerin imleci kavradığı yer (ileri, yukarı)
+TILT = math.sin(.33)              # yerdeki derinliğin ekrandaki payı (rig.PITCH ile aynı açı)
+REACH = 30.0                      # imleç, gövde merkezinin bu kadar önünde yerde durur
+REAR, REAR_REACH = -1.05, 38.0    # sırtı dönük duruş: açı ve imleç mesafesi
+STAY = 66.0                       # imleç bu yarıçaptayken yer değiştirmez, olduğu yerde döner
+PAW = 48.0                        # patisi buraya kadar yetişir; ötesine vuracaksa bir adım atar
+REST = .62                        # dururken profilden izleyiciye doğru hafif açı
+
+
+class Cat:
+    """update(dt, imleç, düğmeler) çağrılır; rig.build() sonucu çizime çevirir."""
+
+    def __init__(self, seed=None):
+        self.rng = random.Random(seed)
+        self.x = self.y = None
+        self.px, self.py = Spring(), Spring()
+        self.scale, self.gap, self.nap_after = 1.0, 1.0, 14.0
+        self.facing = 1
+        self.side = Spring(1.0)
+        self.s = {k: Spring(v) for k, v in BASE.items()}
+        self.p = dict(BASE)
+        self.head_to = .6                       # açılmış (sarılmamış) hedef yön
+        self.yaw_h, self.yaw_c, self.yaw_r = Spring(.6), Spring(.6), Spring(.6)
+        self.lock = None                        # yalnızca testler: gövdeyi sabit açıda tutar
+        self.cvx, self.cvy = Spring(), Spring() # imlecin yumuşatılmış hızı
+        self.planted = False                    # ayakları yerde: yalnızca bakar ve döner
+        self.anchor = (0.0, 0.0)
+        self.turning = False
+        self.under = 0.0                        # imleç ne zamandır gövdenin altında
+        self.away = False                       # imleç yukarı gitti: sırtı bize dönük
+        self.rear = Spring(0.0)
+        self.trail = [0.0, 0.0]                 # imlecin son yaptığı yol, unutarak
+        self.toy = (REACH, 0.0)                 # imlecin yerdeki yeri: (ileri, yan)
+        self.walk, self.run = Spring(), Spring()
+        self.lean = Spring()
+        self.look_y = Spring()
+        self.gaze = Spring()                    # başın gövdeye göre dönüşü
+        self.dizzy = Spring()
+        self.mir = Spring(1.0)                  # kuyruğun ve uyuyan başın izleyiciye bakan yanı
+        self.sq, self.sq_v = 0.0, 0.0           # esneme-ezilme, az sönümlü
+        self.lift = self.barrel = self.flip = 0.0
+        self.pivot = 18.0
+        self.spin_h = self.spin_c = self.spin_r = 0.0
+        self.paw = "f1"
+        self.mirror = 1
+        self.tail_side = Spring(1.0)            # sırtı dönükken kuyruk imlecin öbür yanına sarılır
+        self.sig, self.last, self.res = None, {}, {}   # yarıda kesilen hareketin kalan farkı
+        self.phase = self.t = self.idle = self.at = 0.0
+        self.mode, self.action = "stand", None
+        self.blink_t, self.next_blink = 9.0, 2.0
+        self.next_fidget = 5.0
+        self.groom_left = 0.0
+        self.swing = self.swing_v = 0.0         # tutunurken sarkaç açısı
+        self.bend = self.bend_v = 0.0           # belden aşağısının gecikmesi
+        self.hold = Spring(0.0)
+        self.hold_t, self.slip_t, self.next_slip, self.slip_paw = 0.0, 9.0, 3.0, "f2"
+        self.grip = {"f1": 0.0, "f2": 0.0}
+        self.buttons = 0
+        self.held = self.drag = 0.0
+        self.clicks, self.flips = [], []
+        self.last_dir, self.last_cursor = 0, None
+        self.puff = self.zed = 0.0
+        self.tail = [[-1.0, 0.0, 0.0] for _ in range(TAIL)]
+        self.tail_v = [[0.0, 0.0, 0.0] for _ in range(TAIL)]
+        self.particles, self.sounds = [], []
+
+    # -- girdiler ---------------------------------------------------------
+    def act(self, name):
+        self.action, self.at = name, 0.0
+        self.idle = 0.0
+        self.groom_left = 0.0
+        if SOUND[name]:
+            self.sounds.append(SOUND[name])
+        for q in self.particles:                 # uyanınca kalan z'ler çabuk sönsün
+            if q.kind == "zed":
+                q.life = min(q.life, q.age + .25)
+        self._near_paw()
+        if name == "swipe":
+            self.sq_v -= .9
+        elif name in ("hop", "startle"):
+            self.sq_v -= 2.6
+        if name == "hop":
+            for i in range(5):
+                a = -PI / 2 + (i - 2) * .45
+                self.emit("heart", (i - 2) * 11, -70 + abs(i - 2) * 4, math.cos(a) * 30, math.sin(a) * 40, 1.1, 5)
+
+    def _near_paw(self):
+        self.paw = "f1" if math.cos(self.yaw_c.x) >= 0 else "f2"
+
+    def press(self, new):
+        if new & LEFT:
+            self.clicks = [c for c in self.clicks if self.t - c < 1.1] + [self.t]
+            if len(self.clicks) >= 4:
+                self.clicks = []
+                self.act("meow")
+            else:
+                self.act("swipe")
+        elif new & RIGHT:
+            self.act("roll")
+        elif new & MIDDLE:
+            self.act("hop")
+
+    def emit(self, kind, x, y, vx, vy, life, size):
+        self.particles.append(Particle(kind, x, y, vx, vy, life, size))
+
+    # -- her kare ---------------------------------------------------------
+    def update(self, dt, cursor, buttons=0):
+        dt = min(max(dt, 1e-4), .05)
+        self.t += dt
+        s = self.scale
+        cx, cy = cursor
+        if self.x is None:
+            self.x, self.y, self.last_cursor = cx - REACH * s, cy, cursor
+            self.px.x, self.py.x = self.x, self.y
+        mx, my = cx - self.last_cursor[0], cy - self.last_cursor[1]
+        self.last_cursor = cursor
+        moved = math.hypot(mx, my)
+        self._shake(mx)
+
+        new = buttons & ~self.buttons
+        if new:
+            if self.mode == "nap":
+                self.act("startle")
+            else:
+                self.press(new)
+        self.buttons = buttons
+        if buttons & LEFT:
+            self.held += dt
+            self.drag += moved
+        else:
+            self.held = self.drag = 0.0
+        carrying = self.held > .16 and self.drag > 16
+        if carrying and self.mode != "carry":    # imlece atılıp yakalar
+            self.sq_v += 2.4
+            self.hold_t, self.slip_t, self.next_slip = 0.0, 9.0, self.rng.uniform(2.2, 3.6)
+            self.sounds.append("chirp")
+        elif self.mode == "carry" and not carrying:
+            self.mode = "stand"
+            self.act("land")
+            self.sq_v += 1.6
+
+        # İmleç yerde duran bir nesnedir: kedi, o tam patilerinin önünde kalacak yere gider.
+        ux, uy = self.cvx.to(mx / dt, 30, dt), self.cvy.to(my / dt, 30, dt)
+        gap = .8 + .2 * self.gap
+        fade = math.exp(-3.2 * dt)
+        self.trail = [self.trail[0] * fade + mx / s, self.trail[1] * fade + my / s]
+        wx, wy = self.trail
+        self._plant(carrying, cx, cy, math.hypot(ux, uy), gap, dt)
+        if math.hypot(wx, wy) > 22 and not self.planted:
+            if wy < -.6 * abs(wx):
+                self.away = True
+            elif wy > -.2 * abs(wx):
+                self.away = False
+        rear = self.rear.to(1.0 if self.away else 0.0, 13, dt)
+        offx = lerp(REACH * math.cos(REST), REAR_REACH * math.cos(REAR), rear) * gap
+        offy = lerp(REACH * math.sin(REST), REAR_REACH * math.sin(REAR), rear) * gap * TILT
+        ahead = (cx - self.x) * self.facing / s
+        if not carrying and not self.planted and (ahead < -4 or (ahead < 12 and ux * self.facing < -60 * s)):
+            self.facing = -self.facing           # imleç altından geçti: olduğu yerde döner
+        side = self.side.to(self.facing, 13, dt)
+        if carrying:
+            yaw = self.yaw_c.x
+            tx = cx - GRIP_X * math.cos(yaw) * s
+            ty = cy + (GRIP_Y * math.cos(.33) - GRIP_X * math.sin(yaw) * TILT) * s
+            k = lerp(18.0, 42.0, ease(self.hold_t / .25))      # patiler imleçten kopmasın
+            self.hold_t += dt
+            self.away = False
+            if abs(ux) > 220 * s:
+                self.facing = 1 if ux > 0 else -1
+        else:
+            lead = .018                          # hızlı harekette geride kalmasın
+            tx = cx - side * offx * s + ux * lead
+            ty = cy - offy * s + uy * lead
+            k = lerp(10.0, 24.0, ease(self.at / .4)) if self.action == "land" else 24.0
+            err = math.hypot(tx - self.x, ty - self.y)
+            if self.planted:
+                tx, ty = self.anchor
+            elif err < 6 * s and math.hypot(ux, uy) < 60 * s and self.action != "land":
+                self.planted, self.under = True, 0.0         # vardı: kalan hızıyla yumuşakça durur
+                self.anchor = tx, ty = self.x + self.px.v / k, self.y + self.py.v / k
+        ovx = self.px.v
+        self.x, self.y = self.px.to(tx, k, dt), self.py.to(ty, k, dt)
+        if carrying:                             # kavradıktan sonra patiler imlece kilitli
+            w = ease(self.hold_t / .2)
+            self.px.x, self.py.x = lerp(self.x, tx, w), lerp(self.y, ty, w)
+            self.px.v, self.py.v = lerp(self.px.v, ux, w), lerp(self.py.v, uy, w)
+            self.x, self.y = self.px.x, self.py.x
+        vx, vy = self.px.v, self.py.v
+        ax = (vx - ovx) / dt
+
+        gait = math.hypot(vx, vy) / max(s, .1)
+        moving = gait > 28
+        if moving and self.mode == "nap" and self.action != "startle":
+            self.act("startle")
+        self.idle = 0.0 if (moving or buttons) else self.idle + dt
+        if moved > 0 and self.mode == "sit" and not self.action:
+            self.idle = min(self.idle, 1.5)      # oyuncağı kıpırdarken uyumaz
+        if self.action:
+            self.at += dt
+            if self.at >= ACTIONS[self.action]:
+                done, self.action = self.action, None
+                if done == "yawn":
+                    self.mode, self.idle = "nap", self.nap_after + 1
+                elif done in ("hop", "startle", "land"):
+                    self.sq_v -= 1.6
+        self._choose(carrying, moving, gait, dt)
+        self._heading(dt, vx, vy, gait, moving, carrying, cx, cy)
+        self._pose(dt, gait, ax / max(s, .1), vx / max(s, .1))
+        self._tail(dt, vx / max(s, .1), vy / max(s, .1))
+        self._fx(dt, gait, vx)
+
+    def _plant(self, carrying, cx, cy, speed, gap, dt):
+        """Gerçek kedi gibi: uzanabildiği imleç için yürümez. Uzaklaşınca ya da altında kalınca kalkar."""
+        if not self.planted:
+            return
+        gx, gy = (cx - self.x) / self.scale, (cy - self.y) / self.scale
+        r = math.hypot(gx, gy / .5)
+        self.under = self.under + dt if r < 13 and speed < 90 * self.scale else 0.0
+        reach = PAW if self.action in ("swipe", "poke") else STAY
+        if carrying or math.hypot(gx, gy / .6) > reach * gap or self.under > .2:
+            self.planted = self.turning = False
+
+    def _shake(self, mx):
+        d = 1 if mx > 14 else -1 if mx < -14 else 0
+        if d and d != self.last_dir:
+            if self.last_dir:
+                self.flips.append(self.t)
+            self.last_dir = d
+        self.flips = [f for f in self.flips if self.t - f < 1.0]
+        if len(self.flips) >= 6 and self.action != "dizzy":
+            self.flips = []
+            self.act("dizzy")
+
+    def _choose(self, carrying, moving, gait, dt):
+        if carrying:
+            self.mode, self.action = "carry", None
+        elif self.action == "dizzy":
+            self.mode = "dizzy"
+        elif moving:
+            hi = 380 if self.mode == "run" else 440
+            self.mode = "run" if gait > hi else "walk"
+            self.groom_left = 0.0
+        elif self.mode == "nap" and self.idle > 0 and not self.action:
+            pass
+        elif self.idle >= self.nap_after and not self.action:
+            self.act("yawn")
+            self.idle, self.mode = self.nap_after, "sit"
+        elif self.idle > .55:
+            self.groom_left -= dt
+            self.next_fidget -= dt
+            if self.next_fidget <= 0 and not self.action:
+                self._fidget()
+            self.mode = "groom" if self.groom_left > 0 else "sit"
+        elif self.mode != "sit" or not self.action:
+            self.mode = "stand"
+
+    def _fidget(self):
+        """Beklerken yönünü değiştirmez: ya yalanır ya önündeki imleci patiyle yoklar."""
+        self.next_fidget = self.rng.uniform(5, 10)
+        if self.rng.random() < .6:
+            self.groom_left = 2.8
+            self._near_paw()
+        else:
+            keep = self.idle
+            self.act("poke")
+            self.idle = keep
+
+    # -- yön: baş önde, göğüs ardından, kalça en son --------------------------
+    def _aim(self, a):
+        d = wrap(a - self.head_to)
+        if abs(d) > 2.2 and math.sin(self.head_to) > -.3 and math.sin(self.head_to + d / 2) < 0:
+            d -= math.copysign(TAU, d)           # büyük dönüşler izleyicinin önünden geçsin
+        self.head_to += d
+
+    def _heading(self, dt, vx, vy, gait, moving, carrying, cx, cy):
+        s = max(self.scale, .1)
+        gx, gy = (cx - self.x) / s, (cy - self.y) / s
+        rest = REAR if self.away else REST
+        rest = rest if self.facing > 0 else PI - rest
+        far = math.hypot(gx, gy)
+        if self.lock is not None:
+            self._aim(self.lock)
+        elif carrying:
+            self._aim(1.22 if self.facing > 0 else PI - 1.22)
+        elif self.action == "land":
+            self._aim(rest)
+        elif self.planted:
+            # küçük farkı başı halleder; fark büyürse gövde küçük adımlarla olduğu yerde döner
+            want = math.atan2(gy / TILT, gx)
+            d = abs(wrap(want - self.head_to))
+            if self.mode not in ("nap", "groom") or d > 1.2:
+                if d > .55:
+                    self.turning = True
+                    self.groom_left = 0.0
+                    if d > 1.1:
+                        self.idle = 0.0          # büyük dönüş için ayağa kalkar
+                elif d < .05:
+                    self.turning = False
+                if self.turning and self.mode != "nap":
+                    self._aim(want)
+            c = math.cos(self.head_to)
+            if abs(c) > .15:
+                self.facing = 1 if c > 0 else -1
+            self.away = math.sin(self.head_to) < -.3
+        else:
+            # uzaktaki imlece doğru koşar, yaklaştıkça yanına yerleşir
+            chase = ramp(38, 95, far)
+            to = math.atan2(gy / .7, gx)
+            to += .16 * math.cos(to)             # tam profilde bile yüz biraz görünsün
+            self._aim(rest + wrap(to - rest) * chase)
+        # baş, yerdeki imlece bakar
+        yaw = self.yaw_c.x
+        gz = gy / lerp(TILT, .7, ramp(35, 110, far))
+        hx, hz = gx - 15 * math.cos(yaw), gz - 15 * math.sin(yaw)
+        dist = math.hypot(hx, hz)
+        self.toy = (gx * math.cos(yaw) + gz * math.sin(yaw), -gx * math.sin(yaw) + gz * math.cos(yaw))
+        look, nod = 0.0, 0.0
+        if self.lock is None and self.mode in ("sit", "stand", "walk", "run") and self.action not in ("hop", "roll", "land"):
+            to = math.atan2(hz, hx)
+            to += .3 * wrap(PI / 2 - to) * ramp(-.5, .2, math.sin(to))   # yüz izleyiciden kaçmasın
+            look = clamp(wrap(to - self.yaw_h.x), -1.15, 1.15) * ramp(1, 9, dist)
+            nod = -clamp(.42 * math.atan2(34, dist), .06, .3)
+        elif self.lock is None and self.mode == "dizzy":
+            look = clamp(wrap(PI / 2 - yaw), -.8, .8)
+        self.look_y.to(nod, 16, dt)
+        self.gaze.to(look, 18, dt)
+        self.yaw_h.to(self.head_to, 21.0, dt)
+        slow = self.planted and self.lock is None     # yerinde dönüş: önce baş, göğüs, en son kalça
+        self.yaw_c.to(self.head_to, 10.0 if slow else 16.0, dt)
+        self.yaw_r.to(lerp(self.head_to, self.yaw_c.x, .35), 8.0 if slow else 12.5, dt)
+
+    def _pose(self, dt, gait, ax, vx):
+        t, m, a = self.t, self.mode, self.action
+        target = dict(POSES.get(m, BASE))
+        rate = {"nap": 4.6, "groom": 9.0, "sit": 9.5, "carry": 15.0, "dizzy": 9.0}.get(m, 15.0)
+        add = dict.fromkeys(("rx", "ry", "cx", "cy", "my", "hx", "hy", "hp", "hr", "mr", "eye", "mouth"), 0.0)
+        paws = {k: [0.0, 0.0] for k in ("f1", "f2", "b1", "b2")}
+        q = clamp(self.at / ACTIONS[a]) if a else 0
+        env = math.sin(PI * q) if a else 0
+        self.lift = self.barrel = self.flip = 0.0
+        self.spin_h = self.spin_c = self.spin_r = 0.0
+
+        # yürüyüş: ayaklar yerde kaymaz, evre kat edilen yola bağlıdır
+        turn = abs(self.yaw_c.v)
+        ground = m in ("walk", "run", "stand") and a not in ("roll", "hop", "startle", "stretch", "yawn", "land")
+        wk = self.walk.to(max(ramp(10, 80, gait), ramp(1.2, 4, turn) * .8) if ground else 0, 20, dt)
+        rn = self.run.to(ramp(280, 620, gait) if ground else 0, 15, dt)
+        stride, duty = lerp(7.5, 16, rn), lerp(.62, .42, rn)
+        back = -1 if vx * math.cos(self.yaw_c.x) < -20 and gait < 200 else 1     # geri geri küçük adım
+        self.phase += back * min((gait + turn * 7) * duty / (2 * stride), lerp(3.4, 5.4, rn)) * dt
+        for i, k in enumerate(paws):
+            u = (self.phase + lerp(WALK_OFF[i], RUN_OFF[i], rn)) % 1
+            if u < duty:
+                fx, fy = 1 - 2 * u / duty, 0.0
+            else:
+                h = (u - duty) / (1 - duty)
+                fx, fy = -1 + 2 * ease(h), math.sin(PI * h) ** 1.3
+            paws[k][0] += fx * stride * wk
+            paws[k][1] += fy * lerp(5.5, 10, rn) * wk
+        if m == "sit" and turn > .5:
+            sh = ramp(.5, 2.5, turn)
+            self.phase += min(turn * .55, 2.4) * dt
+            for i, k in enumerate(("f1", "f2")):
+                u = math.sin(TAU * (self.phase + i * .5))
+                paws[k][1] += 4.2 * sh * max(0, u)
+                paws[k][0] += 1.6 * sh * math.cos(TAU * (self.phase + i * .5))
+        w1, w2 = math.sin(TAU * self.phase), math.sin(TAU * (self.phase + .5))
+        walk_bob = math.sin(2 * TAU * self.phase + .6)
+        add["ry"] += wk * lerp(walk_bob * .9, w1 * 3.4 + 1, rn)
+        add["cy"] += wk * lerp(-walk_bob * .9, w2 * 3.4 + 1, rn)
+        add["my"] += wk * rn * 1.5
+        add["cx"] += wk * rn * (2 + 3 * w1)
+        add["rx"] -= wk * rn * (2 + 3 * w1)
+        add["hx"] += wk * rn * (6 + 2 * w1)
+        add["hy"] += wk * lerp(-walk_bob * .7, w2 * 1.8 - 5, rn)
+        add["hp"] += wk * rn * -.08 * w2
+        if m == "run":
+            target.update(tp=.12, tcp=.07, ear=-.5)
+
+        # nefes
+        if m in ("stand", "sit", "groom", "dizzy", "nap"):
+            slow = m == "nap"
+            b = math.sin(t * (1.5 if slow else 2.3))
+            add["mr"] += b * (.85 if slow else .35)
+            add["cy"] += b * (.5 if slow else .3)
+            add["hy"] += math.sin(t * (1.5 if slow else 2.3) - .5) * (.55 if slow else .45)
+        if m == "groom":
+            lick = math.sin(t * 9.5)
+            k, sg = self.paw, 1 if self.paw == "f1" else -1
+            target[k + "x"], target[k + "y"], target[k + "z"] = 20, 28 + lick * 2.2, 5.5 * sg
+            add["hp"] += lick * .13
+            target["mouth"] = .3 + .15 * lick
+        elif m == "dizzy":
+            add["hx"] += math.cos(t * 6.5) * 3
+            add["hr"] += math.sin(t * 6.5) * .3
+            sway = math.sin(t * 6.5) * .28
+            self.spin_h, self.spin_c = sway * 1.6, sway
+        elif m == "carry":
+            # arka ayaklar havada tutunacak yer arar; ne kadar sallanırsa o kadar çırpınır
+            wild = clamp(abs(self.swing_v) / 5)
+            for i, k in enumerate(("b1", "b2")):
+                a1 = t * lerp(4.2, 13, wild) + i * PI
+                paws[k][0] += math.sin(a1) * lerp(2.4, 8, wild)
+                paws[k][1] += max(0, math.cos(a1)) * lerp(2, 7, wild)
+            tug = math.sin(t * 2.1)              # kendini hafifçe yukarı çeker, gevşer
+            for k, v in (("ry", 1.7), ("my", 1.5), ("cy", 1.2), ("hy", .9)):
+                add[k] += tug * v
+            add["hr"] += clamp(self.swing_v * -.05, -.25, .25)
+            add["mouth"] += .55 * wild
+            target["ear"] = lerp(-.15, -.9, wild)
+            target["wide"] = lerp(.45, 1, wild)
+        # bir pati kayar, çırpınır, yeniden kavrar
+        self.slip_t += dt
+        if m == "carry" and self.hold_t > self.next_slip:
+            self.next_slip = self.hold_t + self.rng.uniform(2.6, 5)
+            self.slip_paw = "f1" if self.slip_paw == "f2" else "f2"
+            self.slip_t = 0.0
+            self.swing_v += 1.5 if self.slip_paw == "f1" else -1.5
+        sq_ = self.slip_t / .95
+        slip = ease(sq_ / .2) * (1 - ease((sq_ - .62) / .38)) if m == "carry" and sq_ < 1 else 0.0
+        if slip:
+            k = self.slip_paw
+            paws[k][0] += slip * (3 + 3 * math.sin(t * 17))
+            paws[k][1] -= slip * (27 + 5 * math.cos(t * 17))
+            add["cy"] -= 3 * slip
+            add["hy"] -= 3.5 * slip
+            add["ry"] -= 3.5 * slip
+            add["hr"] += .22 * slip * (1 if k == "f1" else -1)
+            target["wide"] = 1
+        hold = self.hold.to(1.0 if m == "carry" else 0.0, 16, dt)
+        for k in self.grip:
+            self.grip[k] = hold * (1 - (slip if k == self.slip_paw else 0))
+
+        pivot, reachz = 18.0, 0.0
+        if a in ("swipe", "poke"):
+            # pati kalkar ve yerdeki imlecin tam üstüne iner
+            k, soft = self.paw, a == "poke"
+            fwd = clamp(self.toy[0], 17, 42) - 2.8
+            lat = clamp(self.toy[1], -11, 11)
+            up = ease(q / .34) * (1 - ease((q - .34) / .2))
+            on = ease(q / .3) * (1 - ease((q - .68) / .32))
+            high = 17 if soft else 34
+            paws[k][0] += (lerp(fwd, fwd - 6, up) - self.s[k + "x"].x) * on
+            paws[k][1] += high * up
+            reachz = (lat - self.s[k + "z"].x) * on
+            hit = ease((q - .3) / .2) * (1 - ease((q - .7) / .3))
+            add["cx"] += 4.5 * hit - 1.5 * up
+            add["cy"] += (0 if soft else 3 * up) - 3.5 * hit
+            add["hx"] += 3 * hit - 2 * up
+            add["hy"] += (0 if soft else 3 * up) - 3 * hit
+            target["wide"], rate = .5, max(rate, 14)
+        elif a == "roll":
+            target, rate = dict(POSES["roll"]), 12.0
+            self.barrel = TAU * ease((q - .1) / .8)
+            pivot = 13.5
+            up = math.sin(PI * clamp((q - .15) / .7))
+            for i, k in enumerate(paws):
+                paws[k][1] += up * (4 + 3 * math.sin(t * 13 + i * 1.7))
+                paws[k][0] += up * 3 * math.sin(t * 11 + i * 2.1)
+        elif a == "hop":
+            air = clamp((q - .16) / .7)
+            self.lift = 44 * 4 * air * (1 - air)
+            self.flip = TAU * ease(air)
+            pivot = 24
+            crouch = math.sin(PI * clamp(q / .2)) + .8 * math.sin(PI * clamp((q - .84) / .16))
+            for k in ("ry", "cy", "my", "hy"):
+                add[k] -= 5 * crouch
+            tuck = math.sin(PI * air)
+            for k in paws:
+                paws[k][1] += 8 * tuck
+            target.update(happy=1, eye=0)
+        elif a == "startle":
+            target, rate = dict(POSES["startle"]), 12.0
+            self.lift = 20 * env
+        elif a == "land":                        # bırakınca kendini yukarı atıp imlecin yanına iner
+            target, rate = dict(POSES["stand"]), 14.0
+            air = clamp(q / .78)
+            self.lift = 15 * 4 * air * (1 - air) * ease(q / .15)
+            tuck = math.sin(PI * air)
+            for k in paws:
+                paws[k][1] += 6 * tuck
+            add["hp"] += .12 * tuck
+            crouch = math.sin(PI * clamp((q - .74) / .26))
+            for k in ("ry", "cy", "my", "hy"):
+                add[k] -= 3.5 * crouch
+        elif a in ("yawn", "stretch"):
+            target = dict(POSES["stretch"] if q < .62 or a == "stretch" else POSES["sit"])
+            target.update(eye=0, happy=1)
+            rate = 6.5
+            add["mouth"] += math.sin(PI * clamp((q - .15) / .6))
+            add["rx"] -= 2 * env
+        elif a == "meow":
+            add["mouth"] += env
+            add["hp"] += .3 * env
+            add["hy"] += 1.5 * env
+        elif a == "spin":
+            target = dict(POSES["stand"])
+            self.spin_h = TAU * ease(q * 1.12)
+            self.spin_c = TAU * ease(q * 1.05 - .02)
+            self.spin_r = TAU * ease(q * 1.04 - .04)
+            self.phase += dt * 2.4 * env
+            for i, k in enumerate(paws):
+                paws[k][1] += 5 * env * max(0, math.sin(TAU * (self.phase + WALK_OFF[i])))
+        self.pivot = pivot
+
+        # ivmeyle öne/arkaya yaslanma
+        ln = self.lean.to(clamp(ax * math.cos(self.yaw_c.x) * .0011, -3.5, 3.5), 9, dt)
+        add["cy"] += ln
+        add["ry"] -= ln
+        add["hx"] -= ln * .6
+        nod = clamp(-self.look_y.x / .3)
+        add["hp"] += self.look_y.x
+        add["hx"] += 3.5 * nod                   # yere bakarken boynunu uzatır
+        add["hy"] -= (5.5 if m == "sit" else 3.5) * nod
+
+        p = self.p
+        for k, v in target.items():
+            w = rate * (1.5 if k[0] == "h" and k != "happy" else .8 if k in ("rr", "mr", "cr", "my") else 1)
+            if k in ("eye", "happy", "wide", "ear"):
+                w = max(w, 12)
+            p[k] = self.s[k].to(v, w, dt) + add.get(k, 0)
+        for k, (dx, dy) in paws.items():
+            slide = math.hypot(self.s[k + "x"].v, self.s[k + "z"].v)      # poz değişirken ayak kaldır
+            p[k + "x"] += dx
+            p[k + "y"] = max(p[k + "y"] + dy + min(4.5, slide * .06), 0)
+        p[self.paw + "z"] += reachz
+        p[self.slip_paw + "z"] += slip * 14 * (1 if self.slip_paw == "f1" else -1)   # yüzün önüne düşmesin
+        p["mouth"] = clamp(p["mouth"])
+        c = math.cos(self.yaw_c.x)
+        if abs(c) > .15:
+            self.mirror = 1 if c > 0 else -1
+        mr = self.mir.to(self.mirror, 6, dt)
+        self.tail_side.to(-self.mirror if self.away else self.mirror, 7, dt)
+        p["hz"] *= mr
+        p["hw"] *= mr
+        p["hr"] *= mr if m in ("nap", "groom") else 1
+
+        self._bridge(dt)
+        self.dizzy.to(1.0 if m == "dizzy" else 0.0, 14, dt)
+        # göz kırpma
+        self.blink_t += dt
+        self.next_blink -= dt
+        if self.next_blink <= 0:
+            self.blink_t = 0.0
+            self.next_blink = self.rng.uniform(1.8, 5) if self.rng.random() > .2 else .32
+        p["eye"] = clamp(p["eye"]) * (1 - math.sin(PI * clamp(self.blink_t / .19)) ** .7)
+
+        # esneme-ezilme ve sarkaç
+        n = 3
+        for _ in range(n):
+            h = dt / n
+            self.sq_v += (-self.sq * 260 - self.sq_v * 15) * h
+            self.sq += self.sq_v * h
+            if m == "carry":
+                # asılı sarkaç: askı noktası ivmelenince gövde geride kalır, bel daha da geç gelir
+                drag = clamp(-vx * .0007, -.8, .8)
+                self.swing_v += (-52 * math.sin(self.swing - drag) - 2.6 * self.swing_v - clamp(ax, -9000, 9000) * .0062) * h
+                want = clamp(-self.swing_v * .13, -.75, .75)
+                self.bend_v += ((want - self.bend) * 95 - self.bend_v * 9) * h
+            else:
+                self.swing_v += (-self.swing * 150 - self.swing_v * 20) * h
+                self.bend_v += (-self.bend * 150 - self.bend_v * 20) * h
+            self.swing_v = clamp(self.swing_v, -9, 9)
+            self.swing = clamp(self.swing + self.swing_v * h, -1.35, 1.35)
+            self.bend += self.bend_v * h
+        self.sq = clamp(self.sq, -.2, .2)
+
+    def _bridge(self, dt):
+        """Durum değiştiği karede oluşan farkı saklar ve yumuşakça sıfırlar: hiçbir geçiş sıçramaz."""
+        p, angles = self.p, ("barrel", "flip", "spin_h", "spin_c", "spin_r")
+        now = {k: v for k, v in p.items() if k not in ("eye", "bell")}
+        now["lift"] = self.lift
+        now.update((k, getattr(self, k)) for k in angles)
+        sig = (self.mode, self.action, self.at < dt * 1.5)
+        if self.sig is not None and sig != self.sig:
+            for k, v in now.items():
+                d = self.last[k] - v
+                if k in angles:
+                    d = wrap(d)
+                if abs(d) > 1e-3:
+                    self.res.setdefault(k, Spring()).x = d
+        self.sig = sig
+        for k in list(self.res):
+            r = self.res[k]
+            now[k] += r.x
+            r.to(0, 13, dt)
+            if abs(r.x) < 1e-3 and abs(r.v) < 1e-2:
+                del self.res[k]
+        for k, v in now.items():
+            if k in angles or k == "lift":
+                setattr(self, k, v)
+            else:
+                p[k] = v
+        self.last = now
+
+    # -- kuyruk: her boğum bir öncekini gecikerek izler ------------------------
+    def _tail(self, dt, vx, vy):
+        p, t = self.p, self.t
+        sway = {"nap": .05, "run": .25, "walk": .3, "carry": .4}.get(self.mode, .36)
+        yaw, n = self.yaw_r.x + self.spin_r, 2
+        for i in range(TAIL):
+            w = PI + (p["tw"] - PI + p["tcw"] * i) * self.tail_side.x + sway * math.sin(t * 2.2 - i * .55) * (.4 + i * .16)
+            e = p["tp"] + p["tcp"] * i + sway * .45 * math.sin(t * 1.7 - i * .7)
+            c = math.cos(e)
+            f, u, z = math.cos(w) * c, math.sin(e), math.sin(w) * c
+            tx, ty, tz = f * math.cos(yaw) - z * math.sin(yaw), u, f * math.sin(yaw) + z * math.cos(yaw)
+            tx -= clamp(vx * .0009, -.8, .8) * (.3 + i * .14)
+            tz -= clamp(vy * .0009, -.8, .8) * (.3 + i * .14)
+            d, v = self.tail[i], self.tail_v[i]
+            k, damp = 190 * .74 ** i, 17 * .84 ** i
+            for _ in range(n):
+                h = dt / n
+                for j, g in enumerate((tx, ty, tz)):
+                    v[j] += ((g - d[j]) * k - v[j] * damp) * h
+                    d[j] += v[j] * h
+            ln = math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) or 1
+            d[0], d[1], d[2] = d[0] / ln, d[1] / ln, d[2] / ln
+
+    def _fx(self, dt, gait, vx):
+        if self.mode == "run":
+            self.puff -= dt
+            if self.puff <= 0:
+                self.puff = .1
+                f = 1 if vx > 0 else -1
+                self.emit("dust", -20 * f, -2, -26 * f, -12, .5, 4)
+        if self.mode == "nap" and not self.action:
+            self.zed -= dt
+            if self.zed <= 0:
+                self.zed = 1.6
+                self.emit("zed", 20 if math.cos(self.yaw_c.x) > 0 else -20, -30, 6, -13, 2.6, 9)
+                if self.rng.random() < .5:
+                    self.sounds.append("purr")
+        else:
+            self.zed = .5
+        for q in self.particles:
+            q.age += dt
+            q.x += q.vx * dt
+            q.y += q.vy * dt
+        self.particles = [q for q in self.particles if q.age < q.life]
+
+    @property
+    def head_yaw(self):
+        # boyun, göğse göre en çok bu kadar döner; gerisini gövde tamamlar
+        return self.yaw_c.x + clamp(self.yaw_h.x + self.gaze.x - self.yaw_c.x, -1.25, 1.25)
+
+    @property
+    def calm(self):
+        """Uykuda kare hızı düşürülebilir."""
+        return self.mode == "nap" and not self.action and self.idle > self.nap_after + 3
+
+    def drain_sounds(self):
+        out, self.sounds = self.sounds, []
+        return out

@@ -1,0 +1,82 @@
+"""Sitedeki JavaScript motoru, masaüstündeki Python motoruyla aynı sonucu vermeli. Node ister."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [ROOT, os.path.join(ROOT, "site")]
+from cevir import convert
+from patimlec.characters import load_all
+from patimlec.engine import LEFT, MIDDLE, RIGHT, Cat
+from patimlec.rig import build
+
+# (kare, dx, dy, düğme)
+PLAN = [(40, 6, 0, 0), (90, 0, 0, 0), (8, -7, 0, 0), (60, 0, 0, 0), (50, -14, 3, 0), (30, 0, -8, 0), (80, 0, 0, 0), (6, 0, 0, LEFT),
+        (50, 0, 0, 0), (6, 0, 0, RIGHT), (100, 0, 0, 0), (6, 0, 0, MIDDLE), (70, 0, 0, 0), (60, 9, -5, LEFT), (150, 0, 0, LEFT),
+        (60, 0, 0, 0)] + [(5, 24 * (-1) ** i, 0, 0) for i in range(9)] + [(600, 0, 0, 0), (40, 5, 5, 0)]
+
+
+class Flat:
+    """İki dilde de aynı 'rastgele' dizi."""
+    n = 0
+
+    def random(self):
+        self.n = (self.n * 73 + 41) % 101
+        return self.n / 101
+
+    def uniform(self, a, b):
+        return a + (b - a) * self.random()
+
+
+def numbers(cat, shape):
+    g = build(cat, shape)
+    out = [cat.x, cat.y, *g["neck"], *g["axis"], *g["shadow"], *(cat.p[k] for k in sorted(cat.p))]
+    for a, ra, b, rb in g["prims"]:
+        out += [*a, ra, *b, rb]
+    return out
+
+
+@unittest.skipUnless(shutil.which("node"), "node yok")
+class Parity(unittest.TestCase):
+    def test_same_cat(self):
+        shape = load_all()["pamuk"]["bicim"]
+        cat, rows, x, y = Cat(), [], 400, 300
+        cat.rng, cat.nap_after = Flat(), 5
+        for n, dx, dy, b in PLAN:
+            for _ in range(n):
+                x, y = x + dx, y + dy
+                cat.update(1 / 60, (x, y), b)
+            rows.append([cat.mode, numbers(cat, shape)])
+        js = convert(os.path.join(ROOT, "patimlec", "engine.py"), os.path.join(ROOT, "patimlec", "rig.py")) + """
+const {plan, shape} = JSON.parse(require('fs').readFileSync(0, 'utf8')), {Cat, build} = globalThis.Motor;
+const c = new Cat(); c.nap_after = 5; let n = 0, x = 400, y = 300;
+c.rng = {random() { n = (n * 73 + 41) % 101; return n / 101; }, uniform(a, b) { return a + (b - a) * this.random(); }};
+const out = [];
+for (const [k, dx, dy, b] of plan) {
+  for (let i = 0; i < k; i++) { x += dx; y += dy; c.update(1 / 60, [x, y], b); }
+  const g = build(c, shape), r = [c.x, c.y, ...g.neck, ...g.axis, ...g.shadow, ...Object.keys(c.p).sort().map(k => c.p[k])];
+  for (const [a, ra, b, rb] of g.prims) r.push(...a, ra, ...b, rb);
+  out.push([c.mode, r]);
+}
+console.log(JSON.stringify(out));"""
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+            f.write(js)
+        try:
+            r = subprocess.run(["node", f.name], input=json.dumps(dict(plan=PLAN, shape=shape)), capture_output=True, text=True)
+        finally:
+            os.remove(f.name)
+        self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+        got, seen = json.loads(r.stdout), set()
+        for i, ((m1, a), (m2, b)) in enumerate(zip(rows, got)):
+            self.assertEqual(m1, m2, PLAN[i])
+            self.assertLess(max(abs(p - q) for p, q in zip(a, b)), 1e-6, PLAN[i])
+            seen.add(m1)
+        self.assertTrue({"sit", "run", "carry", "nap"} <= seen, seen)
+
+
+if __name__ == "__main__":
+    unittest.main()

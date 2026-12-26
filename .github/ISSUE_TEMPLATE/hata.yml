@@ -1,0 +1,20 @@
+name: Hata bildir
+description: Kedi beklendiği gibi davranmıyor
+labels: [hata]
+body:
+  - type: textarea
+    id: ne
+    attributes: {label: Ne oldu, description: Ne bekliyordun ve ne oldu. Kısa bir video çok yardımcı olur.}
+    validations: {required: true}
+  - type: dropdown
+    id: sistem
+    attributes:
+      label: Sistem
+      options: [Windows 10, Windows 11, macOS, Linux KDE Wayland, Linux GNOME Wayland, Linux X11, Site]
+    validations: {required: true}
+  - type: input
+    id: surum
+    attributes: {label: Sürüm ve ekran kartı, placeholder: "1.0.0, Intel UHD 620"}
+  - type: textarea
+    id: cikti
+    attributes: {label: Terminal çıktısı, render: text}

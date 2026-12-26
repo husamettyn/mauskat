@@ -1,0 +1,12 @@
+{
+  "KPackageStructure": "KWin/Effect",
+  "KPlugin": {
+    "Id": "patimlec",
+    "Name": "Patimleç fare köprüsü",
+    "Description": "Fare düğmelerini Patimleç uygulamasına iletir",
+    "Category": "Accessibility",
+    "EnabledByDefault": false,
+    "License": "MIT"
+  },
+  "X-Plasma-API": "javascript"
+}

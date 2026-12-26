@@ -1,0 +1,250 @@
+"""Patimleç: masaüstünde imlecini takip eden kedi (Windows, macOS, Linux)."""
+import os
+import signal
+import sys
+import time
+
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QCursor
+from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQuick import QQuickItem, QQuickWindow
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
+
+from .engine import Cat
+from .platforms import Unsupported, dirs, pick
+from .settings import HERE, FxItem, Settings, SettingsWindow, app_icon, place
+
+
+class App:
+    def __init__(self, qapp, bridge, quiet):
+        self.qapp, self.bridge = qapp, bridge
+        self.st = Settings()
+        self.st["paused"] = False
+        self.cat = Cat()
+        self.pos = (QCursor.pos().x(), QCursor.pos().y())
+        self.buttons = 0
+        self.queue = []
+        self.frames = 0
+        self.hidden = False
+        self.player = None
+        self.wins = []
+        bridge.restore_cursor()          # önceki çalıştırmadan kalan bir şey varsa düzelt
+        if not bridge.can_hide:
+            self.st["hide_cursor"] = False
+
+        self.engine = QQmlEngine()
+        self.win = SettingsWindow(self.st, bridge)
+        self.win.changed.connect(self.on_change)
+        self.win.action.connect(self.cat.act)
+        self.win.quit_requested.connect(qapp.quit)
+        self.save_timer = QTimer(singleShot=True, interval=300)
+        self.save_timer.timeout.connect(self.st.save)
+
+        self.tray = QSystemTrayIcon(app_icon(self.st["coat"]))
+        self.tray.setToolTip("Patimleç")
+        self.menu = QMenu()
+        self.a_pause = self.menu.addAction("Duraklat", lambda: self.win.set("paused", not self.st["paused"]))
+        self.menu.addAction("Ayarlar", self.show)
+        self.menu.addSeparator()
+        self.menu.addAction("Çıkış", qapp.quit)
+        self.tray.setContextMenu(self.menu)
+        self.tray.activated.connect(
+            lambda r: self.show() if r == QSystemTrayIcon.ActivationReason.Trigger else None)
+        self.tray.show()
+
+        bridge.moved.connect(self.on_move)
+        bridge.buttons.connect(self.queue.append)
+        bridge.show_requested.connect(self.show)
+        qapp.screenAdded.connect(self.build)
+        qapp.screenRemoved.connect(self.build)
+        qapp.aboutToQuit.connect(self.close)
+
+        self.last = time.monotonic()
+        # Kareler ekranın yenilemesiyle üretilir; bu saat yalnızca uykuda ve pencere kare almazken çalışır.
+        self.timer = QTimer(interval=33, timerType=Qt.PreciseTimer)
+        self.timer.timeout.connect(self.nudge)
+        if not bridge.start():
+            print("patimlec:", bridge.warn, file=sys.stderr)
+            self.win.warn.setText(bridge.warn)
+            self.win.warn.show()
+        self.comp = None
+        if bridge.overlay:
+            self.comp = QQmlComponent(self.engine, QUrl.fromLocalFile(os.path.join(HERE, bridge.overlay)))
+            if self.comp.isError():
+                raise RuntimeError(self.comp.errorString())
+        self.build()
+        for k in ("size", "gap", "nap", "sound", "hide_cursor"):
+            self.on_change(k, save=False)
+        self.timer.start()
+        if not quiet or not self.comp:
+            self.show()
+
+    def build(self, *_):
+        for w, *_ in self.wins:
+            w.close()
+            w.deleteLater()
+        self.wins = []
+        for scr in self.qapp.screens() if self.comp else ():
+            w = self.comp.create()
+            w.setScreen(scr)
+            w.setGeometry(self.bridge.geometry(scr))
+            cat = w.findChild(QQuickItem, "cat")
+            fx = FxItem(w.contentItem(), self.cat, self.st, self.dot)
+            w.setVisible(not self.st["paused"])
+            self.bridge.prepare(w)
+            self.wins.append((w, cat, fx))
+        if self.wins:
+            self.wins[0][0].afterAnimating.connect(self.frame)
+
+    def show(self):
+        self.win.show()
+        self.win.raise_()
+        self.win.activateWindow()
+
+    def on_move(self, x, y):
+        self.pos = (x, y)
+
+    def on_change(self, key, save=True):
+        st = self.st
+        if key == "size":
+            self.cat.scale = st["size"] / 100
+        elif key == "gap":
+            self.cat.gap = st["gap"] / 100
+        elif key == "nap":
+            self.cat.nap_after = st["nap"]
+        elif key == "coat":
+            self.tray.setIcon(app_icon(st["coat"]))
+        elif key == "sound" and st["sound"] and not self.player:
+            from .sounds import Player
+            self.player = Player(dirs.cache_dir())
+        elif key == "paused":
+            self.a_pause.setText("Devam ettir" if st["paused"] else "Duraklat")
+            for w, *_ in self.wins:
+                w.setVisible(not st["paused"])
+                if not st["paused"]:
+                    self.bridge.prepare(w)
+            self.last = time.monotonic()
+            self.timer.stop() if st["paused"] else self.timer.start()
+        if key in ("hide_cursor", "paused"):
+            self.apply_cursor(st["hide_cursor"] and not st["paused"])
+        if save:
+            self.save_timer.start()
+
+    def apply_cursor(self, want):
+        if want == self.hidden:
+            return
+        if want:
+            self.hidden = self.bridge.hide_cursor()
+            if not self.hidden:
+                self.win.set("hide_cursor", False)
+        else:
+            self.bridge.restore_cursor()
+            self.hidden = False
+
+    def dot(self):
+        """İmleç gizliyken tıklanan noktanın kediye göre yeri."""
+        return (self.pos[0] - self.cat.x, self.pos[1] - self.cat.y) if self.hidden else None
+
+    def nudge(self):
+        if self.cat.calm or time.monotonic() - self.last > .1:
+            for w, *_ in self.wins:
+                w.update()
+
+    def frame(self):
+        if self.st["paused"]:
+            return
+        now = time.monotonic()
+        if self.cat.calm and not self.queue and now - self.last < .028 and self.pos == self.cat.last_cursor:
+            return                      # uykuda saniyede 30 kare yeter
+        dt, self.last = now - self.last, now
+        hz = self.wins[0][0].screen().refreshRate() or 60
+        n = round(dt * hz)
+        if 1 <= n <= 4:                 # ölçüm titremesi harekete yansımasın
+            dt = n / hz
+        elif n == 0:
+            dt = max(dt, 1e-4)
+        if self.queue:
+            self.buttons = self.queue.pop(0)
+        self.frames += 1
+        c = self.cat
+        c.update(dt, self.pos, self.buttons)
+        for s in c.drain_sounds():
+            if self.st["sound"] and self.player:
+                self.player.play(s, self.st["volume"] / 100)
+        for w, cat, fx in self.wins:
+            g = w.screen().geometry()
+            place(cat, fx, c, self.st["coat"], c.x - g.x(), c.y - g.y(), w.effectiveDevicePixelRatio())
+            if not c.calm:
+                w.update()
+
+    def close(self):
+        self.timer.stop()
+        self.apply_cursor(False)
+        self.st.save()
+        self.bridge.stop()
+
+
+def self_test(app, qapp, path):
+    """Paketi doğrular: katmanı gerçekten çizer, kediyi görüntüde arar, sonucu dosyaya yazar."""
+    began = time.monotonic()
+
+    def check():
+        # ekran kartı olmayan makinede ilk kareler çok yavaş gelir: süreyi değil kareyi bekle
+        if (app.frames < 20 or time.monotonic() - began < 4) and time.monotonic() - began < 90:
+            QTimer.singleShot(250, check)
+            return
+        w, cat, _ = app.wins[0]
+        img = w.grabWindow()
+        x, y = (int(v * img.width() / w.width()) for v in (app.cat.x - w.x(), app.cat.y - w.y() - 25 * app.cat.scale))
+        fur = 0
+        for dx in range(-30, 31, 3):
+            for dy in range(-30, 31, 3):
+                if img.valid(x + dx, y + dy) and img.pixelColor(x + dx, y + dy).alpha() > 200:
+                    fur += 1
+        img.save(path)
+        ok = fur > 60
+        api = w.rendererInterface().graphicsApi().name
+        print(f"patimlec: {type(app.bridge).__name__} {api} kedi={fur} kare={app.frames} {'TAMAM' if ok else 'HATA'}", flush=True)
+        qapp.exit(0 if ok and app.frames > 5 else 1)
+    app.pos = (300, 300)
+    app.bridge.moved.disconnect()
+    QTimer.singleShot(1000, check)
+
+
+def main():
+    args = sys.argv[1:]
+    if "--imlec-bekci" in args and sys.platform == "win32":
+        from .platforms.windows import guard
+        guard(int(args[args.index("--imlec-bekci") + 1]))
+        return 0
+    try:
+        host = pick()
+    except Unsupported as e:
+        qapp = QApplication(sys.argv[:1])
+        QMessageBox.warning(None, "Patimleç", str(e))
+        return 1
+    if host.qpa:
+        os.environ["QT_QPA_PLATFORM"] = host.qpa
+    QQuickWindow.setDefaultAlphaBuffer(True)
+    qapp = QApplication(sys.argv[:1])
+    qapp.setApplicationName("Patimleç")
+    qapp.setDesktopFileName("patimlec")
+    qapp.setQuitOnLastWindowClosed(False)
+    qapp.setWindowIcon(app_icon())
+    bridge = host()
+    if "--imlec-geri" in args:
+        return 0 if bridge.restore_cursor() else 1
+    if not bridge.claim():
+        return 0
+    test = args[args.index("--sina") + 1] if "--sina" in args else None
+    app = App(qapp, bridge, "--sessiz" in args or test)
+    if test:
+        self_test(app, qapp, test)
+    for s in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(s, lambda *_: qapp.quit())
+    wake = QTimer(interval=300)  # duraklatılmışken de sinyaller işlensin
+    wake.timeout.connect(lambda: None)
+    wake.start()
+    rc = qapp.exec()
+    del app
+    return rc

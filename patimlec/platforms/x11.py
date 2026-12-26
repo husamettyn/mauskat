@@ -1,0 +1,74 @@
+"""X11 oturumları: XFCE, Cinnamon, MATE, KDE ve GNOME'un X11 oturumu."""
+import ctypes as C
+
+from .base import LinuxAutostart, Polling
+
+# X maskesi -> (1 sol, 2 sağ, 4 orta)
+MASKS = ((1 << 8, 1), (1 << 10, 2), (1 << 9, 4))
+
+
+class X11(LinuxAutostart, Polling):
+    qpa = "xcb"
+
+    def __init__(self):
+        super().__init__()
+        x = self.x = C.CDLL("libX11.so.6")
+        x.XOpenDisplay.restype = C.c_void_p
+        x.XOpenDisplay.argtypes = [C.c_char_p]
+        x.XDefaultRootWindow.restype = C.c_ulong
+        x.XDefaultRootWindow.argtypes = [C.c_void_p]
+        x.XDefaultScreen.argtypes = [C.c_void_p]
+        x.XInternAtom.restype = C.c_ulong
+        x.XInternAtom.argtypes = [C.c_void_p, C.c_char_p, C.c_int]
+        x.XGetSelectionOwner.restype = C.c_ulong
+        x.XGetSelectionOwner.argtypes = [C.c_void_p, C.c_ulong]
+        x.XFlush.argtypes = [C.c_void_p]
+        x.XQueryPointer.argtypes = [C.c_void_p, C.c_ulong] + [C.c_void_p] * 7
+        self.dpy = x.XOpenDisplay(None)
+        if not self.dpy:
+            raise RuntimeError("X sunucusuna bağlanılamadı")
+        self.root = x.XDefaultRootWindow(self.dpy)
+        self.fixes = None
+
+    def composited(self):
+        atom = self.x.XInternAtom(self.dpy, f"_NET_WM_CM_S{self.x.XDefaultScreen(self.dpy)}".encode(), 0)
+        return bool(self.x.XGetSelectionOwner(self.dpy, atom))
+
+    def start(self):
+        super().start()
+        if not self.composited():
+            # saydamlık yoksa katman bütün ekranı siyaha boyar; hiç açma
+            self.overlay = None
+            self.warn = "Pencere birleştirici kapalı. Masaüstü efektlerini (ya da picom'u) açıp Patimleç'i yeniden başlat."
+            return False
+        return True
+
+    def read_buttons(self):
+        r, c = C.c_ulong(), C.c_ulong()
+        n = [C.c_int() for _ in range(4)]
+        m = C.c_uint()
+        self.x.XQueryPointer(self.dpy, self.root, C.byref(r), C.byref(c), *(C.byref(v) for v in n), C.byref(m))
+        return sum(b for mask, b in MASKS if m.value & mask)
+
+    # XFixes gizlemesi bağlantı kapanınca sunucu tarafından geri alınır, bekçi gerekmez
+    def _fix(self, name):
+        try:
+            if self.fixes is None:
+                self.fixes = C.CDLL("libXfixes.so.3")
+            fn = getattr(self.fixes, name)
+        except (OSError, AttributeError):
+            return False
+        fn.argtypes = [C.c_void_p, C.c_ulong]
+        fn(self.dpy, self.root)
+        self.x.XFlush(self.dpy)
+        return True
+
+    def hide_cursor(self):
+        self.hiding = self._fix("XFixesHideCursor")
+        return self.hiding
+
+    def restore_cursor(self):
+        if getattr(self, "hiding", False):
+            self.hiding = False
+            return self._fix("XFixesShowCursor")
+        return True

@@ -1,0 +1,8 @@
+name: Fikir
+description: Yeni bir huy, platform ya da özellik
+labels: [fikir]
+body:
+  - type: textarea
+    id: fikir
+    attributes: {label: Fikrin, description: "Kedi ne yapsın, ne zaman yapsın?"}
+    validations: {required: true}

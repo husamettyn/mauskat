@@ -1,0 +1,30 @@
+{
+  "ad": "Pamuk",
+  "slogan": "Kulakları haberi önden alır.",
+  "yapan": "husamettyn",
+  "renkler": {
+    "tuy": "#efe6ea",
+    "golge": "#d5c5ce",
+    "acik": "#ffffff",
+    "desen": "#d9b8c4",
+    "tasma": "#d64f73",
+    "goz": "#3b2620",
+    "zemin": "#d64f73"
+  },
+  "bicim": {
+    "bas": 0.96,
+    "kulak_boy": 1.8,
+    "kulak_en": 0.86,
+    "kulak_yuvarlak": 0.75,
+    "kuyruk_boy": 0.24,
+    "kuyruk_kalin": 1.55,
+    "govde": 1.05
+  },
+  "desen": {
+    "cizgi": 0,
+    "halka": 0,
+    "kuyruk_ucu": "acik",
+    "maske": 0.6,
+    "corap": 1
+  }
+}

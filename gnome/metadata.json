@@ -1,0 +1,7 @@
+{
+  "uuid": "patimlec@patimlec.tr",
+  "name": "Patimleç",
+  "description": "İmleç konumunu ve fare düğmelerini, yalnızca Patimleç açıkken ona iletir. Hiçbir şey kaydetmez.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "version": 1
+}

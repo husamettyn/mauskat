@@ -1,0 +1,30 @@
+{
+  "ad": "Kestane",
+  "slogan": "Sarılır, bırakmaz.",
+  "yapan": "husamettyn",
+  "renkler": {
+    "tuy": "#a9713f",
+    "golge": "#8c5a30",
+    "acik": "#ecd2a8",
+    "desen": "#6d4322",
+    "tasma": "#3f7fbf",
+    "goz": "#3b2620",
+    "zemin": "#2f6ba8"
+  },
+  "bicim": {
+    "bas": 1.08,
+    "kulak_boy": 0.68,
+    "kulak_en": 1.18,
+    "kulak_yuvarlak": 1,
+    "kuyruk_boy": 0.22,
+    "kuyruk_kalin": 1.5,
+    "govde": 1.2
+  },
+  "desen": {
+    "cizgi": 0,
+    "halka": 0,
+    "kuyruk_ucu": "yok",
+    "maske": 0.5,
+    "corap": 0
+  }
+}

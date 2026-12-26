@@ -1,0 +1,328 @@
+#version 440
+// Patimleç: 24 yuvarlak hacim tek bir yumuşak yüzeyde erir. Işın yalnızca z boyunca ilerler (ortografik).
+// Mürekkep çizgisi, ışının bir yüzeyin yanından geçerken gördüğü en kısa mesafeden doğar; bu yüzden
+// hem dış hatta hem de öndeki uzvun arkadaki gövdeye bindiği yerde kendiliğinden oluşur.
+layout(location = 0) in vec2 qt_TexCoord0;
+layout(location = 0) out vec4 fragColor;
+layout(std140, binding = 0) uniform buf {
+    mat4 qt_Matrix;
+    float qt_Opacity;
+    float unit;      // bir pikselin birim karşılığı
+    float extent;
+    float ground;
+    mat4 p0; mat4 p1; mat4 p2; mat4 p3; mat4 p4; mat4 p5;
+    mat4 p6; mat4 p7; mat4 p8; mat4 p9; mat4 p10; mat4 p11;
+    mat4 head; mat4 body;
+    vec4 neck; vec4 axis; vec4 shadow;
+    vec4 face;       // göz, ağız, mutlu, iri
+    vec4 misc;       // zaman, sersem, hız, çizgi
+    vec4 fur; vec4 shade; vec4 light; vec4 mark; vec4 collar; vec4 ink; vec4 eyec;
+    vec4 shape;      // baş, kulak boyu, kulak eni, kuyruk boyu
+    vec4 pat;        // çizgi, benek, maske, çorap
+    vec4 pat2;       // halka, kuyruk ucu (0 yok, 1 desen, 2 açık), erime, örnek sayısı
+};
+
+vec4 A[24];
+vec4 B[24];
+
+float cone(vec3 p, int i) {
+    vec3 pa = p - A[i].xyz, ba = B[i].xyz - A[i].xyz;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+    return length(pa - ba * h) - mix(A[i].w, B[i].w, h);
+}
+float smin(float a, float b, float k) {
+    k *= pat2.z;                       // erime 0 iken hacimler tek tek görünür (sitedeki gösterim)
+    if (k < 0.01) return min(a, b);
+    float h = max(k - abs(a - b), 0.0) / k;
+    return min(a, b) - h * h * h * k * (1.0 / 6.0);
+}
+float ellipsoid(vec3 p, vec3 r) {
+    float k0 = length(p / r), k1 = length(p / (r * r));
+    return k0 < 0.02 ? -min(r.x, r.y) : k0 * (k0 - 1.0) / k1;
+}
+vec3 toHead(vec3 p) { vec3 d = p - head[3].xyz; return vec3(dot(d, head[0].xyz), dot(d, head[1].xyz), dot(d, head[2].xyz)) / shape.x; }
+
+float dTrunk(vec3 p) { return smin(smin(cone(p, 0), cone(p, 1), 9.0), cone(p, 2), 7.0); }
+float dSkull(vec3 p) {
+    vec3 q = toHead(p);
+    float d = ellipsoid(q, vec3(12.6, 12.0, 15.0));
+    d = smin(d, ellipsoid(q - vec3(3.0, -4.0, 0.0), vec3(11.0, 8.0, 14.4)), 5.0);
+    vec3 m = q - vec3(10.2, -4.2, 0.0);
+    m.z = abs(m.z) - 2.6;
+    return smin(d, ellipsoid(m, vec3(4.0, 3.5, 4.0)), 3.0) * shape.x;
+}
+float dEars(vec3 p) { return min(cone(p, 21), cone(p, 22)); }
+float dLeg(vec3 p, int i) { return smin(smin(cone(p, 3 + i), cone(p, 7 + i), 4.0), cone(p, 11 + i), 2.5); }
+float dTail(vec3 p) {
+    float d = cone(p, 15);
+    for (int i = 16; i < 21; i++) d = smin(d, cone(p, i), 2.5);
+    return d;
+}
+float map(vec3 p) {
+    float d = dTrunk(p);
+    d = smin(d, dTail(p), 5.0);
+    float hind = min(dLeg(p, 2), dLeg(p, 3));
+    float fore = min(dLeg(p, 0), dLeg(p, 1));
+    d = smin(d, hind, 6.0);
+    d = smin(d, fore, 4.5);
+    d = smin(d, smin(dSkull(p), dEars(p), 2.6), 2.2);
+    if (A[23].w > 0.1) d = min(d, cone(p, 23));
+    return d;
+}
+// Döngüler bilerek: map() her çağrı yerinde açılır, Windows'un derleyicisi az çağrı yeri ister.
+vec3 normalAt(vec3 p) {
+    vec3 n = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+        vec3 e = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
+        n += e * map(p + 0.2 * e);
+    }
+    return normalize(n);
+}
+float band(float d, float w) { return 1.0 - smoothstep(w - unit * 0.6, w + unit * 0.6, d); }
+float seg(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+
+// Çizgi kalınlığı: ışığa bakan yanda ince, altta ve arkada kalın; zamanla ağır ağır nefes alır.
+float penWidth(vec2 n, vec3 p) {
+    float dir = 0.5 - 0.5 * dot(n, normalize(vec2(-0.45, 0.9)));
+    float a = atan(n.y, n.x);
+    float live = 0.5 * sin(a * 2.0 + misc.x * 1.1) + 0.3 * sin(a * 3.0 - misc.x * 0.8) + 0.2 * sin(p.x * 0.16 + p.y * 0.12 + misc.x * 0.6);
+    return misc.w * (0.6 + 1.0 * dir * dir + 0.3 * live) * (1.0 - 0.22 * misc.z);
+}
+
+vec3 paintFace(vec3 q, vec3 c) {
+    float front = smoothstep(1.5, 4.0, q.x);
+    float hl = head[2].x;                         // parıltı ekranda hep aynı yanda dursun
+    // alın çizgileri
+    for (int i = -1; i <= 1; i++) {
+        float z = float(i) * 4.0;
+        float w = 1.15 * smoothstep(4.2, 9.0, q.y) * (1.0 - smoothstep(10.5, 13.0, q.y + abs(float(i)) * 1.2));
+        c = mix(c, mark.rgb, band(abs(q.z - z * (0.75 + q.y * 0.03)), w) * step(0.05, w) * pat.x * smoothstep(-6.0, -3.0, q.x));
+    }
+    // maske: yanaklardan alna doğru incelen açık yüz
+    if (pat.z > 0.01) {
+        float cut = 2.2 + 3.0 * smoothstep(4.0, 12.0, abs(q.z)) - 9.0 * (1.0 - pat.z);
+        float mk = max(q.y - cut, 4.0 - abs(q.z) - max(1.0 - q.y, 0.0) * 1.6);
+        c = mix(c, light.rgb, band(mk, 0.0) * smoothstep(-1.0, 1.5, q.x));
+    }
+    // burun çevresi
+    float mz = length((vec2(abs(q.z) - 2.4, q.y + 4.9)) / vec2(5.0, 4.3)) - 1.0;
+    c = mix(c, light.rgb, band(mz * 4.2, 0.0) * front);
+    // yanak
+    float bl = length(vec2(abs(q.z) - 10.2, (q.y + 4.0) * 1.5));
+    c = mix(c, vec3(0.94, 0.47, 0.41), (1.0 - smoothstep(1.4, 3.4, bl)) * 0.5 * front);
+    // gözler
+    vec2 e = vec2(abs(q.z) - 6.6, q.y - 0.4);
+    float sgn = q.z < 0.0 ? -1.0 : 1.0;
+    if (misc.y > 0.01) {
+        float r = length(e), a = atan(e.y, e.x * sgn);
+        float sp = abs(fract((r * 0.62 - (a + misc.x * 8.0) / 6.2832)) - 0.5) / 0.62;
+        c = mix(c, ink.rgb, band(0.8 - sp, 0.25) * band(r, 3.6) * front * misc.y);
+    }
+    float open = face.x;
+    vec2 er = vec2(2.75, 3.75 * max(open, 0.08)) * (1.0 + face.w * 0.25);
+    float ed = (length(e / er) - 1.0) * min(er.x, er.y);
+    float eyeA = band(ed, 0.0) * smoothstep(0.12, 0.34, open);
+    vec3 ec = mix(ink.rgb, eyec.rgb, band(length(e / er) * 3.0, 2.45));
+    vec2 g = vec2(e.x * sgn - hl * 0.95, e.y - 1.35 * open);
+    ec = mix(ec, vec3(1.0), band(length(g), 1.15));
+    ec = mix(ec, vec3(1.0), band(length(g + vec2(hl * 1.9, 2.5 * open)), 0.5) * 0.8);
+    c = mix(c, ec, eyeA * front * (1.0 - misc.y));
+    // kapalı göz: mutluyken yukarı, kırparken aşağı kavis
+    float bow = mix(-0.11, 0.17, face.z);
+    float ld = abs(e.y + bow * e.x * e.x - bow * 4.0) - (0.62 - 0.06 * abs(e.x));
+    float la = band(ld, 0.0) * band(abs(e.x), 2.9) * (1.0 - smoothstep(0.12, 0.34, open));
+    c = mix(c, ink.rgb, la * front * (1.0 - misc.y));
+    // ağız ve burun
+    float mo = face.y;
+    vec2 m = vec2(q.z, q.y + 5.9);
+    vec2 mr = vec2(2.0 + mo * 1.2, 0.3 + mo * 3.6);
+    float md = (length((m + vec2(0.0, mo * 2.4)) / mr) - 1.0) * min(mr.x, mr.y);
+    float ma = band(md, 0.0) * smoothstep(0.06, 0.2, mo);
+    vec3 mc = mix(vec3(0.46, 0.16, 0.17), vec3(0.94, 0.55, 0.52), band(length((m + vec2(0.0, mo * 4.4)) / vec2(1.0, 0.8)) - 1.7, 0.0));
+    c = mix(c, mc, ma * front);
+    float sm = abs(length(vec2(abs(q.z) - 1.75, min(q.y + 5.7, 0.0))) - 1.7) - 0.36;
+    c = mix(c, ink.rgb, band(sm, 0.0) * step(q.y, -5.4) * (1.0 - smoothstep(0.06, 0.25, mo)) * front);
+    float nd = length(vec2(q.z, (q.y + 3.4) * 1.45 + abs(q.z) * 0.35)) - 1.75;
+    c = mix(c, vec3(0.83, 0.35, 0.34), band(nd, 0.0) * front);
+    return c;
+}
+
+vec3 material(vec3 p, vec3 n) {
+    float trunk = dTrunk(p), skull = dSkull(p), ears = dEars(p), tail = dTail(p);
+    float leg = 1e3, paw = 1e3;
+    for (int i = 0; i < 4; i++) {
+        paw = min(paw, cone(p, 11 + i));
+        leg = min(leg, min(cone(p, 3 + i), cone(p, 7 + i)));
+    }
+    if (A[23].w > 0.1 && cone(p, 23) < 0.12) {
+        vec3 c = mix(vec3(0.97, 0.79, 0.28), vec3(0.85, 0.6, 0.16), smoothstep(0.1, -0.3, n.y));
+        return mix(c, ink.rgb, band(length(p.xy - A[23].xy + vec2(0.0, 1.0)), 0.7));
+    }
+    vec3 nb = vec3(dot(n, body[0].xyz), dot(n, body[1].xyz), dot(n, body[2].xyz));
+    vec3 pb = p - body[3].xyz;
+    pb = vec3(dot(pb, body[0].xyz), dot(pb, body[1].xyz), dot(pb, body[2].xyz));
+    float headish = smoothstep(-1.0, 1.0, trunk - min(skull, ears));
+    vec3 c = fur.rgb;
+
+    // karın ve göğüs
+    float belly = smoothstep(0.34, 0.46, -nb.y + max(nb.x, 0.0) * 0.6 - max(-nb.x, 0.0) * 0.9);
+    belly *= (1.0 - headish) * smoothstep(-2.6, 0.4, min(leg, tail) - trunk);
+    c = mix(c, light.rgb, belly);
+    // sırt çizgileri
+    float up = smoothstep(0.05, 0.8, nb.y);
+    for (int i = 0; i < 4; i++) {
+        float x = -13.0 + float(i) * 6.4 + 1.5 * (1.0 - nb.y);
+        c = mix(c, mark.rgb, band(abs(pb.x - x), 1.5 * up) * step(0.08, up) * pat.x * (1.0 - headish) * smoothstep(-0.5, 1.0, min(leg, tail) - trunk));
+    }
+    // benekler: gövde koordinatında dağınık yuvarlaklar
+    if (pat.y > 0.01) {
+        for (int i = 0; i < 9; i++) {
+            float k = float(i);
+            float a = sin(k * 4.1) * 1.75;                     // sırttan yanlara dağılır, karna inmez
+            vec2 skin = normalize(pb.yz + 1e-4) * 12.0;
+            vec3 v = vec3(pb.x + 15.0 - 29.0 * fract(k * 7.3 / 29.0), skin - 12.0 * vec2(cos(a), sin(a)));
+            float sp = length(v) - (3.3 + 1.0 * sin(k * 3.7)) * pat.y;
+            c = mix(c, mark.rgb, band(sp, 0.0) * (1.0 - headish) * smoothstep(-0.5, 1.0, min(leg, tail) - trunk));
+        }
+    }
+    // kuyruk halkaları ve ucu
+    if (tail < trunk && tail < leg && tail < skull) {
+        float s = 0.0, best = 1e3;
+        for (int i = 15; i < 21; i++) {
+            vec3 ba = B[i].xyz - A[i].xyz;
+            float h = clamp(dot(p - A[i].xyz, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+            float d = length(p - A[i].xyz - ba * h);
+            if (d < best) { best = d; s = float(i - 15) + h; }
+        }
+        float ring = band(abs(s - 3.3) * 6.9 * shape.w, 1.1) + band(abs(s - 2.1) * 6.9 * shape.w, 1.0);
+        c = mix(c, mark.rgb, clamp(ring, 0.0, 1.0) * pat2.x);
+        c = mix(c, pat2.y > 1.5 ? light.rgb : mark.rgb, smoothstep(4.35, 4.5, s) * step(0.5, pat2.y));
+    }
+    // çoraplar
+    c = mix(c, light.rgb, smoothstep(0.5, -0.1, paw - 0.05) * step(paw, min(trunk, min(skull, tail)) + 0.6) * pat.w);
+
+    // tasma
+    vec3 nk = p - neck.xyz;
+    float along = dot(nk, axis.xyz);
+    float near = 1.0 - smoothstep(13.5, 15.5, length(nk));
+    float strap = near * smoothstep(-0.4, 0.6, min(min(ears, skull), min(leg, tail)) - trunk + 0.9);
+    c = mix(c, ink.rgb, band(abs(along + 1.4), 2.65) * strap);
+    c = mix(c, collar.rgb, band(abs(along + 1.4), 1.95) * strap);
+
+    if (headish > 0.01) {
+        vec3 q = toHead(p);
+        vec3 h = ears < skull - 0.3 ? c : paintFace(q, fur.rgb);
+        vec3 nh = vec3(dot(n, head[0].xyz), dot(n, head[1].xyz), dot(n, head[2].xyz));
+        float et = (q.y - 7.0) / (11.6 * shape.y);                 // kulak boyunca 0..1
+        float lat = abs(abs(q.z) - 8.2 - et * 3.1);
+        float inner = smoothstep(0.1, 0.4, nh.x) * smoothstep(-2.0, -0.5, q.x) * smoothstep(9.6, 10.6, q.y)
+                    * band(lat, 3.0 * shape.z * clamp((0.98 - et) / 0.73, 0.0, 1.0));
+        h = mix(h, vec3(0.93, 0.6, 0.56), inner * 0.9);
+        c = mix(c, h, headish);
+    }
+    return c;
+}
+
+vec4 over(vec4 top, vec4 under) { return top + under * (1.0 - top.a); }
+
+// Gövdenin ekrandaki izine kaba uzaklık: boş pikselde ışın hiç yürütülmez.
+float footprint(vec2 s) {
+    float d = length(s - head[3].xy) - 17.5 * shape.x;
+    for (int i = 0; i < 24; i++) {
+        vec2 pa = s - A[i].xy, ba = B[i].xy - A[i].xy;
+        float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+        d = min(d, length(pa - ba * h) - max(A[i].w, B[i].w));
+    }
+    return d;
+}
+
+vec4 trace(vec2 s, bool empty) {
+    float z = 58.0, prev = 1e3, prevZ = z;
+    float inkA = 0.0, inkZ = 0.0, near = 1e3, nearZ = 0.0;
+    bool hit = false;
+    float limit = misc.w * 2.0 + unit;
+    for (int i = 0; i < 110 && !empty; i++) {
+        vec3 p = vec3(s, z);
+        float d = map(p);
+        if (d < 0.02) { hit = true; break; }
+        if (d > prev && prev < limit && prevZ < 57.0 && prev < near) { near = prev; nearZ = prevZ; }
+        prev = d; prevZ = z;
+        z -= max(d * 0.9, 0.05);
+        if (z < -58.0) break;
+    }
+    if (near < limit) {
+        // en yakın geçişi keskinleştir, yoksa çizgi kenarı adım adım titrer
+        float h = max(near * 0.9, 0.3);
+        for (int i = 0; i < 8; i++) {
+            float side = (i & 1) == 0 ? h : -h;
+            float a = map(vec3(s, nearZ + side));
+            if (a < near) { nearZ += side; near = a; }
+            if ((i & 1) == 1) h *= 0.5;
+        }
+        vec3 p = vec3(s, nearZ);
+        vec2 n = vec2(0.0);
+        for (int i = 0; i < 4; i++) {
+            vec2 e = i < 2 ? vec2(i == 0 ? 1.0 : -1.0, 0.0) : vec2(0.0, i == 2 ? 1.0 : -1.0);
+            n += e * map(p + vec3(0.2 * e, 0.0));
+        }
+        n /= max(length(n), 1e-4);
+        float w = penWidth(n, p);
+        if (hit) w *= 0.8 * smoothstep(1.2, 7.0, nearZ - z);     // uzuv gövdeye eridikçe çizgi incelip kaybolur
+        inkA = (1.0 - smoothstep(w - unit * 0.75, w + unit * 0.75, near)) * smoothstep(0.0, unit, w);
+    }
+    vec4 col = vec4(0.0);
+    if (hit) {
+        vec3 p = vec3(s, z), n = normalAt(p);
+        vec3 c = material(p, n);
+        float l = dot(n, normalize(vec3(-0.42, 0.8, 0.45)));
+        vec3 dark = c * (shade.rgb / max(fur.rgb, vec3(0.05)));
+        c = mix(dark, c, smoothstep(-0.32, 0.02, l));
+        c = mix(c, min(c * 1.07 + 0.02, vec3(1.0)), smoothstep(0.72, 0.9, l) * 0.8);
+        col = vec4(c, 1.0);
+    }
+    col = over(vec4(ink.rgb, 1.0) * inkA, col);
+
+    // bıyıklar
+    for (int k = 0; k < 4; k++) {
+        float sd = k < 2 ? 1.0 : -1.0, r = float(k % 2);
+        vec3 a = head[3].xyz + (head[0].xyz * 9.5 + head[1].xyz * (-4.0 - r * 1.8) + head[2].xyz * sd * 7.6) * shape.x;
+        float sway = sin(misc.x * 2.0 + float(k)) * 0.5;
+        vec3 b = head[3].xyz + (head[0].xyz * 8.0 + head[1].xyz * (-2.6 - r * 4.2 + sway) + head[2].xyz * sd * 20.0) * shape.x;
+        float vis = smoothstep(-0.25, 0.25, head[0].z + sd * head[2].z * 0.55);
+        float h = clamp(dot(s - a.xy, b.xy - a.xy) / max(dot(b.xy - a.xy, b.xy - a.xy), 1e-3), 0.0, 1.0);
+        float d = length(s - a.xy - (b.xy - a.xy) * h - vec2(0.0, sin(h * 3.14) * 0.6));
+        col = over(vec4(ink.rgb, 1.0) * band(d, 0.42 * (1.0 - h * 0.75)) * 0.75 * vis, col);
+    }
+    // gölge
+    vec2 g = (s - vec2(shadow.x, shadow.y)) / vec2(shadow.z, shadow.z * 0.34);
+    float sh = (1.0 - smoothstep(0.55, 1.05, length(g))) * 0.2 * shadow.w;
+    return over(col, vec4(vec3(0.07, 0.04, 0.03) * sh, sh));
+}
+
+void main() {
+    A[0] = p0[0]; B[0] = p0[1]; A[1] = p0[2]; B[1] = p0[3];
+    A[2] = p1[0]; B[2] = p1[1]; A[3] = p1[2]; B[3] = p1[3];
+    A[4] = p2[0]; B[4] = p2[1]; A[5] = p2[2]; B[5] = p2[3];
+    A[6] = p3[0]; B[6] = p3[1]; A[7] = p3[2]; B[7] = p3[3];
+    A[8] = p4[0]; B[8] = p4[1]; A[9] = p4[2]; B[9] = p4[3];
+    A[10] = p5[0]; B[10] = p5[1]; A[11] = p5[2]; B[11] = p5[3];
+    A[12] = p6[0]; B[12] = p6[1]; A[13] = p6[2]; B[13] = p6[3];
+    A[14] = p7[0]; B[14] = p7[1]; A[15] = p7[2]; B[15] = p7[3];
+    A[16] = p8[0]; B[16] = p8[1]; A[17] = p8[2]; B[17] = p8[3];
+    A[18] = p9[0]; B[18] = p9[1]; A[19] = p9[2]; B[19] = p9[3];
+    A[20] = p10[0]; B[20] = p10[1]; A[21] = p10[2]; B[21] = p10[3];
+    A[22] = p11[0]; B[22] = p11[1]; A[23] = p11[2]; B[23] = p11[3];
+    vec2 s = vec2(qt_TexCoord0.x - 0.5, ground - qt_TexCoord0.y) * 2.0 * extent;
+    bool empty = footprint(s) > misc.w * 2.0 + 5.0;
+    vec4 c = vec4(0.0);
+    for (int i = 0; i < 4; i++) {                   // döndürülmüş ızgarada dört örnek
+        vec2 o = i == 0 ? vec2(0.125, 0.375) : i == 1 ? vec2(-0.375, 0.125) : i == 2 ? vec2(0.375, -0.125) : vec2(-0.125, -0.375);
+        if (pat2.w < 2.0) o = vec2(0.0);
+        c += trace(s + unit * o, empty);
+        if (float(i) + 1.5 > pat2.w) break;                       // zayıf ekran kartında tek örnek
+    }
+    fragColor = c / clamp(pat2.w, 1.0, 4.0) * qt_Opacity;
+}

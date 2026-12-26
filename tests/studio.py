@@ -1,0 +1,416 @@
+"""Zerdali'yi gerçek shader ile kare kare çizen test stüdyosu (bir Wayland oturumu ister).
+
+python3 tests/studio.py sheet cikti.png | turn cikti.png | film cikti.mp4 | icons klasor
+"""
+import math
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from PySide6.QtCore import QEventLoop, QPointF, QRect, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPen, QPolygonF
+from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQuick import QQuickItem, QQuickWindow
+
+from patimlec.characters import load_all
+from patimlec.draw import EXTENT, GROUND, paint_particles, push
+from patimlec.engine import Cat, ease
+
+DT = 1 / 60
+CAST = load_all()
+
+
+class Studio:
+    """n adet kediyi tek pencerede yan yana çizip görüntüyü geri okur."""
+
+    def __init__(self, w, h, bg="#dfe6e4"):
+        self.win = QQuickWindow()
+        self.win.setColor(QColor(bg))
+        self.win.setFlags(Qt.FramelessWindowHint)
+        self.win.setMinimumSize(QSize(w, h))
+        self.win.setMaximumSize(QSize(w, h))
+        self.win.resize(w, h)
+        self.engine = QQmlEngine()
+        self.comp = QQmlComponent(self.engine, QUrl.fromLocalFile(os.path.join(ROOT, "patimlec", "CatView.qml")))
+        if self.comp.isError():
+            raise RuntimeError(self.comp.errorString())
+        self.items = []
+        self.win.show()
+        loop = QEventLoop()
+        QTimer.singleShot(300, loop.quit)
+        loop.exec()
+
+    def item(self):
+        it = self.comp.create()
+        it.setParentItem(self.win.contentItem())
+        self.items.append(it)
+        return it
+
+    def put(self, it, cat, coat, x, y, scale):
+        size = 2 * EXTENT * scale
+        it.setSize(QSize(size, size).toSizeF())
+        it.setPosition(QPointF(x - size / 2, y - size * GROUND))
+        push(it, cat, CAST[coat], size)
+
+    def grab(self):
+        return self.win.grabWindow().convertToFormat(QImage.Format_RGB32)
+
+
+def run(sec, cat=None, move=(0, 0), buttons=0, nap=99):
+    cat = cat or Cat(seed=3)
+    cat.nap_after, cat.next_fidget = nap, 99
+    x, y = getattr(cat, "cur", (500, 300))
+    for _ in range(int(sec * 60)):
+        x, y = x + move[0], y + move[1]
+        cat.update(DT, (x, y), buttons)
+    cat.cur = (x, y)
+    cat.blink_t = 9
+    return cat
+
+
+def acted(name, after):
+    c = run(.6)
+    c.act(name)
+    return run(after, c)
+
+
+def facing(a, sec=2.5):
+    c = run(1.2)
+    c.lock = a
+    return run(sec, c)
+
+
+def groom():
+    c = run(2)
+    c.groom_left = 9
+    return run(1.2, c)
+
+
+def sheet(path, cells, cols=6, cell=250, scale=2.0, coats=("zerdali",)):
+    rows = (len(cells) + cols - 1) // cols
+    st = Studio(cols * cell, rows * cell)
+    for i, (_, cat) in enumerate(cells):
+        st.put(st.item(), cat, coats[i % len(coats)], (i % cols + .5) * cell, (i // cols + .8) * cell, scale)
+    img = st.grab()
+    qp = QPainter(img)
+    for i, (name, cat) in enumerate(cells):
+        qp.save()
+        qp.translate((i % cols + .5) * cell, (i // cols + .8) * cell)
+        qp.scale(scale, scale)
+        paint_particles(qp, cat, CAST["zerdali"])
+        if hasattr(cat, "mark"):
+            qp.translate(*cat.mark)
+            qp.scale(1 / scale, 1 / scale)
+            qp.setPen(QPen(Qt.white, 1.6))
+            qp.setBrush(QColor("#1b1b1b"))
+            qp.drawPolygon(ARROW)
+        qp.restore()
+        qp.setPen(QColor("#667"))
+        qp.drawText((i % cols) * cell + 8, (i // cols) * cell + 16, name)
+    qp.end()
+    img.save(path)
+
+
+def poses():
+    P = math.pi
+    return [("dur", run(.8)), ("yuru", run(1, None, (3, 0))), ("yuru 2", run(1.15, None, (3, 0))),
+            ("kos", run(1, None, (13, 0))), ("kos 2", run(1.1, None, (13, 0))), ("sola kos", run(1, None, (-13, 0))),
+            ("yukari", run(1, None, (0, -4))), ("asagi", run(1, None, (0, 4))), ("capraz", run(1, None, (3, 3))),
+            ("otur .6", run(3)), ("otur on", facing(P / 2)), ("otur arka", facing(-P / 2)),
+            ("yalan", groom()), ("esne", acted("yawn", .9)), ("uyu", run(9, None, nap=2)),
+            ("pati", acted("swipe", .16)), ("pati 2", acted("swipe", .28)), ("miyav", acted("meow", .4)),
+            ("yuvarlan", acted("roll", .5)), ("yuvarlan 2", acted("roll", .75)), ("yuvarlan 3", acted("roll", .95)),
+            ("takla", acted("hop", .35)), ("takla 2", acted("hop", .5)), ("irkil", acted("startle", .25)),
+            ("sersem", acted("dizzy", 1.1)), ("tasi", run(.6, run(.4), (5, 0), 1)), ("don", acted("spin", .5)),
+            ("don 2", acted("spin", .7)), ("yarim esne", acted("yawn", .35)), ("kalk", run(.18, run(9, None, nap=2), (4, 0)))]
+
+
+def rear():
+    """İmleç yukarı gidince arkasını dönme, bekleme, tık, uyku ve geri dönüş."""
+    import copy
+    c, out = run(1.5, run(.5, None, (6, 0))), []
+    for i in range(12):
+        c = run(4 / 60, c, (0, -9) if i < 7 else (0, 0))
+        out.append((f"yukari +{(i + 1) * 67} ms", copy.deepcopy(c)))
+    c = run(1.5, c)
+    out.append(("arkasi donuk otur", copy.deepcopy(c)))
+    for t in (.1, .22):
+        k = copy.deepcopy(c)
+        k.act("swipe")
+        out.append((f"arkadan pati {t}", run(t, k)))
+    k = copy.deepcopy(c)
+    k.groom_left = 9
+    out.append(("arkadan yalan", run(1, k)))
+    out.append(("arkadan uyu", run(9, copy.deepcopy(c), nap=2)))
+    out.append(("sola", run(1.5, run(.4, copy.deepcopy(c), (-6, -6)))))
+    for i in range(12):
+        c = run(4 / 60, c, (0, 9) if i < 7 else (0, 0))
+        out.append((f"asagi +{(i + 1) * 67} ms", copy.deepcopy(c)))
+    for i, (_, k) in enumerate(out):                 # imleç kediye göre nerede?
+        k.mark = ((k.cur[0] - k.x) / k.scale, (k.cur[1] - k.y) / k.scale)
+    return out
+
+
+def hang():
+    """Yakalama, savrulma, pati kayması ve bırakma."""
+    import copy
+    c, out = run(1.2, run(.4, None, (6, 0))), []
+
+    def step(name, n, v, b=1, dt=4 / 60):
+        nonlocal c
+        for i in range(n):
+            c = run(dt, c, v, b)
+            k = copy.deepcopy(c)
+            k.mark = ((k.cur[0] - k.x) / k.scale, (k.cur[1] - k.y) / k.scale)
+            out.append((f"{name} {i + 1}", k))
+
+    c = run(.1, c, (3, -2), 1)
+    step("yakala", 6, (3, -3))
+    step("savrul", 6, (17, 0))
+    step("dur", 6, (0, 0))
+    c = run(1.0, c, (0, 0), 1)
+    c.next_slip = 0
+    step("kay", 6, (0, 0), dt=9 / 60)
+    step("birak", 6, (0, 0), 0, dt=5 / 60)
+    return out
+
+
+def cast():
+    """Her karakter dört halde: çapraz, ön, arka, koşu."""
+    return [(CAST[k]["ad"], c) for k in CAST for c in (facing(.8), facing(math.pi / 2), facing(-2.2), run(1, None, (13, 0)))]
+
+
+def preview(path, files):
+    """PR önizlemesi: verilen karakter dosyalarını kendi sahne renginde altı halde çizer."""
+    from patimlec.characters import load
+    cell, scale, rows = 260, 2.0, []
+    for f in files:
+        c, errors = load(f)
+        if errors:
+            sys.exit(f"{f}: " + "; ".join(errors))
+        CAST[c["slug"]] = c
+        rows.append(c)
+    cats = [facing(.8), facing(math.pi / 2), facing(-2.2), run(1, None, (13, 0)), run(9, None, nap=2), run(.6, run(.4), (5, 0), 1)]
+    out = QImage(cell * len(cats), cell * len(rows), QImage.Format_RGB32)
+    qp = QPainter(out)
+    for r, c in enumerate(rows):
+        st = Studio(cell * len(cats), cell, c["renkler"]["zemin"])
+        for i, cat in enumerate(cats):
+            st.put(st.item(), cat, c["slug"], (i + .5) * cell, .82 * cell, scale)
+        qp.drawImage(0, r * cell, st.grab())
+        st.win.hide()
+    qp.end()
+    out.save(path)
+
+
+def pivot():
+    """Yerinde dönüş: imleç öbür yana geçer, sonra kedinin çevresinde dolanır."""
+    import copy
+    c, out = run(1.6, run(.5, None, (6, 0))), []
+    ox, oy = c.x, c.y
+
+    def keep(name):
+        k = copy.deepcopy(c)
+        k.mark = ((k.cur[0] - k.x) / k.scale, (k.cur[1] - k.y) / k.scale)
+        out.append((f"{name} kayma {math.hypot(k.x - ox, k.y - oy):.1f}", k))
+
+    for i in range(12):
+        c = run(4 / 60, c, (-12, 0) if i < 1 else (0, 0))
+        keep(f"sola +{(i + 1) * 67} ms")
+    for i in range(18):
+        a = math.pi - .62 - math.tau * (i + 1) / 18
+        tx, ty = ox + 34 * math.cos(a), oy + 34 * math.sin(a) * .33
+        for _ in range(3):
+            c = run(4 / 60, c, ((tx - c.cur[0]) / 4, (ty - c.cur[1]) / 4))
+        keep(f"daire {i + 1}")
+    return out
+
+
+def pivot_film(path, w=960, h=540, scale=3.0):
+    """Yerinde dönüşün kısa videosu."""
+    st = Studio(w, h, "#cfe6df")
+    it, cat = st.item(), Cat(seed=4)
+    cat.scale, cat.nap_after = scale, 99
+    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}",
+                           "-r", "60", "-i", "-", "-pix_fmt", "yuv420p", "-crf", "17", path], stdin=subprocess.PIPE)
+    ox, oy, track = 480, 400, []
+    spots = [(26, 6), (-26, 6), (30, 4), (-8, 16), (20, -12), (-24, -10), (-28, 8), (26, 6)]
+    cur = spots[0]
+    for sp in [spots[0]] + spots:
+        for i in range(12):
+            q = ease((i + 1) / 12)
+            track.append((cur[0] + (sp[0] - cur[0]) * q, cur[1] + (sp[1] - cur[1]) * q))
+        track += [sp] * 42
+        cur = sp
+    track += [(33 * math.cos(.2 + math.tau * i / 210), 33 * math.sin(.2 + math.tau * i / 210) * .4) for i in range(420)]
+    for dx, dy in track:
+        x, y = ox + dx * scale, oy + dy * scale
+        cat.next_fidget = 9
+        cat.update(DT, (x, y), 0)
+        st.put(it, cat, "zerdali", cat.x, cat.y, scale)
+        img = st.grab()
+        qp = QPainter(img)
+        qp.setRenderHint(QPainter.Antialiasing)
+        qp.translate(x, y)
+        qp.setPen(QPen(Qt.white, 1.6))
+        qp.setBrush(QColor("#1b1b1b"))
+        qp.drawPolygon(ARROW)
+        qp.end()
+        ff.stdin.write(bytes(img.constBits()))
+    ff.stdin.close()
+    print("film", ff.wait())
+
+
+def reversal():
+    """Sağa koşarken sola dönüş: ardışık kareler."""
+    c = run(1, None, (8, 0))
+    out = []
+    for i in range(18):
+        c = run(3 / 60, c, (-8, 0))
+        import copy
+        out.append((f"+{(i + 1) * 50} ms", copy.deepcopy(c)))
+    return out
+
+
+ARROW = QPolygonF([QPointF(*p) for p in ((0, 0), (0, 20), (5, 15.5), (8.5, 23), (12, 21.5), (8.6, 14.3), (15, 14))])
+
+
+def film(path, w=1280, h=720, scale=3.0):
+    st = Studio(w, h, "#cfe6df")
+    it, cat = st.item(), Cat(seed=4)
+    cat.scale, cat.nap_after = scale, 99
+    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}",
+                           "-r", "60", "-i", "-", "-pix_fmt", "yuv420p", "-crf", "17", path], stdin=subprocess.PIPE)
+    track, cur = [], [360., 450.]
+
+    def seg(sec, x=None, y=None, b=0, cue=None):
+        x, y = cur[0] if x is None else x, cur[1] if y is None else y
+        n, (sx, sy) = max(1, int(sec * 60)), cur
+        for i in range(1, n + 1):
+            q = ease(i / n)
+            track.append((sx + (x - sx) * q, sy + (y - sy) * q, b, cue if i == 1 else None))
+        cur[:] = [x, y]
+
+    seg(1.2)
+    seg(2.2, 1080, 470)
+    seg(.7)
+    seg(.45, 300, 440)
+    seg(.8)
+    seg(.35, 1000, 500)
+    seg(.7)
+    for i in range(300):                          # geniş daire: her açıdan görünüm
+        a = math.tau * i / 300 * 2
+        track.append((700 + 300 * math.cos(a), 430 + 190 * math.sin(a), 0, None))
+    cur[:] = [1000, 430]
+    seg(.5, 640, 590)
+    seg(.9)
+    seg(.7, 660, 300)                             # yukarı: arkasını döner
+    seg(1.8)
+    seg(.1, b=1)
+    seg(.9)
+    seg(.5, 420, 270)
+    seg(1.2)
+    seg(.6, 760, 420)
+    seg(1.0)
+    for dx, dy in ((26, 8), (-34, 12), (12, -26), (-4, 4)):   # yakında oynat: kafa izler
+        seg(.4, 760 + dx, 420 + dy)
+        seg(.45)
+    seg(2.0, cue="groom")
+    seg(.1, b=1)
+    seg(.9)
+    seg(.1, b=2)
+    seg(1.9)
+    seg(.1, b=4)
+    seg(1.4)
+    seg(.2, b=1)
+    seg(.5, 860, 330, 1)
+    seg(.6, 1120, 260, 1)
+    seg(.5, 380, 270, 1)
+    seg(.6, 900, 250, 1)
+    seg(4.2, b=1)
+    seg(.9)
+    for i in range(9):
+        seg(.08, 800 + (120 if i % 2 else -120), 440)
+    seg(3.0, 800, 440)
+    seg(8.0, cue="sleep")
+    seg(1.3, 420, 470)
+    seg(1.4)
+    for x, y, b, cue in track:
+        if cue:
+            k, _, v = cue.partition(":")
+            cat.next_fidget = 9
+            if k == "turn":
+                cat.lock = float(v)
+            elif k == "groom":
+                cat.groom_left = 1.9
+                cat._near_paw()
+            elif k == "sleep":
+                cat.nap_after = 2
+            else:
+                cat.act(k)
+        if cat.next_fidget < 1:
+            cat.next_fidget = 9
+        cat.update(DT, (x, y), b)
+        st.put(it, cat, "zerdali", cat.x, cat.y, scale)
+        img = st.grab()
+        qp = QPainter(img)
+        qp.setRenderHint(QPainter.Antialiasing)
+        qp.save()
+        qp.translate(cat.x, cat.y)
+        qp.scale(scale, scale)
+        paint_particles(qp, cat, CAST["zerdali"])
+        qp.restore()
+        qp.translate(x, y)
+        qp.setPen(QPen(Qt.white, 1.6))
+        qp.setBrush(QColor("#1b1b1b"))
+        qp.drawPolygon(ARROW)
+        qp.end()
+        ff.stdin.write(bytes(img.constBits()))
+    ff.stdin.close()
+    print("film", ff.wait(), round(len(track) / 60, 1), "sn", img.width(), img.height())
+
+
+def icons(folder):
+    os.makedirs(folder, exist_ok=True)
+    c = facing(.95, .8)
+    for coat in CAST:
+        shots = []
+        for bg in ("#000000", "#ffffff"):         # iki zeminden saydamlığı geri çöz
+            st = Studio(256, 256, bg)
+            st.put(st.item(), c, coat, 128 - 5.2 * 14, 128 + 5.2 * 37, 5.2)
+            shots.append(st.grab())
+        out = QImage(256, 256, QImage.Format_ARGB32)
+        for y in range(256):
+            for x in range(256):
+                k, w = shots[0].pixelColor(x, y), shots[1].pixelColor(x, y)
+                a = max(0, 255 - (w.green() - k.green()))
+                out.setPixelColor(x, y, QColor(*(min(255, round(v * 255 / a)) for v in (k.red(), k.green(), k.blue())), a)
+                                  if a else QColor(0, 0, 0, 0))
+        out.save(os.path.join(folder, f"{coat}.png"))
+
+
+if __name__ == "__main__":
+    app = QGuiApplication([])
+    kind, dst = sys.argv[1:3]
+    if kind == "sheet":
+        sheet(dst, poses(), coats=tuple(CAST) if len(sys.argv) > 3 else ("zerdali",))
+    elif kind == "turn":
+        sheet(dst, [(f"{a} derece", facing(math.radians(a), 1.6)) for a in range(0, 360, 30)] + reversal())
+    elif kind == "preview":
+        preview(dst, sys.argv[3:])
+    elif kind == "cast":
+        sheet(dst, cast(), cols=8, cell=200, scale=1.55, coats=tuple(k for k in CAST for _ in range(4)))
+    elif kind == "pivot":
+        sheet(dst, pivot())
+    elif kind == "pivotfilm":
+        pivot_film(dst)
+    elif kind == "hang":
+        sheet(dst, hang())
+    elif kind == "rear":
+        sheet(dst, rear())
+    elif kind == "film":
+        film(dst)
+    elif kind == "icons":
+        icons(dst)
