@@ -165,8 +165,8 @@ class App:
                     self.bridge.prepare(w)
             self.last = time.monotonic()
             self.timer.stop() if st["paused"] else self.timer.start()
-        if key in ("hide_cursor", "paused"):
-            self.apply_cursor(st["hide_cursor"] and not st["paused"])
+        if key in ("hide_cursor", "paused", "home"):         # at home the cat no longer stands in for the cursor
+            self.apply_cursor(st["hide_cursor"] and not st["paused"] and not st["home"])
         if save:
             self.save_timer.start()
 

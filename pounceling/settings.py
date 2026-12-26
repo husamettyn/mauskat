@@ -313,8 +313,6 @@ class SettingsWindow(QWidget):
         self.home = QPushButton()
         self.home.setObjectName("main")
         self.home.clicked.connect(lambda: self.set("home", not st["home"]))
-        if host.shortcut:
-            self.home.setToolTip(host.shortcut)
         right.addWidget(self.home)
         foot = QHBoxLayout()
         self.pause = QPushButton()
@@ -354,6 +352,7 @@ class SettingsWindow(QWidget):
         self.preview.setClearColor(QColor((DARK if self.st["dark"] else LIGHT)["bg"]))
         self.theme.setText(tr("Light theme") if self.st["dark"] else tr("Dark theme"))
         self.pause.setText(tr("Resume") if self.st["paused"] else tr("Pause"))
-        self.home.setText(tr("Call the cat back") if self.st["home"] else tr("Send the cat home"))
+        keys = f"   {self.host.shortcut}" if self.host.shortcut else ""
+        self.home.setText((tr("Call the cat back") if self.st["home"] else tr("Send the cat home")) + keys)
         self.home.setEnabled(not self.st["paused"])
         self.chk_hide_cursor.setChecked(self.st["hide_cursor"])

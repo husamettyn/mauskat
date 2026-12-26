@@ -55,7 +55,7 @@ class Home:
             self.goal, self.pace, self.there = (self.bowl, self.floor + LOW * s), 125, False
             if abs(cat.x - self.bowl) < 20 * s:          # standing in its own bowl: step aside first
                 self.goal = (self.bowl - side * 90 * s, self.floor + LOW * s)
-        elif rng.random() < .75:
+        elif rng.random() < .75 or abs(cat.x - self.bowl) < 66 * s:
             x = self.bowl + rng.uniform(-420, 420) * s if rng.random() < .7 else rng.uniform(self.left, self.right)
             if abs(x - self.bowl) < 66 * s:
                 x = self.bowl + (95 * s if x > self.bowl else -95 * s)
