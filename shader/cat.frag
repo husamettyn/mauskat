@@ -26,6 +26,8 @@ vec4 A[24];
 vec4 B[24];
 vec4 T[12];            // points of the tail curve: position, radius
 vec4 tailBall;         // sphere around the tail, so far points skip the curve
+// Shared by the samples of one pixel: where their rays may start, and the pen width of the last line found.
+float gStart = 58.0, gEdgeZ = 1e3, gPen = 0.0;
 
 float cone(vec3 p, int i) {
     vec3 pa = p - A[i].xyz, ba = B[i].xyz - A[i].xyz;
@@ -256,31 +258,37 @@ float footprint(vec2 s) {
     return d;
 }
 
-// One loop, five jobs: march the ray, sharpen the closest near miss, take its direction, take the normal,
-// then look at the surface point itself.
-vec4 trace(vec2 s, bool empty) {
-    const int MARCH = 0, NEAR = 1, EDGE = 2, NORMAL = 3, PAINT = 4;
-    float z = 58.0, prev = 1e3, prevZ = z;
+// One loop, six jobs: (first sample only) march the pixel centre while no sample can be near anything, march the ray,
+// sharpen the closest near miss, take its direction, take the normal, then look at the surface point itself.
+vec4 trace(vec2 s, vec2 centre, bool empty, bool first) {
+    const int MARCH = 0, NEAR = 1, EDGE = 2, NORMAL = 3, PAINT = 4, AHEAD = 5;
+    float z = first ? 58.0 : gStart, prev = 1e3, prevZ = z;
     float near = 1e3, nearZ = 0.0, inkA = 0.0, h = 0.0;
     bool hit = false;
     float limit = misc.w * 2.0 + unit;
-    int job = MARCH, k = 0;
+    float spread = 0.4 * unit + limit + 1.0;    // no sample of this pixel can find anything closer than this
+    int job = first ? AHEAD : MARCH, k = 0, steps = 0;
     vec3 n = vec3(0.0);
     vec4 col = vec4(0.0);
-    for (int i = 0; i < 130 && !empty; i++) {
+    for (int i = 0; i < 140 && !empty; i++) {
         vec3 e = vec3(0.0), p = vec3(s, z);
-        if (job == NEAR) p.z = nearZ + ((k & 1) == 0 ? h : -h);
+        if (job == AHEAD) p.xy = centre;
+        else if (job == NEAR) p.z = nearZ + ((k & 1) == 0 ? h : -h);
         else if (job == EDGE) { e.xy = k < 2 ? vec2(k == 0 ? 1.0 : -1.0, 0.0) : vec2(0.0, k == 2 ? 1.0 : -1.0); p = vec3(s, nearZ) + 0.2 * e; }
         else if (job == NORMAL) { e = 0.5773 * (2.0 * vec3(float(((k + 3) >> 1) & 1), float((k >> 1) & 1), float(k & 1)) - 1.0); p += 0.2 * e; }
         float d = map(p);
         bool done = false;
-        if (job == MARCH) {
+        if (job == AHEAD) {
+            // one ray down the pixel centre for all samples, as long as none of them can be near anything
+            if (d < spread) { job = MARCH; prevZ = z; gStart = z; }
+            else { z -= (d - spread + 1.0) * 0.9; if (z < -58.0) { gStart = -1e3; break; } }
+        } else if (job == MARCH) {
             if (d < 0.02) { hit = true; done = true; }
             else {
                 if (d > prev && prev < limit && prevZ < 57.0 && prev < near) { near = prev; nearZ = prevZ; }
                 prev = d; prevZ = z;
                 z -= max(d * 0.9, 0.05);
-                done = z < -58.0 || i > 108;
+                done = z < -58.0 || ++steps > 108;
             }
             if (done) {
                 job = near < limit ? NEAR : hit ? NORMAL : -1;
@@ -289,11 +297,12 @@ vec4 trace(vec2 s, bool empty) {
         } else if (job == NEAR) {
             if (d < near) { nearZ = p.z; near = d; }
             if ((k & 1) == 1) h *= 0.5;
-            if (++k == 8) { job = EDGE; k = 0; }
+            if (++k == 8) { job = EDGE; k = abs(nearZ - gEdgeZ) < 1.0 ? 3 : 0; }     // a neighbouring sample measured this line
         } else if (job == EDGE) {
             n += e * d;
             if (++k == 4) {
-                float w = penWidth(n.xy / max(length(n.xy), 1e-4), vec3(s, nearZ));
+                if (abs(nearZ - gEdgeZ) >= 1.0) { gPen = penWidth(n.xy / max(length(n.xy), 1e-4), vec3(s, nearZ)); gEdgeZ = nearZ; }
+                float w = gPen;
                 if (hit) w *= 0.8 * smoothstep(1.2, 7.0, nearZ - z);     // the line thins out where a limb melts into the body
                 inkA = (1.0 - smoothstep(w - unit * 0.75, w + unit * 0.75, near)) * smoothstep(0.0, unit, w);
                 job = hit ? NORMAL : -1; k = 0; n = vec3(0.0);
@@ -356,8 +365,9 @@ void main() {
     for (int i = 0; i < 4; i++) {                   // four samples on a rotated grid
         vec2 o = i == 0 ? vec2(0.125, 0.375) : i == 1 ? vec2(-0.375, 0.125) : i == 2 ? vec2(0.375, -0.125) : vec2(-0.125, -0.375);
         if (pat2.w < 2.0) o = vec2(0.0);
-        c += trace(s + unit * o, empty);
-        if (float(i) + 1.5 > pat2.w) break;                       // one sample on weak graphics cards
+        else if (pat2.w < 3.0 && i == 1) o = -o;                  // two samples: opposite corners
+        c += trace(s + unit * o, s, empty || gStart < -100.0, i == 0);
+        if (float(i) + 1.5 > pat2.w) break;                       // fewer samples on weak graphics cards
     }
     fragColor = c / clamp(pat2.w, 1.0, 4.0) * qt_Opacity;
 }
