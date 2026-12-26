@@ -1,9 +1,10 @@
 """Frame pacing and drawing quality for the overlay windows.
 
-Only windows the cat touches are redrawn. A cat that sits still or sleeps is drawn 30 times a second.
+Only windows the cat touches are redrawn. A cat that sits still is drawn 30 times a second, a sleeping one 20.
 When frames stop arriving on time, the quality steps down (fewer samples per pixel, then a smaller
-texture scaled up smoothly). After a quiet minute it tries one step up again; a step up that fails
-is not retried for a while, longer each time, so the level settles instead of see-sawing.
+texture scaled up smoothly). A step down that does not help is undone (the bottleneck is elsewhere).
+After a quiet minute it tries one step up again; a step up that fails is not retried for a while,
+longer each time, so the level settles instead of see-sawing.
 GPU timestamps would be more direct, but on NVIDIA's OpenGL driver they doubled our CPU time.
 """
 import math
@@ -26,6 +27,8 @@ class Quality:
         self.best_until = 0.0
         self.changed = self.raised = -1e9
         self.strikes = 0
+        self.trial = None              # (level before the last step down, share of late frames then)
+        self.useless, self.useless_until = 0, 0.0
         self.gaps = []
         self.next = time.monotonic() + 3        # the first frames are slow anyway (shader compile)
         self.checked = False
@@ -67,7 +70,12 @@ class Quality:
         late = sum(g > 1.5 / hz for g in gaps) / len(gaps)
         self.strikes = self.strikes + 1 if late > .2 else 0
         old = self.level
-        if self.strikes >= 2 and self.level < len(LEVELS) - 1:
+        if self.trial and late > .7 * self.trial[1]:
+            # the last step down did not help: something else (the compositor, the CPU) is slow, not our shader
+            self.level = self.trial[0]
+            self.useless_until = now + min(900, 120 * 2 ** self.useless)
+            self.useless += 1
+        elif self.strikes >= 2 and self.level < len(LEVELS) - 1 and now > self.useless_until:
             self.level += 1
             if now - self.raised < 20:          # the last step up did not hold
                 self.best = self.level
@@ -78,6 +86,7 @@ class Quality:
             if self.level > self.best:
                 self.level -= 1
                 self.raised = now
+        self.trial = (old, late) if self.level > old else None
         if self.level != old:
             self.changed, self.strikes = now, 0
             self.next = now + 2                 # the change itself may cost a frame
@@ -192,6 +201,9 @@ class Pacing:
                 for w in showing:
                     w.update()
         self.slow_input(rest)
+        want = 50 if c.calm else 33             # deep sleep only breathes
+        if a.timer.interval() != want:
+            a.timer.setInterval(want)
 
     def slow_input(self, rest):
         """Polling backends ask for the cursor less often while the cat rests."""
