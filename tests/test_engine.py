@@ -86,6 +86,44 @@ class T(unittest.TestCase):
         s.go(.1, (5, 0)).go(.5).go(.06, b=LEFT).go(1)
         self.assertGreater(s.c.x - x, 5)
 
+    def test_leaps_instead_of_standing_up(self):
+        """Menzilden çıkan imlece sıçrar: uzağa daha yüksek; hemen varır, sonra yine oturur."""
+        top = []
+        for v in ((8, 0), (20, 0), (-20, 0), (0, 14), (0, -14)):
+            s = Sim().go(.5, (6, 0)).go(1.5)
+            high, left, last, fast = 0, None, s.c.x, 0
+            for i in range(80):
+                s.go(1 / 59, v if i < 12 else (0, 0))
+                high = max(high, s.c.lift)
+                fast = max(fast, abs(s.c.x - last))
+                last = s.c.x
+                if left is None and s.c.lift < 1 and abs(s.c.x - s.pos[0]) < 45 and abs(s.c.y - s.pos[1]) < 45 and high > 5:
+                    left = i
+            self.assertIn("pounce", s.acts, v)
+            self.assertGreater(high, 9, v)
+            self.assertLess(left, 50, v)
+            self.assertEqual(s.go(1).c.mode, "sit")
+            self.assertTrue(s.c.planted)
+            top.append(high)
+        self.assertGreater(top[1], top[0])
+
+    def test_big_turn_hops_in_place(self):
+        s = Sim().go(.5, (6, 0)).go(1.5)
+        x, high = s.c.x, 0
+        for i in range(50):
+            s.go(1 / 59, (-12, 0) if i < 4 else (0, 0))
+            high = max(high, s.c.lift)
+        self.assertGreater(high, 6)
+        self.assertLess(abs(s.c.x - x), 1)
+        self.assertEqual(s.c.facing, -1)
+
+    def test_small_glances_do_not_leap(self):
+        s = Sim().go(.5, (6, 0)).go(1.5)
+        s.acts.clear()
+        for d in ((2, 0), (0, 1), (-2, 0), (0, -1)):
+            s.go(.1, d).go(.6)
+        self.assertNotIn("pounce", s.acts)
+
     def test_head_does_not_overshoot(self):
         """Dönüşte kafa imleci geçip arkaya bakmaz; önce kafa, sonra göğüs, sonra kalça gelir."""
         import math

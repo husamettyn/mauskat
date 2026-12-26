@@ -228,6 +228,57 @@ def pivot():
     return out
 
 
+def leap():
+    """Otururken imlece sıçrama: uzak, yakın, arkaya ve olduğu yerde dönüş."""
+    import copy
+    out = []
+    for name, v, n in (("uzak", (20, 0), 12), ("yakin", (9, 0), 8), ("yukari", (3, -13), 9), ("don", (-12, 0), 4)):
+        c = run(1.5, run(.5, None, (6, 0)))
+        ox = c.x
+        for i in range(36):
+            c = run(DT, c, v if i < n else (0, 0))
+            if i % 3 == 2:
+                out.append((f"{name} {round((i + 1) * 16.7)} ms x{c.x - ox:+.0f}", copy.deepcopy(c)))
+    return out
+
+
+def leap_film(path, w=1120, h=630, scale=2.6):
+    """Sıçramanın kısa videosu: önce başıyla izler, sonra atlar."""
+    st = Studio(w, h, "#cfe6df")
+    it, cat = st.item(), Cat(seed=4)
+    cat.scale, cat.nap_after = scale, 99
+    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}",
+                           "-r", "60", "-i", "-", "-pix_fmt", "yuv420p", "-crf", "17", path], stdin=subprocess.PIPE)
+    track, cur = [], (330., 480.)
+    for x, y, move, wait in ((330, 480, 1, 50), (352, 462, 14, 26), (322, 492, 14, 26), (860, 470, 16, 75), (640, 478, 9, 60), (700, 500, 14, 30),
+                             (420, 330, 15, 75), (320, 480, 14, 60), (190, 484, 7, 60), (560, 490, 13, 70), (940, 420, 18, 80)):
+        for i in range(move):
+            q = ease((i + 1) / move)
+            track.append((cur[0] + (x - cur[0]) * q, cur[1] + (y - cur[1]) * q))
+        track += [(x, y)] * wait
+        cur = (x, y)
+    for x, y in track:
+        cat.next_fidget = 9
+        cat.update(DT, (x, y), 0)
+        st.put(it, cat, "zerdali", cat.x, cat.y, scale)
+        img = st.grab()
+        qp = QPainter(img)
+        qp.setRenderHint(QPainter.Antialiasing)
+        qp.save()
+        qp.translate(cat.x, cat.y)
+        qp.scale(scale, scale)
+        paint_particles(qp, cat, CAST["zerdali"])
+        qp.restore()
+        qp.translate(x, y)
+        qp.setPen(QPen(Qt.white, 1.6))
+        qp.setBrush(QColor("#1b1b1b"))
+        qp.drawPolygon(ARROW)
+        qp.end()
+        ff.stdin.write(bytes(img.constBits()))
+    ff.stdin.close()
+    print("film", ff.wait(), round(len(track) / 60, 1), "sn")
+
+
 def pivot_film(path, w=960, h=540, scale=3.0):
     """Yerinde dönüşün kısa videosu."""
     st = Studio(w, h, "#cfe6df")
@@ -404,6 +455,10 @@ if __name__ == "__main__":
         sheet(dst, cast(), cols=8, cell=200, scale=1.55, coats=tuple(k for k in CAST for _ in range(4)))
     elif kind == "pivot":
         sheet(dst, pivot())
+    elif kind == "leap":
+        sheet(dst, leap())
+    elif kind == "leapfilm":
+        leap_film(dst)
     elif kind == "pivotfilm":
         pivot_film(dst)
     elif kind == "hang":

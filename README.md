@@ -18,17 +18,19 @@
 <table>
 <tr>
 <td width="50%"><img src="medya/don.gif" alt="Kedi olduğu yerde dönüyor" width="100%"><br><b>Olduğu yerde döner.</b> İmleç yakınındaysa yürümez; önce başını, sonra göğsünü, en son kalçasını çevirir.</td>
-<td width="50%"><img src="medya/arkasini-don.gif" alt="Kedi arkasını dönüyor" width="100%"><br><b>Arkasını döner.</b> İmleç yukarı giderse sırtını dönüp gider, orada oturup ona bakar.</td>
+<td width="50%"><img src="medya/sicra.gif" alt="Kedi gerilip imlece sıçrıyor" width="100%"><br><b>Sıçrar.</b> İmleç kaçınca önce gerilir, sonra üstüne atlar. Ne kadar uzaksa o kadar yükselir.</td>
 </tr>
 <tr>
+<td><img src="medya/arkasini-don.gif" alt="Kedi arkasını dönüyor" width="100%"><br><b>Arkasını döner.</b> İmleç yukarı giderse sırtını dönüp gider, orada oturup ona bakar.</td>
 <td><img src="medya/tutun.gif" alt="Kedi imlece tutunmuş sallanıyor" width="100%"><br><b>Tutunur.</b> Basılı tutup sürüklersen iki patisiyle asılır, savrulur, bazen bir patisi kayar.</td>
-<td><img src="medya/vur.gif" alt="Kedi pati atıyor, yuvarlanıyor ve takla atıyor" width="100%"><br><b>Oynar.</b> Sol tık pati, sağ tık yuvarlanma, tekerlek tıkı takla.</td>
 </tr>
 <tr>
+<td><img src="medya/vur.gif" alt="Kedi pati atıyor, yuvarlanıyor ve takla atıyor" width="100%"><br><b>Oynar.</b> Sol tık pati, sağ tık yuvarlanma, tekerlek tıkı takla.</td>
 <td><img src="medya/uyu.gif" alt="Kedi esneyip uyuyor" width="100%"><br><b>Sıkılır.</b> Hiçbir şey yapmazsan yalanır, esner ve imlecin başında uyuyakalır.</td>
-<td valign="middle"><b>Bir de</b><br>Fareyi hızla sallarsan sersemler.<br>Art arda dört kez tıklarsan miyavlar.<br>Uyurken imleci kaçırırsan irkilir.</td>
 </tr>
 </table>
+
+Bir de fareyi hızla sallarsan sersemler, art arda dört kez tıklarsan miyavlar, uyurken imleci kaçırırsan irkilir.
 
 ## Kadro
 
