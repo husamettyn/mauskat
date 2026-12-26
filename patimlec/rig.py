@@ -5,7 +5,8 @@ from .engine import GRIP_X, GRIP_Y, TAIL, clamp, ease, lerp
 
 PITCH = .33                       # kameranın yukarıdan bakışı
 CP, SP = math.cos(PITCH), math.sin(PITCH)
-SEG = 6.9                         # kuyruk boğumu
+SEG = 7.9                         # kuyruk boğumu
+KNOTS = 12                        # shader'a giden kuyruk noktası; aralarını shader eğriyle doldurur
 
 
 def _norm(v):
@@ -101,8 +102,9 @@ def build(cat, b=PLAIN):
 
     # kuyruk dünya yönlerinde yaşar; takla sırasında kalçayla birlikte döner
     root = place(p["rx"] - p["rr"] * .72, p["ry"] + 1.5, 0)
-    floor = 3.8 * thick
+    floor = 3.7 * thick
     pt = root
+    bones = [root]
     for i in range(TAIL):
         X, Y, Z = cat.tail[i]
         if cat.barrel or cat.flip:
@@ -116,9 +118,24 @@ def build(cat, b=PLAIN):
         if height < floor and cat.mode != "carry" and not lift:
             nx[1] += (floor - height) * CP
             nx[2] += (floor - height) * SP
-        puff = [1 + b["kuyruk_kabarik"] * .95 * math.sin(math.pi * clamp((i + j) / TAIL * 1.05 - .05)) for j in (0, 1)]
-        prims.append((pt, (4.5 - i * .16) * thick * puff[0], nx, (4.34 - i * .16 + (.5 if i == TAIL - 1 else 0)) * thick * puff[1]))
         pt = nx
+        bones.append(nx)
+    # boğumlardan geçen tek bir yumuşak eğri (kübik B-spline); uçlarda yansıtılarak uzatılır
+    first = [2 * bones[0][j] - bones[1][j] for j in range(3)]
+    last = [2 * bones[TAIL][j] - bones[TAIL - 1][j] for j in range(3)]
+    ctrl = [first] + bones + [last]
+    knots = []
+    for i in range(KNOTS):
+        t = i / (KNOTS - 1)
+        n = min(math.floor(t * TAIL), TAIL - 1)
+        u = t * TAIL - n
+        w0, w1 = (1 - u) ** 3 / 6, (3 * u ** 3 - 6 * u * u + 4) / 6
+        w2, w3 = (-3 * u ** 3 + 3 * u * u + 3 * u + 1) / 6, u ** 3 / 6
+        at = [w0 * ctrl[n][j] + w1 * ctrl[n + 1][j] + w2 * ctrl[n + 2][j] + w3 * ctrl[n + 3][j] for j in range(3)]
+        r = lerp(4.9, 3.5, ease(t / .45)) + .55 * ease((t - .6) / .4)
+        knots.append((at, r * thick * (1 + b["kuyruk_kabarik"] * .95 * math.sin(math.pi * clamp(t * 1.05 - .05)))))
+    for i in range(TAIL):
+        prims.append((knots[2 * i][0], knots[2 * i][1], knots[2 * i + 1][0], knots[2 * i + 1][1]))
 
     cp, sp, cr, sr = math.cos(p["hp"]), math.sin(p["hp"]), math.cos(p["hr"]), math.sin(p["hr"])
     f = turn(cp, sp, 0, yh, p["hy"])

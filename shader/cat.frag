@@ -24,6 +24,8 @@ layout(std140, binding = 0) uniform buf {
 
 vec4 A[24];
 vec4 B[24];
+vec4 T[12];            // kuyruk eğrisinin noktaları: konum, yarıçap
+vec4 tailBall;         // kuyruğu saran küre; uzaktaki nokta için eğriye bakılmaz
 
 float cone(vec3 p, int i) {
     vec3 pa = p - A[i].xyz, ba = B[i].xyz - A[i].xyz;
@@ -53,14 +55,32 @@ float dSkull(vec3 p) {
 }
 float dEars(vec3 p) { return min(cone(p, 21), cone(p, 22)); }
 float dLeg(vec3 p, int i) { return smin(smin(cone(p, 3 + i), cone(p, 7 + i), 4.0), cone(p, 11 + i), 2.5); }
-float dTail(vec3 p) {
-    float d = cone(p, 15);
-    for (int i = 16; i < 21; i++) d = smin(d, cone(p, i), 2.5);
-    return d;
+// Kuyruk: (uzaklık, kökten uca 0..1). Önce kırık çizgide en yakın yer, sonra o yerdeki yumuşak eğri.
+vec2 tailAt(vec3 p) {
+    float far = length(p - tailBall.xyz) - tailBall.w;
+    if (far > 7.0) return vec2(far, 0.5);
+    float best = 1e9, h = 0.0;
+    vec4 a = T[0], b = T[0], c = T[1], d = T[2];
+    float s = 0.0;
+    for (int i = 0; i < 11; i++) {
+        vec3 pa = p - T[i].xyz, ba = T[i + 1].xyz - T[i].xyz;
+        float u = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+        vec3 e = pa - ba * u;
+        float q = dot(e, e);
+        if (q < best) {
+            best = q; h = u; s = float(i) + u;
+            a = T[max(i - 1, 0)]; b = T[i]; c = T[i + 1]; d = T[min(i + 2, 11)];
+        }
+    }
+    vec4 k = h < 0.5 ? b : c, m0 = h < 0.5 ? 0.5 * (a + b) : 0.5 * (b + c), m1 = h < 0.5 ? 0.5 * (b + c) : 0.5 * (c + d);
+    float t = h < 0.5 ? h + 0.5 : h - 0.5;
+    vec4 at = mix(mix(m0, k, t), mix(k, m1, t), t);
+    return vec2(length(p - at.xyz) - at.w, s / 11.0);
 }
 float map(vec3 p) {
     float d = dTrunk(p);
-    d = smin(d, dTail(p), 5.0);
+    vec2 tl = tailAt(p);
+    d = smin(d, tl.x, mix(6.0, 0.7, smoothstep(0.02, 0.2, tl.y)));      // yalnız kökte erir, sonra ayrı durur
     float hind = min(dLeg(p, 2), dLeg(p, 3));
     float fore = min(dLeg(p, 0), dLeg(p, 1));
     d = smin(d, hind, 6.0);
@@ -151,7 +171,9 @@ vec3 paintFace(vec3 q, vec3 c) {
 }
 
 vec3 material(vec3 p, vec3 n) {
-    float trunk = dTrunk(p), skull = dSkull(p), ears = dEars(p), tail = dTail(p);
+    float trunk = dTrunk(p), skull = dSkull(p), ears = dEars(p);
+    vec2 tl = tailAt(p);
+    float tail = tl.x;
     float leg = 1e3, paw = 1e3;
     for (int i = 0; i < 4; i++) {
         paw = min(paw, cone(p, 11 + i));
@@ -190,16 +212,10 @@ vec3 material(vec3 p, vec3 n) {
     }
     // kuyruk halkaları ve ucu
     if (tail < trunk && tail < leg && tail < skull) {
-        float s = 0.0, best = 1e3;
-        for (int i = 15; i < 21; i++) {
-            vec3 ba = B[i].xyz - A[i].xyz;
-            float h = clamp(dot(p - A[i].xyz, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
-            float d = length(p - A[i].xyz - ba * h);
-            if (d < best) { best = d; s = float(i - 15) + h; }
-        }
-        float ring = band(abs(s - 3.3) * 6.9 * shape.w, 1.1) + band(abs(s - 2.1) * 6.9 * shape.w, 1.0);
+        float len = 47.0 * shape.w;
+        float ring = band(abs(tl.y - 0.6) * len, 1.5) + band(abs(tl.y - 0.42) * len, 1.4);
         c = mix(c, mark.rgb, clamp(ring, 0.0, 1.0) * pat2.x);
-        c = mix(c, pat2.y > 1.5 ? light.rgb : mark.rgb, smoothstep(4.35, 4.5, s) * step(0.5, pat2.y));
+        c = mix(c, pat2.y > 1.5 ? light.rgb : mark.rgb, band((0.76 - tl.y) * len, 0.0) * step(0.5, pat2.y));
     }
     // çoraplar
     c = mix(c, light.rgb, smoothstep(0.5, -0.1, paw - 0.05) * step(paw, min(trunk, min(skull, tail)) + 0.6) * pat.w);
@@ -235,6 +251,11 @@ float footprint(vec2 s) {
         vec2 pa = s - A[i].xy, ba = B[i].xy - A[i].xy;
         float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
         d = min(d, length(pa - ba * h) - max(A[i].w, B[i].w));
+    }
+    for (int i = 1; i < 10; i += 2) {              // kuyruk noktalarının çiftler arasında kalan parçaları
+        vec2 pa = s - T[i].xy, ba = T[i + 1].xy - T[i].xy;
+        float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+        d = min(d, length(pa - ba * h) - max(T[i].w, T[i + 1].w));
     }
     return d;
 }
@@ -315,6 +336,12 @@ void main() {
     A[18] = p9[0]; B[18] = p9[1]; A[19] = p9[2]; B[19] = p9[3];
     A[20] = p10[0]; B[20] = p10[1]; A[21] = p10[2]; B[21] = p10[3];
     A[22] = p11[0]; B[22] = p11[1]; A[23] = p11[2]; B[23] = p11[3];
+    T[0] = A[15]; T[1] = B[15]; T[2] = A[16]; T[3] = B[16]; T[4] = A[17]; T[5] = B[17];
+    T[6] = A[18]; T[7] = B[18]; T[8] = A[19]; T[9] = B[19]; T[10] = A[20]; T[11] = B[20];
+    vec3 lo = T[0].xyz, hi = T[0].xyz;
+    for (int i = 1; i < 12; i++) { lo = min(lo, T[i].xyz); hi = max(hi, T[i].xyz); }
+    tailBall = vec4(0.5 * (lo + hi), 0.0);
+    for (int i = 0; i < 12; i++) tailBall.w = max(tailBall.w, length(T[i].xyz - tailBall.xyz) + T[i].w);
     vec2 s = vec2(qt_TexCoord0.x - 0.5, ground - qt_TexCoord0.y) * 2.0 * extent;
     bool empty = footprint(s) > misc.w * 2.0 + 5.0;
     vec4 c = vec4(0.0);

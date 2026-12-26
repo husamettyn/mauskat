@@ -13,7 +13,7 @@ SHAPE = {                        # alan: (varsayılan, en az, en çok)
     "kulak_boy": (1, .5, 1.8), "kulak_en": (1, .7, 1.3), "kulak_yuvarlak": (0, 0, 1),
     "kuyruk_boy": (1, .2, 1.25), "kuyruk_kalin": (1, .7, 1.6), "kuyruk_kabarik": (0, 0, 1),
 }
-PATTERN = {"cizgi": (1, 0, 1), "benek": (0, 0, 1), "maske": (0, 0, 1), "corap": (1, 0, 1), "halka": (1, 0, 1)}
+PATTERN = {"cizgi": (1, 0, 1), "benek": (0, 0, 1), "maske": (0, 0, 1), "corap": (1, 0, 1), "halka": (0, 0, 1)}
 TIPS = ("yok", "desen", "acik")
 HEX = re.compile(r"#[0-9a-f]{6}\Z")
 SLUG = re.compile(r"[a-z][a-z0-9-]{1,23}\Z")

@@ -17,7 +17,7 @@ BASE = dict(
     hx=20, hy=37, hz=0, hp=0, hr=0, hw=0,     # baş: konum, eğim, yatış, ek dönüş
     f1x=12, f1y=0, f1z=5.6, f2x=12, f2y=0, f2z=-5.6,
     b1x=-12, b1y=0, b1z=6.2, b2x=-12, b2y=0, b2z=-6.2,
-    tw=PI, tp=.75, tcw=0, tcp=.16,            # kuyruk: yön, eğim ve boğum başına kıvrım
+    tw=PI, tp=.22, tcw=0, tcp=.31,            # kuyruk: yön, eğim ve boğum başına kıvrım
     eye=1, mouth=0, ear=0, happy=0, wide=0, bell=1,
 )
 
@@ -30,14 +30,14 @@ def pose(**kw):
 
 SIT = dict(rx=-6, ry=11.8, rr=13, cx=3.5, cy=25.5, cr=10.4, my=16, mr=12.6, hx=8, hy=43.5,
            f1x=10, f1z=4.4, f2x=10, f2z=-4.4, b1x=4, b1z=10.5, b2x=4, b2z=-10.5,
-           tw=PI * .84, tp=-.12, tcw=-.54, tcp=.05)
+           tw=PI * .93, tp=-.34, tcw=-.17, tcp=.33)
 POSES = {
     "stand": pose(),
     "sit": pose(**SIT),
     "groom": pose(**{**SIT, "hx": 10, "hy": 40.5, "hp": -.38, "hr": .12, "eye": 0, "happy": 1}),
     "nap": pose(rx=-9, ry=11.5, rr=12.2, cx=7, cy=10.8, cr=11.2, my=11.5, mr=12.8, hx=15, hy=12.5, hz=7,
                 hp=-.2, hr=.16, hw=.5, f1x=14, f1y=1, f1z=7, f2x=14, f2y=1, f2z=-7, b1x=-4, b1y=1, b1z=9.5,
-                b2x=-4, b2y=1, b2z=-9.5, tw=PI * .74, tp=-.1, tcw=-.5, tcp=.03,
+                b2x=-4, b2y=1, b2z=-9.5, tw=PI * .84, tp=-.1, tcw=-.44, tcp=.02,
                 eye=0, happy=1, ear=-.3, bell=0),
     "stretch": pose(rx=-13, ry=26, cx=11, cy=13, cr=9.8, my=19, mr=11.2, hx=23, hy=18, hp=.3,
                     f1x=31, f2x=31, b1x=-14, b2x=-14, tp=1.25, tcp=.2, eye=0, happy=1),
@@ -518,7 +518,7 @@ class Cat:
         add["hy"] += wk * lerp(-walk_bob * .7, w2 * 1.8 - 5, rn)
         add["hp"] += wk * rn * -.08 * w2
         if m == "run":
-            target.update(tp=.12, tcp=.07, ear=-.5)
+            target.update(tp=.02, tcp=.13, ear=-.5)
 
         # nefes
         if m in ("stand", "sit", "groom", "dizzy", "nap"):
