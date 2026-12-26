@@ -6,7 +6,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtDBus import QDBusInterface, QDBusMessage
 from PySide6.QtWidgets import QWidget
 
-from ..i18n import tr
 from .. import cursor
 from .dbus import DBusBackend
 from .dirs import ROOT
@@ -48,7 +47,7 @@ class KDE(DBusBackend):
         self._call("/Effects", e, "unloadEffect", "pounceling")
         ok = bool(self._call("/Effects", e, "loadEffect", "pounceling"))
         if not ok:                   # KWin only scans newly installed effects at login
-            self.warn = tr("Log out and back in once so the cat can see your clicks.")
+            self.warn = "Log out and back in once so the cat can see your clicks."
         return ok
 
     def stop(self):

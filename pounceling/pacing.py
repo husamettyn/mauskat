@@ -107,7 +107,8 @@ class Pacing:
         self.seen = None
         self.drawn = time.monotonic()
         self.hidden = False            # a full-screen program or the lock screen covers the desktop
-        self.watch = QTimer(interval=2000)
+        self.watch = QTimer()
+        self.watch.setInterval(2000)
         self.watch.timeout.connect(self.check_busy)
         if hasattr(app.bridge, "busy"):
             self.watch.start()

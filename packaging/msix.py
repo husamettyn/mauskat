@@ -29,7 +29,7 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
-  <Resources><Resource Language="en-us" /><Resource Language="tr-tr" /></Resources>
+  <Resources><Resource Language="en-us" /></Resources>
   <Applications>
     <Application Id="Pounceling" Executable="app\\Pounceling.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="Pounceling" Description="A cat for your cursor"

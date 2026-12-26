@@ -59,7 +59,7 @@ class Parity(unittest.TestCase):
                 cat.update(1 / 60, hand, 0)
             rows.append([cat.mode, numbers(cat, shape)])
         js = convert(*(os.path.join(ROOT, "pounceling", f) for f in ("engine.py", "home.py", "rig.py"))) + """
-const {plan, shape} = JSON.parse(require('fs').readFileSync(0, 'utf8')), {Cat, Home, build} = globalThis.Motor;
+const {plan, shape} = JSON.parse(require('fs').readFileSync(0, 'utf8')), {Cat, Home, build} = globalThis.Engine;
 const c = new Cat(); c.nap_after = 5; let n = 0, x = 400, y = 300;
 c.rng = {random() { n = (n * 73 + 41) % 101; return n / 101; }, uniform(a, b) { return a + (b - a) * this.random(); }};
 const out = [];

@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QFormLayout, QGridLay
 from .characters import DEFAULT, load_all
 from .draw import BOWL_H, BOWL_W, EXTENT, GROUND, INK, paint_bowl, paint_particles, push
 from .engine import Cat
-from .i18n import tr
 from .platforms.dirs import config_home
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,9 +35,8 @@ class Settings(dict):
     def __init__(self):
         super().__init__(DEFAULTS)
         self.path = os.path.join(config_dir(), "settings.json")
-        old = os.path.join(config_home(), "patimlec", "ayarlar.json")      # migration from the project's old name
         try:
-            with open(self.path if os.path.exists(self.path) else old, encoding="utf-8") as f:
+            with open(self.path, encoding="utf-8") as f:
                 self.update({k: v for k, v in json.load(f).items()
                              if k in DEFAULTS and type(v) is type(DEFAULTS[k])})
         except (OSError, ValueError, AttributeError):
@@ -149,7 +147,8 @@ class Preview(QQuickWidget):
         self.item = self.rootObject().findChild(QQuickItem, "cat")
         self.fx = FxItem(self.rootObject(), self.cat, st)
         self.buttons, self.cur, self.last = 0, None, time.monotonic()
-        self.timer = QTimer(self, interval=16, timerType=Qt.PreciseTimer)
+        self.timer = QTimer(self, timerType=Qt.PreciseTimer)
+        self.timer.setInterval(16)
         self.timer.timeout.connect(self.tick)
 
     def showEvent(self, e):
@@ -256,7 +255,7 @@ class SettingsWindow(QWidget):
         for i, (label, name) in enumerate((("Swat", "swipe"), ("Roll", "roll"), ("Flip", "hop"),
                                            ("Pounce", "pounce"), ("Meow", "meow"), ("Stretch", "stretch"),
                                            ("Nap", "yawn"), ("Get dizzy", "dizzy"))):
-            b = QPushButton(tr(label))
+            b = QPushButton(label)
             b.clicked.connect(lambda _=False, n=name: (self.preview.cat.act(n), self.action.emit(n)))
             grid.addWidget(b, i // 4, i % 4)
         left.addLayout(grid)
@@ -285,19 +284,19 @@ class SettingsWindow(QWidget):
         form.setHorizontalSpacing(16)
         form.setVerticalSpacing(12)
         for key, label, lo, hi, unit in (("size", "Size", 50, 220, "%"), ("gap", "Distance", 0, 250, "%"),
-                                         ("nap", "Falls asleep after", 4, 90, tr(" s")), ("volume", "Volume", 0, 100, "%")):
-            form.addRow(tr(label), self._slider(key, lo, hi, unit))
+                                         ("nap", "Falls asleep after", 4, 90, " s"), ("volume", "Volume", 0, 100, "%")):
+            form.addRow(label, self._slider(key, lo, hi, unit))
         right.addLayout(form)
         for key, label in (("sound", "Sounds"), ("hide_cursor", "Hide the system cursor")):
-            c = QCheckBox(tr(label))
+            c = QCheckBox(label)
             c.setChecked(st[key])
             c.toggled.connect(lambda v, k=key: self.set(k, v))
             right.addWidget(c)
             setattr(self, "chk_" + key, c)
         if not host.can_hide:
             self.chk_hide_cursor.setEnabled(False)
-            self.chk_hide_cursor.setToolTip(tr("This desktop does not allow hiding the cursor"))
-        note = QLabel(tr("While hidden, a dot marks where you click."))
+            self.chk_hide_cursor.setToolTip("This desktop does not allow hiding the cursor")
+        note = QLabel("While hidden, a dot marks where you click.")
         note.setObjectName("note")
         right.addWidget(note)
         self.warn = QLabel()
@@ -305,7 +304,7 @@ class SettingsWindow(QWidget):
         self.warn.setWordWrap(True)
         self.warn.hide()
         right.addWidget(self.warn)
-        a = QCheckBox(tr("Start at login"))
+        a = QCheckBox("Start at login")
         a.setChecked(host.autostart())
         a.toggled.connect(host.set_autostart)
         right.addWidget(a)
@@ -317,7 +316,7 @@ class SettingsWindow(QWidget):
         foot = QHBoxLayout()
         self.pause = QPushButton()
         self.pause.clicked.connect(lambda: self.set("paused", not st["paused"]))
-        q = QPushButton(tr("Quit"))
+        q = QPushButton("Quit")
         q.clicked.connect(self.quit_requested)
         foot.addWidget(self.pause, 1)
         foot.addWidget(q)
@@ -350,9 +349,9 @@ class SettingsWindow(QWidget):
         self.setStyleSheet(STYLE.format(tick=TICK, **(DARK if self.st["dark"] else LIGHT)))
         self.preview.rootObject().setProperty("dark", self.st["dark"])
         self.preview.setClearColor(QColor((DARK if self.st["dark"] else LIGHT)["bg"]))
-        self.theme.setText(tr("Light theme") if self.st["dark"] else tr("Dark theme"))
-        self.pause.setText(tr("Resume") if self.st["paused"] else tr("Pause"))
+        self.theme.setText("Light theme" if self.st["dark"] else "Dark theme")
+        self.pause.setText("Resume" if self.st["paused"] else "Pause")
         keys = f"   {self.host.shortcut}" if self.host.shortcut else ""
-        self.home.setText((tr("Call the cat back") if self.st["home"] else tr("Send the cat home")) + keys)
+        self.home.setText(("Call the cat back" if self.st["home"] else "Send the cat home") + keys)
         self.home.setEnabled(not self.st["paused"])
         self.chk_hide_cursor.setChecked(self.st["hide_cursor"])

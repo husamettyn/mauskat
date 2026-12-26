@@ -1,7 +1,6 @@
 """X11 sessions: XFCE, Cinnamon, MATE, and the X11 sessions of KDE and GNOME."""
 import ctypes as C
 
-from ..i18n import tr
 from .base import LinuxAutostart, Polling
 
 # X mask -> (1 left, 2 right, 4 middle)
@@ -68,7 +67,7 @@ class X11(LinuxAutostart, Polling):
         if not self.composited():
             # without transparency the overlay paints the whole screen black; don't open it
             self.overlay = None
-            self.warn = tr("Desktop compositing is off. Turn it on (or run picom) and restart Pounceling.")
+            self.warn = "Desktop compositing is off. Turn it on (or run picom) and restart Pounceling."
             return False
         return True
 

@@ -7,7 +7,6 @@ import subprocess
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QGuiApplication
 
-from ..i18n import tr
 from .dbus import DBusBackend
 from .dirs import ROOT
 
@@ -37,7 +36,7 @@ class Gnome(DBusBackend):
             pass
         if fresh:                    # on Wayland the Shell only sees a new extension after the next login
             self._enable_later()
-            self.warn = tr("GNOME extension installed. Log out and back in once so the cat can follow the cursor.")
+            self.warn = "GNOME extension installed. Log out and back in once so the cat can follow the cursor."
             return False
         QTimer.singleShot(1500, self._check)
         return True

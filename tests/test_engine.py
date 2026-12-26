@@ -289,6 +289,15 @@ class T(unittest.TestCase):
         self.assertLess(abs(c.x - 700), 45)
         self.assertLess(abs(c.y - 300), 20)
 
+    def test_starts_on_turkish_systems(self):
+        """PySide cannot resolve keyword arguments that start with an i there: QTimer(interval=5) raises."""
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pounceling")
+        for folder, _, files in os.walk(root):
+            for f in files:
+                if f.endswith(".py"):
+                    with open(os.path.join(folder, f), encoding="utf-8") as src:
+                        self.assertNotIn("interval=", src.read(), f"{f}: use setInterval()")
+
     def test_sounds_drain(self):
         s = Sim().go(.1, b=LEFT)
         self.assertIn("swat", s.c.drain_sounds())

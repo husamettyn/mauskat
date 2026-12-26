@@ -12,7 +12,6 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from .engine import Cat
 from .home import Home
-from .i18n import tr
 from .pacing import Pacing
 from .platforms import Unsupported, dirs, pick
 from .settings import HERE, BowlItem, FxItem, Settings, SettingsWindow, app_icon
@@ -41,17 +40,18 @@ class App:
         self.win.changed.connect(self.on_change)
         self.win.action.connect(self.cat.act)
         self.win.quit_requested.connect(qapp.quit)
-        self.save_timer = QTimer(singleShot=True, interval=300)
+        self.save_timer = QTimer(singleShot=True)
+        self.save_timer.setInterval(300)
         self.save_timer.timeout.connect(self.st.save)
 
         self.tray = QSystemTrayIcon(app_icon(tray=True))
         self.tray.setToolTip("Pounceling")
         self.menu = QMenu()
         self.a_home = self.menu.addAction("", self.toggle_home)
-        self.a_pause = self.menu.addAction(tr("Pause"), lambda: self.win.set("paused", not self.st["paused"]))
-        self.menu.addAction(tr("Settings"), self.show)
+        self.a_pause = self.menu.addAction("Pause", lambda: self.win.set("paused", not self.st["paused"]))
+        self.menu.addAction("Settings", self.show)
         self.menu.addSeparator()
-        self.menu.addAction(tr("Quit"), qapp.quit)
+        self.menu.addAction("Quit", qapp.quit)
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(
             lambda r: self.show() if r == QSystemTrayIcon.ActivationReason.Trigger else None)
@@ -61,7 +61,8 @@ class App:
         bridge.buttons.connect(self.queue.append)
         bridge.show_requested.connect(self.show)
         bridge.home_requested.connect(self.toggle_home)
-        self.fitter = QTimer(interval=1000)       # the taskbar can move, hide or change height
+        self.fitter = QTimer()       # the taskbar can move, hide or change height
+        self.fitter.setInterval(1000)
         self.fitter.timeout.connect(self.fit_home)
         qapp.screenAdded.connect(self.build)
         qapp.screenRemoved.connect(self.build)
@@ -69,7 +70,8 @@ class App:
 
         self.last = time.monotonic()
         # Frames follow the screen refresh; this timer only runs them while asleep or when the window gets none.
-        self.timer = QTimer(interval=33, timerType=Qt.PreciseTimer)
+        self.timer = QTimer(timerType=Qt.PreciseTimer)
+        self.timer.setInterval(33)
         self.timer.timeout.connect(self.nudge)
         if not bridge.start():
             print("pounceling:", bridge.warn, file=sys.stderr)
@@ -127,7 +129,7 @@ class App:
 
     def apply_home(self, on):
         c = self.cat
-        self.a_home.setText(tr("Call the cat back") if on else tr("Send the cat home"))
+        self.a_home.setText("Call the cat back" if on else "Send the cat home")
         if on and (not c.home or c.home.leaving):
             if c.x is None:
                 c.update(.01, self.pos, 0)
@@ -160,7 +162,7 @@ class App:
             self.apply_home(st["home"])
         elif key == "paused":
             self.a_home.setEnabled(not st["paused"])
-            self.a_pause.setText(tr("Resume") if st["paused"] else tr("Pause"))
+            self.a_pause.setText("Resume" if st["paused"] else "Pause")
             for w, *_ in self.wins:
                 w.setVisible(not st["paused"])
                 if not st["paused"]:
@@ -283,7 +285,8 @@ def main():
         self_test(app, qapp, test)
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: qapp.quit())
-    wake = QTimer(interval=300)  # handle signals while paused too
+    wake = QTimer()  # handle signals while paused too
+    wake.setInterval(300)
     wake.timeout.connect(lambda: None)
     wake.start()
     rc = qapp.exec()
