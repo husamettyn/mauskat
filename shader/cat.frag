@@ -53,7 +53,20 @@ float dSkull(vec3 p) {
     m.z = abs(m.z) - 2.6;
     return smin(d, ellipsoid(m, vec3(4.0, 3.5, 4.0)), 3.0) * shape.x;
 }
-float dEars(vec3 p) { return min(cone(p, 21), cone(p, 22)); }
+// The ears taper strongly, where the cheap cone above leaves a visible kink at the tip. This one is smooth there.
+float roundCone(vec3 p, vec4 a, vec4 b) {
+    vec3 ba = b.xyz - a.xyz, pa = p - a.xyz;
+    float l2 = max(dot(ba, ba), 1e-3), rr = a.w - b.w, a2 = max(l2 - rr * rr, 1e-3);
+    float y = dot(pa, ba), z = y - l2;
+    vec3 x = pa * l2 - ba * y;
+    float x2 = dot(x, x), y2 = y * y * l2, z2 = z * z * l2, k = sign(rr) * rr * rr * x2;
+    if (sign(z) * a2 * z2 > k) return sqrt(x2 + z2) / l2 - b.w;
+    if (sign(y) * a2 * y2 < k) return sqrt(x2 + y2) / l2 - a.w;
+    return (sqrt(x2 * a2 / l2) + y * rr) / l2 - a.w;
+}
+
+float dEars(vec3 p) { return min(roundCone(p, A[21], B[21]), roundCone(p, A[22], B[22])); }
+
 // Tail: (distance, 0..1 from root to tip). Nearest place on the polyline first, then the smooth curve there.
 vec2 tailAt(vec3 p) {
     float far = length(p - tailBall.xyz) - tailBall.w;
