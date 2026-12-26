@@ -252,6 +252,21 @@ def self_test(app, qapp, path):
     QTimer.singleShot(1000, check)
 
 
+def pick_graphics():
+    """Windows: OpenGL when the driver offers a real one (it starts fastest, the transparent overlay is proven).
+    Without it (Basic Display Adapter, remote desktop, some virtual machines) Direct3D 11, which falls back to
+    the WARP software renderer; Microsoft's compiler needs about 2 s for the shader there, once."""
+    from PySide6.QtGui import QOpenGLContext
+    from PySide6.QtQuick import QSGRendererInterface
+    api = QSGRendererInterface.GraphicsApi
+    try:
+        ctx = QOpenGLContext()
+        ok = ctx.create() and (ctx.format().majorVersion(), ctx.format().minorVersion()) >= (3, 2)   # GLSL 150
+    except Exception:  # noqa: BLE001 - any trouble here means: do not trust OpenGL
+        ok = False
+    QQuickWindow.setGraphicsApi(api.OpenGL if ok else api.Direct3D11)
+
+
 def main():
     args = sys.argv[1:]
     if "--cursor-guard" in args and sys.platform == "win32":
@@ -266,10 +281,10 @@ def main():
         return 1
     if host.qpa:
         os.environ["QT_QPA_PLATFORM"] = host.qpa
-    if sys.platform == "win32":                  # Direct3D can take minutes to compile this shader, OpenGL takes seconds
-        os.environ.setdefault("QSG_RHI_BACKEND", "opengl")
     QQuickWindow.setDefaultAlphaBuffer(True)
     qapp = QApplication(sys.argv[:1])
+    if sys.platform == "win32" and not os.environ.get("QSG_RHI_BACKEND"):
+        pick_graphics()
     qapp.setApplicationName("Pounceling")
     qapp.setDesktopFileName("pounceling")
     qapp.setQuitOnLastWindowClosed(False)
