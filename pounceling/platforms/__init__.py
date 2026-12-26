@@ -2,7 +2,6 @@
 import os
 import sys
 
-from ..i18n import tr
 
 
 class Unsupported(RuntimeError):
@@ -27,8 +26,8 @@ def pick():
             elif "GNOME" in desktop:
                 want = "gnome"
             else:
-                raise Unsupported(tr("This Wayland desktop does not share the cursor position. "
-                                     "Use KDE, GNOME or an X11 session."))
+                raise Unsupported("This Wayland desktop does not share the cursor position. "
+                                     "Use KDE, GNOME or an X11 session.")
     if want == "windows":
         from .windows import Windows as B
     elif want == "macos":

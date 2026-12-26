@@ -87,7 +87,8 @@ class Polling(Base):
     def __init__(self):
         super().__init__()
         self.was_pos, self.was_buttons = None, 0
-        self.clock = QTimer(self, interval=8, timerType=Qt.PreciseTimer)
+        self.clock = QTimer(self, timerType=Qt.PreciseTimer)
+        self.clock.setInterval(8)
         self.clock.timeout.connect(self.poll)
 
     def start(self):

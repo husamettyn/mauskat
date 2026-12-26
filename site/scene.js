@@ -1,7 +1,7 @@
 /* The Pounceling site: the real engine (engine.js is transpiled from Python) and the real shader (WebGL 2). */
 (() => {
 'use strict';
-const {Cat, Home, clamp, lerp, ease, build} = Motor, {characters, limits, repo, shader} = DATA;
+const {Cat, Home, clamp, lerp, ease, build} = Engine, {characters, limits, repo, shader} = DATA;
 const EXT = 78, GROUND = .64, PEN = 1.55, INK = '#3b2620', TAU = 2 * Math.PI;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
@@ -291,7 +291,7 @@ $('#f-dice').addEventListener('click', () => {
   draft.pattern.tail_tip = ['mark', 'belly', 'none'][Math.floor(r() * 3)];
   base.value = ''; fill(); model.act('hop');
 });
-const slug = s => s.toLowerCase().replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^[-0-9]+|-+$/g, '').slice(0, 24);
+const slug = s => s.toLowerCase().replace(/\u0131/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^[-0-9]+|-+$/g, '').slice(0, 24);
 const apart = (a, b) => { const x = rgb(a), y = rgb(b); return Math.sqrt([.3, .59, .11].reduce((s, k, i) => s + k * (x[i] - y[i]) ** 2, 0)); };
 function file() {
   const r = {name: $('#f-name').value.trim(), motto: $('#f-motto').value.trim(), author: $('#f-author').value.trim().replace(/^@/, ''), colors: draft.colors, shape: {}, pattern: {}};

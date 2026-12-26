@@ -74,7 +74,8 @@ class Windows(Polling):
         super().__init__()
         self.u = _user32()
         self.windows, self.watch = [], None
-        self.top = QTimer(self, interval=1000)   # keep the taskbar and menus from covering it
+        self.top = QTimer(self)   # keep the taskbar and menus from covering it
+        self.top.setInterval(1000)
         self.top.timeout.connect(self._raise)
         self.keys = Hotkey(self.u, self.home_requested.emit)
         if not self.keys.ok:                     # another program owns it
