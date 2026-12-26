@@ -91,16 +91,33 @@ def ensure(folder):
 
 class Player:
     def __init__(self, folder):
+        self.paths, self.fx, self.waiting = ensure(folder), None, set()
+
+    def _load(self):
+        # Qt Multimedia (FFmpeg) costs about 70 MB and half a second, so it loads with the first sound
         from PySide6.QtCore import QUrl
         from PySide6.QtMultimedia import QSoundEffect
         self.fx = {}
-        for name, path in ensure(folder).items():
+        for name, path in self.paths.items():
             e = QSoundEffect()
+            e.statusChanged.connect(lambda e=e, n=name: self._ready(e, n))
             e.setSource(QUrl.fromLocalFile(path))
             self.fx[name] = e
 
-    def play(self, name, volume):
-        e = self.fx.get(name)
-        if e and volume > 0:
-            e.setVolume(volume)
+    def _ready(self, e, name):
+        if e.isLoaded() and name in self.waiting:
+            self.waiting.discard(name)
             e.play()
+
+    def play(self, name, volume):
+        if volume <= 0:
+            return
+        if self.fx is None:
+            self._load()
+        e = self.fx.get(name)
+        if e:
+            e.setVolume(volume)
+            if e.isLoaded():
+                e.play()
+            else:
+                self.waiting.add(name)
