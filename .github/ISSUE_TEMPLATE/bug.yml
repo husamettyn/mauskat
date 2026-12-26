@@ -1,20 +1,20 @@
-name: Hata bildir
-description: Kedi beklendiği gibi davranmıyor
-labels: [hata]
+name: Bug
+description: The cat does not behave as expected
+labels: [bug]
 body:
   - type: textarea
-    id: ne
-    attributes: {label: Ne oldu, description: Ne bekliyordun ve ne oldu. Kısa bir video çok yardımcı olur.}
+    id: what
+    attributes: {label: What happened, description: "What did you expect and what happened instead? A short video helps a lot."}
     validations: {required: true}
   - type: dropdown
-    id: sistem
+    id: system
     attributes:
-      label: Sistem
-      options: [Windows 10, Windows 11, macOS, Linux KDE Wayland, Linux GNOME Wayland, Linux X11, Site]
+      label: System
+      options: [Windows 10, Windows 11, macOS, Linux KDE Wayland, Linux GNOME Wayland, Linux X11, Website]
     validations: {required: true}
   - type: input
-    id: surum
-    attributes: {label: Sürüm ve ekran kartı, placeholder: "1.0.0, Intel UHD 620"}
+    id: version
+    attributes: {label: Version and graphics card, placeholder: "1.0.0, Intel UHD 620"}
   - type: textarea
-    id: cikti
-    attributes: {label: Terminal çıktısı, render: text}
+    id: output
+    attributes: {label: Terminal output, render: text}

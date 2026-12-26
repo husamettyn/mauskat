@@ -15,8 +15,9 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 
 from pounceling.characters import load_all
-from pounceling.draw import EXTENT, GROUND, paint_particles, push
+from pounceling.draw import EXTENT, GROUND, paint_bowl, paint_particles, push
 from pounceling.engine import Cat, ease
+from pounceling.home import Home
 
 DT = 1 / 60
 CAST = load_all()
@@ -100,6 +101,11 @@ def sheet(path, cells, cols=6, cell=250, scale=2.0, coats=("apricot",)):
         qp.translate((i % cols + .5) * cell, (i // cols + .8) * cell)
         qp.scale(scale, scale)
         paint_particles(qp, cat, CAST["apricot"])
+        if cat.home:
+            qp.save()
+            qp.translate((cat.home.bowl - cat.x) / cat.scale, (cat.home.floor - cat.y) / cat.scale)
+            paint_bowl(qp, CAST["apricot"], cat.home.level, cat.home.shown.x)
+            qp.restore()
         if hasattr(cat, "mark"):
             qp.translate(*cat.mark)
             qp.scale(1 / scale, 1 / scale)
@@ -314,6 +320,79 @@ def pivot_film(path, w=960, h=540, scale=3.0):
     print("film", ff.wait())
 
 
+def home():
+    """Home mode: one frame from every kind of thing it does."""
+    import copy
+    c, out, seen = run(1, None, (3, 0)), [], {}
+    c.send_home(Home(0, 1200, 900, 800))
+    for i in range(60 * 400):
+        x, y = (c.x + 16 * (1 if i // 9 % 2 else -1), c.y - 40) if 9000 < i < 9400 else (0, 0)
+        c.update(DT, (x, y), 0)
+        key = "pet" if c.pet_to else c.home.plan + " " + c.mode
+        if c.home.there or c.pet_to or key.endswith(("walk", "run")):
+            seen[key] = seen.get(key, 0) + 1
+            if seen[key] in (45, 120):
+                out.append((key, copy.deepcopy(c)))
+    return out
+
+
+def home_film(path, w=1280, h=420, scale=2.2, seconds=75, seed=5):
+    """The cat on a taskbar: walking in, eating, playing, being petted, sleeping."""
+    st = Studio(w, h, "#cfe6df")
+    it, cat = st.item(), Cat(seed=seed)
+    cat.scale, floor = scale, h - 58
+    for _ in range(40):
+        cat.update(DT, (160, 150), 0)
+    cat.send_home(Home(0, w, floor, w * .68))
+    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}",
+                           "-r", "60", "-i", "-", "-pix_fmt", "yuv420p", "-crf", "17", path], stdin=subprocess.PIPE)
+    script = [("eat", 6.5), ("play", 4), ("look", 9), ("wash", 3), ("nap", 14), ("look", 5)]
+    hand, last, stroked = [160.0, 150.0], cat.home.plan, 0
+    for i in range(seconds * 60):
+        if cat.home.plan != last and script:         # shows everything in a fixed order
+            plan, stay = script.pop(0)
+            cat.home.plan, cat.home.stay = plan, stay
+            if plan == "eat":
+                cat.home.goal, cat.home.pace, cat.home.there = (cat.home.bowl, floor + 5.6 * scale), 125, False
+            last = plan
+        petting = cat.home.plan == "look" and cat.home.there and len(script) == 3 and 40 < stroked < 340
+        stroked += cat.home.plan == "look" and cat.home.there and len(script) == 3
+        goal = (cat.x + 34 * math.sin(i * .13), cat.y - 52 * scale) if petting else (w * .2, 60)
+        for k in (0, 1):
+            hand[k] += (goal[k] - hand[k]) * .12
+        cat.update(DT, tuple(hand), 0)
+        st.put(it, cat, "apricot", cat.x, cat.y, scale)
+        img = st.grab()
+        qp = QPainter(img)
+        qp.setRenderHint(QPainter.Antialiasing)
+        qp.fillRect(0, floor, w, h - floor, QColor("#22302d"))
+        for n in range(6):
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(QColor("#3a4c47"))
+            qp.drawRoundedRect(w // 2 - 150 + n * 52, floor + 11, 36, 36, 10, 10)
+        qp.end()
+        qp = QPainter(img)
+        qp.setRenderHint(QPainter.Antialiasing)
+        qp.save()
+        qp.translate(cat.home.bowl, floor)
+        qp.scale(scale, scale)
+        paint_bowl(qp, CAST["apricot"], cat.home.level, cat.home.shown.x)
+        qp.restore()
+        qp.save()
+        qp.translate(cat.x, cat.y)
+        qp.scale(scale, scale)
+        paint_particles(qp, cat, CAST["apricot"])
+        qp.restore()
+        qp.translate(*hand)
+        qp.setPen(QPen(Qt.white, 1.6))
+        qp.setBrush(QColor("#1b1b1b"))
+        qp.drawPolygon(ARROW)
+        qp.end()
+        ff.stdin.write(bytes(img.constBits()))
+    ff.stdin.close()
+    print("film", ff.wait())
+
+
 def reversal():
     """Turning left while running right: consecutive frames."""
     c = run(1, None, (8, 0))
@@ -465,6 +544,10 @@ if __name__ == "__main__":
         sheet(dst, hang())
     elif kind == "rear":
         sheet(dst, rear())
+    elif kind == "home":
+        sheet(dst, home())
+    elif kind == "homefilm":
+        home_film(dst)
     elif kind == "film":
         film(dst)
     elif kind == "icons":

@@ -1,9 +1,7 @@
-# Davranış kuralları
+# Code of conduct
 
-Burası kedi çizen insanların yeri. Üç kural yeter:
+Be kind, talk about the work and not the person, and assume good intent.
 
-1. **Kişiye değil işe konuş.** Eleştiri somut ve kibar olsun; hakaret, taciz ve ayrımcılık yasak.
-2. **Yeni gelene yardım et.** Birinin ilk PR'ı olabilir. "Bunu bilmen lazımdı" demek yerine nasıl yapılacağını göster.
-3. **Başkasının emeğine saygı duy.** Sana ait olmayan bir tasarımı kendininmiş gibi gönderme.
+Not welcome here: insults, harassment, discrimination of any kind, sexual content, and publishing somebody's private information.
 
-Bir sorun yaşarsan depo sahibine GitHub üzerinden yaz. Kuralları çiğneyen yorumlar silinir, sürdüren kişiler projeden uzaklaştırılır.
+If something is wrong, write to [@husamettyn](https://github.com/husamettyn) on GitHub. Reports are treated confidentially. Comments that break these rules are removed, and repeated cases lead to a block.

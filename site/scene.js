@@ -1,22 +1,24 @@
-/* Patimleç sitesi: gerçek motor (motor.js, Python'dan çevrilir) + gerçek shader (WebGL 2). */
+/* The Pounceling site: the real engine (engine.js is transpiled from Python) and the real shader (WebGL 2). */
 (() => {
 'use strict';
-const {Cat, clamp, lerp, ease, build} = Motor, {karakterler, sinirlar, depo, shader} = VERI;
+const {Cat, Home, clamp, lerp, ease, build} = Motor, {characters, limits, repo, shader} = DATA;
 const EXT = 78, GROUND = .64, PEN = 1.55, INK = '#3b2620', TAU = 2 * Math.PI;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const az = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
-const isik = h => { const [r, g, b] = rgb(h).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
-const zitlik = (a, b) => { const [x, y] = [isik(a), isik(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
-const yaziRengi = (zemin, acik) => zitlik(zemin, acik) >= Math.max(4.5, zitlik(zemin, '#2b1a15')) ? acik : zitlik(zemin, '#2b1a15') >= zitlik(zemin, '#ffffff') ? '#2b1a15' : '#ffffff';
+const light = h => { const [r, g, b] = rgb(h).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+const textOn = (bg, soft) => contrast(bg, soft) >= Math.max(4.5, contrast(bg, '#2b1a15')) ? soft : contrast(bg, '#2b1a15') >= contrast(bg, '#ffffff') ? '#2b1a15' : '#ffffff';
 
-/* -- çizici: tek WebGL tuvali, sonuç hedef 2B tuvale kopyalanır ------------------------ */
-class Ressam {
+/* -- painter: one WebGL canvas, copied into whichever 2D canvas needs a cat ---------------- */
+let quality = 1;
+class Painter {
   constructor() {
-    this.c = document.createElement('canvas');
+    this.c = el('canvas');
     this.c.width = this.c.height = 512;
     const gl = this.gl = this.c.getContext('webgl2', {alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance'});
-    this.hazir = false;
+    this.ready = false;
     if (!gl) return;
     const vert = '#version 300 es\nout vec2 qt_TexCoord0;\nvoid main() { vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); qt_TexCoord0 = vec2(p.x + 1.0, 1.0 - p.y) * 0.5; gl_Position = vec4(p, 0.0, 1.0); }';
     const p = this.p = gl.createProgram();
@@ -24,41 +26,35 @@ class Ressam {
     gl.linkProgram(p);
     this.par = gl.getExtension('KHR_parallel_shader_compile');
   }
-  /* Derleme bazı ekran kartlarında saniyeler sürer; sayfayı dondurmadan bekle. */
-  bekle() {
+  /* Compiling takes a second or two on some graphics cards; wait without freezing the page. */
+  wait() {
     const {gl, p} = this;
-    if (this.hazir || !gl) return this.hazir;
+    if (this.ready || !gl) return this.ready;
     if (this.par && !gl.getProgramParameter(p, this.par.COMPLETION_STATUS_KHR)) return false;
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(p), gl.getAttachedShaders(p).map(s => gl.getShaderInfoLog(s)).join('\n')); this.gl = null; return false; }
     gl.useProgram(p);
     this.u = {};
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; this.u[n] = gl.getUniformLocation(p, n); }
-    return this.hazir = true;
+    return this.ready = true;
   }
-  ciz(ctx, kedi, kim, px, erime = 1, ornek = kalite < .6 ? 1 : 4) {
-    if (!this.bekle()) return false;
+  draw(ctx, cat, who, px, samples = quality < .6 ? 1 : 4) {
+    if (!this.wait()) return false;
     const {gl, u, c} = this;
     px = Math.round(px);
     if (c.width < px) c.width = c.height = px;
     gl.viewport(0, 0, px, px);
-    const g = build(kedi, kim.bicim), P = kedi.p;
-    if (erime < 1) {                       // parçaları gövdenin ortasından dışarı aç
-      const o = g.body[3], f = .62 * (1 - erime) ** 1.3, it = v => { const d = v.map((x, i) => (x - o[i]) * f); return p => p.map((x, i) => x + d[i]); };
-      g.prims = g.prims.map(([a, ra, b, rb]) => { const k = it(a.map((x, i) => (x + b[i]) / 2)); return [k(a), ra, k(b), rb]; });
-      g.head[3] = it(g.head[3])(g.head[3]);
-    }
-    const r = kim.renkler, b = kim.bicim, d = kim.desen;
+    const g = build(cat, who.shape), P = cat.p, r = who.colors, b = who.shape, d = who.pattern;
     const m4 = (n, v) => gl.uniformMatrix4fv(u[n], false, v), v4 = (n, ...v) => gl.uniform4f(u[n], ...v);
     for (let i = 0; i < 12; i++) { const [a, ra, e, re] = g.prims[2 * i], [f, rf, h, rh] = g.prims[2 * i + 1]; m4('p' + i, [...a, ra, ...e, re, ...f, rf, ...h, rh]); }
     for (const n of ['head', 'body']) { const [f, up, s, o] = g[n]; m4(n, [...f, 0, ...up, 0, ...s, 0, ...o, 1]); }
     v4('neck', ...g.neck, 0); v4('axis', ...g.axis, 0); v4('shadow', ...g.shadow);
     v4('face', P.eye, P.mouth, P.happy, P.wide);
-    v4('misc', kedi.t % 1000, kedi.dizzy.x, kedi.run.x, PEN * clamp(170 / px, 1, 1.5));
+    v4('misc', cat.t % 1000, cat.dizzy.x, cat.run.x, PEN * clamp(170 / px, 1, 1.5));
     gl.uniform1f(u.unit, 2 * EXT / px); gl.uniform1f(u.extent, EXT); gl.uniform1f(u.ground, GROUND);
-    for (const [n, k] of [['fur', 'tuy'], ['shade', 'golge'], ['light', 'acik'], ['mark', 'desen'], ['collar', 'tasma'], ['eyec', 'goz']]) v4(n, ...rgb(r[k]), 1);
+    for (const [n, k] of [['fur', 'fur'], ['shade', 'shade'], ['light', 'belly'], ['mark', 'mark'], ['collar', 'collar'], ['eyec', 'eyes']]) v4(n, ...rgb(r[k]), 1);
     v4('ink', ...rgb(INK), 1);
-    v4('shape', b.bas, b.kulak_boy, b.kulak_en, b.kuyruk_boy); v4('pat', d.cizgi, d.benek, d.maske, d.corap);
-    v4('pat2', d.halka, ['yok', 'desen', 'acik'].indexOf(d.kuyruk_ucu), erime, ornek);
+    v4('shape', b.head, b.ear_length, b.ear_width, b.tail_length); v4('pat', d.stripes, d.spots, d.mask, d.socks);
+    v4('pat2', d.rings, ['none', 'mark', 'belly'].indexOf(d.tail_tip), 1, samples);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const W = ctx.canvas.width, H = ctx.canvas.height, s = Math.min(W, H);
@@ -66,16 +62,16 @@ class Ressam {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(c, 0, c.height - px, px, px, (W - s) / 2, (H - s) / 2, s, s);
     ctx.save(); ctx.translate(W / 2, (H - s) / 2 + s * GROUND); ctx.scale(s / (2 * EXT), s / (2 * EXT));
-    parcaciklar(ctx, kedi, r.acik);
+    particles(ctx, cat, r.belly);
     ctx.restore();
     return true;
   }
 }
-function parcaciklar(x, kedi, acik) {
+function particles(x, cat, soft) {
   x.lineJoin = x.lineCap = 'round';
-  for (const q of kedi.particles) {
+  for (const q of cat.particles) {
     const a = 1 - q.age / q.life, g = Math.min(1, q.age / .18);
-    x.save(); x.fillStyle = acik; x.strokeStyle = INK;
+    x.save(); x.fillStyle = soft; x.strokeStyle = INK;
     if (q.kind === 'dust') {
       x.globalAlpha = a * a * .75; const r = q.size * (1.7 - a * .9);
       x.beginPath(); x.ellipse(q.x, q.y, r, r * .8, 0, 0, TAU); x.fill();
@@ -92,295 +88,292 @@ function parcaciklar(x, kedi, acik) {
     x.restore();
   }
 }
-const ressam = new Ressam();
-
-/* -- tema ------------------------------------------------------------------ */
-let kim = karakterler[0];
-function tema(k) {
-  kim = k;
-  const s = document.documentElement.style, r = k.renkler;
-  s.setProperty('--zemin', r.zemin); s.setProperty('--zemin-yazi', yaziRengi(r.zemin, r.acik));
-  s.setProperty('--tuy', r.tuy); s.setProperty('--tuy-yazi', yaziRengi(r.tuy, r.acik)); s.setProperty('--acik', r.acik);
-  document.querySelector('meta[name=theme-color]').content = r.zemin;
-  $$('.serit[data-slug]').forEach(e => e.setAttribute('aria-pressed', e.dataset.slug === k.slug));
+/* The food bowl of home mode, same drawing as paint_bowl() in draw.py. */
+const tint = (h, k) => 'rgb(' + rgb(h).map(v => Math.round(255 * clamp(k > 1 ? v + (1 - v) * (k - 1) * .55 : v * k))).join() + ')';
+function bowl(x, who, level, shown) {
+  const dish = who.colors.collar, k = shown * (1 + .5 * (1 - shown));
+  const oval = (cx, cy, a, b) => { x.beginPath(); x.ellipse(cx, cy, a, b, 0, 0, TAU); };
+  const side = dy => { x.beginPath(); x.moveTo(-15.5, -11.5 + dy); x.bezierCurveTo(-15.5, -5 + dy, -19, -2.5 + dy, -18.5, -.8 + dy); x.bezierCurveTo(-18, 2 + dy, 18, 2 + dy, 18.5, -.8 + dy); x.bezierCurveTo(19, -2.5 + dy, 15.5, -5 + dy, 15.5, -11.5 + dy); x.closePath(); };
+  x.scale(k, k); x.lineJoin = 'round';
+  x.fillStyle = '#1e120e2e'; oval(1, 0, 21, 3.2); x.fill();
+  x.strokeStyle = x.fillStyle = INK; x.lineWidth = 3.2; side(.7); x.fill(); x.stroke(); oval(0, -11.5, 15.5, 4.1); x.stroke();
+  x.fillStyle = dish; side(0); x.fill();
+  x.fillStyle = tint(dish, 1.35); oval(0, -11.5, 15.5, 4.1); x.fill();
+  x.fillStyle = tint(dish, .6); oval(0, -11.6, 13, 2.8); x.fill();
+  const food = [[-9, .9], [-3, .2], [4, .7], [10, .1], [-6, -1.2], [1, -1.6], [7, -1], [-1.5, -3], [4, -2.8]];
+  x.lineWidth = .8;
+  food.slice(0, Math.ceil(level * food.length)).forEach(([a, b], i) => { x.fillStyle = i % 2 ? '#b0713d' : '#c98a50'; oval(a, -11.4 + b, 3.1, 2.3); x.fill(); x.stroke(); });
+  x.save(); x.beginPath(); x.rect(-20, -11.5, 40, 12); x.clip(); x.fillStyle = tint(dish, 1.35);
+  x.beginPath(); x.ellipse(0, -11.5, 15.5, 4.1, 0, 0, TAU); x.ellipse(0, -11.6, 13, 2.8, 0, 0, TAU); x.fill('evenodd'); x.restore();
+  x.fillStyle = who.colors.belly;
+  for (const o of [[0, -2.5, 2.3, 1.7], [-3, -4.4, .95, 1.25], [-1, -5.6, .95, 1.25], [1, -5.6, .95, 1.25], [3, -4.4, .95, 1.25]]) { oval(...o); x.fill(); }
 }
+const painter = new Painter();
 
-/* -- canlı kedi ---------------------------------------------------------------- */
-const tuval = $('#kedi'), kctx = tuval.getContext('2d'), ok = $('#ok'), iHarf = $('#i');
-const kedi = new Cat();
-kedi.nap_after = 9;
-let fare = null, dugmeler = 0, kuyruk = [], sakin = null, duruyor = false, gosteri = null, kalite = 1, yavas = 0;
-const okYer = {x: -200, y: -200, s: 1};
-const imlec = {x: 0, y: 0};
-let olcek = 2.4;
+/* -- the chosen cat colours the page ------------------------------------------------------ */
+let who = characters[0];
+function choose(k) {
+  who = k;
+  const s = document.documentElement.style, r = k.colors;
+  s.setProperty('--stage', r.stage); s.setProperty('--on-stage', textOn(r.stage, r.belly));
+  s.setProperty('--fur', r.fur); s.setProperty('--on-fur', textOn(r.fur, r.belly)); s.setProperty('--paper', r.belly);
+  $('meta[name=theme-color]').content = r.stage;
+  $$('.pet[data-slug]').forEach(e => e.setAttribute('aria-pressed', e.dataset.slug === k.slug));
+  tell(k);
+}
+function tell(k) { $('#who').replaceChildren(el('b', {textContent: k.name}), k.motto, el('small', {textContent: '@' + k.author})); }
 
-const girisOlcek = () => clamp(innerWidth / 440, 1.35, 3.3);
-/* i harfinin noktasının yeri */
-function yuva() {
-  const r = iHarf.getBoundingClientRect(), f = parseFloat(getComputedStyle(iHarf).fontSize);
-  const s = f * .235 / 24;
+/* -- the live cat ------------------------------------------------------------------------- */
+const canvas = $('#cat'), ctx = canvas.getContext('2d'), arrow = $('#arrow'), dotless = $('#i');
+const dish = $('#bowl'), dctx = dish.getContext('2d');
+const cat = new Cat();
+cat.nap_after = 9;
+let mouse = null, buttons = 0, queue = [], form = null, paused = false, show = null, slow = 0, scale = 2.4;
+const at = {x: -200, y: -200, s: 1};                     // the arrow that is the dot of the i
+
+const heroScale = () => clamp(innerWidth / 440, 1.35, 3.3);
+function nest() {
+  const r = dotless.getBoundingClientRect(), f = parseFloat(getComputedStyle(dotless).fontSize), s = f * .235 / 24;
   return {x: r.left + r.width / 2 - 6 * s, y: r.top + r.height * .5 - f * .53, s};
 }
-/* Kimse fareyi oynatmıyorsa nokta kaçar, kedi harflerin üstünde kovalar. */
-let kacis = 0;
-function noktaYeri(t) {
-  const y = yuva();
-  if (az || fare || gosteri) { kacis = t + 3; return y; }
-  const u = t - kacis;
+/* While nobody moves the mouse, the dot escapes and the cat chases it across the letters. */
+let escape = 4;
+function dotPlace(t) {
+  const y = nest();
+  if (still || mouse || show || cat.home) { escape = t + 3; return y; }
+  const u = t - escape;
   if (u < 0 || scrollY > innerHeight * .5) return y;
-  const sure = 7.5;
-  if (u > sure) { kacis = t + 4.5; return y; }
-  const w = ease(u / .7) * (1 - ease((u - sure + 1) / 1)), a = u * 1.35;
+  const length = 7.5;
+  if (u > length) { escape = t + 4.5; return y; }
+  const k = ease(u / .7) * (1 - ease(u - length + 1)), a = u * 1.35;
   const x = innerWidth * (.5 - .36 * Math.cos(a)), yy = y.y - innerHeight * .05 - Math.abs(Math.sin(a * 1.6)) * innerHeight * .1;
-  return {x: lerp(y.x, x, w), y: lerp(y.y, yy, w), s: lerp(y.s, y.s * .8, w)};
+  return {x: lerp(y.x, x, k), y: lerp(y.y, yy, k), s: lerp(y.s, y.s * .8, k)};
 }
+let release = 0;
 addEventListener('pointermove', e => {
   if (e.pointerType === 'touch') return;
-  fare = {x: e.clientX, y: e.clientY};
-  sakin = e.target.closest && e.target.closest('.sakin');
+  mouse = {x: e.clientX, y: e.clientY};
+  form = e.target.closest && e.target.closest('.calm');
 }, {passive: true});
-addEventListener('pointerdown', e => { fare = {x: e.clientX, y: e.clientY}; if (e.pointerType === 'touch') { gosteri = null; clearTimeout(birak); } kuyruk.push(e.buttons || 1); }, {passive: true});
-let birak = 0;
-addEventListener('pointerup', e => { kuyruk.push(e.buttons); if (e.pointerType === 'touch') birak = setTimeout(() => fare = null, 6000); }, {passive: true});
-addEventListener('pointercancel', () => { kuyruk.push(0); }, {passive: true});
-addEventListener('blur', () => kuyruk.push(0));
-document.documentElement.addEventListener('mouseleave', () => { fare = null; kuyruk.push(0); });
-$('#huylar').addEventListener('contextmenu', e => e.preventDefault());
-$('#huylar').addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+addEventListener('pointerdown', e => { mouse = {x: e.clientX, y: e.clientY}; if (e.pointerType === 'touch') { show = null; clearTimeout(release); } queue.push(e.buttons || 1); }, {passive: true});
+addEventListener('pointerup', e => { queue.push(e.buttons); if (e.pointerType === 'touch') release = setTimeout(() => mouse = null, 6000); }, {passive: true});
+addEventListener('pointercancel', () => queue.push(0), {passive: true});
+addEventListener('blur', () => queue.push(0));
+document.documentElement.addEventListener('mouseleave', () => { mouse = null; queue.push(0); });
+$('#play').addEventListener('contextmenu', e => e.preventDefault());
+$('#play').addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
 addEventListener('dragstart', e => e.preventDefault());
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input, select, textarea')) goHome(); });
 
-function hedef(t) {
-  if (gosteri) { const g = gosteri(t); if (g) return g; gosteri = null; }
-  if (fare) {
-    if (sakin) { const r = sakin.getBoundingClientRect(); return {x: r.left - 14, y: clamp(fare.y, 120, innerHeight - 30)}; }   // form doldururken kenarda bekler
-    return fare;
+const room = () => [0, innerWidth, innerHeight - 5 * scale, innerWidth * (innerWidth < 700 ? .62 : .72)];
+function goHome() {
+  if (paused || cat.x === null) return;
+  if (cat.home && !cat.home.leaving) cat.call();
+  else { cat.send_home(new Home(...room())); found('home'); }
+}
+function target(t) {
+  if (show) { const g = show(t); if (g) return g; show = null; }
+  if (mouse) {
+    if (form) { const r = form.getBoundingClientRect(); return {x: r.left - 14, y: clamp(mouse.y, 120, innerHeight - 30)}; }   // waits beside the form while you fill it in
+    return mouse;
   }
-  return {x: okYer.x, y: okYer.y + 4 * okYer.s};
+  return {x: at.x, y: at.y + 4 * at.s};
 }
-function canli(t, dt) {
-  const n = noktaYeri(t), f = 1 - Math.exp(-14 * dt);
-  if (okYer.x < -150) Object.assign(okYer, n);
-  const evde = !(!fare && !gosteri && t > kacis && t - kacis < 7.5);
-  okYer.x = evde && Math.abs(okYer.x - n.x) < 3 ? n.x : lerp(okYer.x, n.x, f);
-  okYer.y = evde && Math.abs(okYer.y - n.y) < innerHeight * .4 && Math.abs(okYer.x - n.x) < 3 ? n.y : lerp(okYer.y, n.y, f);
-  okYer.s = lerp(okYer.s, n.s, f);
-  ok.style.transform = `translate(${okYer.x}px, ${okYer.y}px) scale(${okYer.s})`;
-  if (duruyor) return;
-  const iste = clamp(1 - scrollY / (innerHeight * .75), 0, 1);
-  olcek = lerp(olcek, lerp(innerWidth < 700 ? .95 : 1.2, girisOlcek(), ease(iste)), 1 - Math.exp(-6 * dt));
-  const h = hedef(t);
-  kedi.scale = olcek;
-  if (kuyruk.length) dugmeler = kuyruk.shift();
-  imlec.x = h.x; imlec.y = h.y;
-  kedi.update(dt, [h.x, h.y], h.b ?? dugmeler);
-  kedi.sounds = [];
-  izle();
-  const boy = 2 * EXT * olcek, dpr = Math.min(devicePixelRatio || 1, 2), px = Math.min(boy * dpr, 640) * kalite;
-  const W = Math.round(boy * dpr);
-  if (Math.abs(tuval.width - W) > 1) { tuval.width = tuval.height = W; tuval.style.width = tuval.style.height = boy + 'px'; }
-  tuval.style.transform = `translate(${kedi.x - boy / 2}px, ${kedi.y - boy * GROUND}px)`;
-  if (kedi.y < -40 || kedi.y - boy > innerHeight) return;
-  ressam.ciz(kctx, kedi, kim, px);
+function live(t, dt) {
+  const n = dotPlace(t), f = 1 - Math.exp(-14 * dt);
+  if (at.x < -150) Object.assign(at, n);
+  const nested = !(!mouse && !show && t > escape && t - escape < 7.5);
+  at.x = nested && Math.abs(at.x - n.x) < 3 ? n.x : lerp(at.x, n.x, f);
+  at.y = nested && Math.abs(at.y - n.y) < innerHeight * .4 && Math.abs(at.x - n.x) < 3 ? n.y : lerp(at.y, n.y, f);
+  at.s = lerp(at.s, n.s, f);
+  arrow.style.transform = `translate(${at.x}px, ${at.y}px) scale(${at.s})`;
+  if (paused) return;
+  const small = innerWidth < 700 ? .95 : 1.2, want = cat.home ? small * 1.3 : lerp(small, heroScale(), ease(clamp(1 - scrollY / (innerHeight * .75), 0, 1)));
+  scale = lerp(scale, want, 1 - Math.exp(-6 * dt));
+  const h = target(t);
+  cat.scale = scale;
+  if (cat.home) cat.home.fit(...room());
+  if (queue.length) buttons = queue.shift();
+  cat.update(dt, [h.x, h.y], h.b ?? buttons);
+  cat.sounds = [];
+  watch();
+  const size = 2 * EXT * scale, dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(size * dpr);
+  if (Math.abs(canvas.width - W) > 1) { canvas.width = canvas.height = W; canvas.style.width = canvas.style.height = size + 'px'; }
+  canvas.style.transform = `translate(${cat.x - size / 2}px, ${cat.y - size * GROUND}px)`;
+  dish.hidden = !(cat.home && cat.home.shown.x > .02);
+  if (!dish.hidden) {
+    const k = scale * dpr;
+    dish.width = 52 * k; dish.height = 34 * k; dish.style.width = 52 * scale + 'px';
+    dish.style.transform = `translate(${cat.home.bowl - 26 * scale}px, ${cat.home.floor - 30 * scale}px)`;
+    dctx.setTransform(k, 0, 0, k, 26 * k, 30 * k);
+    bowl(dctx, who, cat.home.level, cat.home.shown.x);
+  }
+  if (cat.y < -40 || cat.y - size > innerHeight) return;
+  painter.draw(ctx, cat, who, Math.min(size * dpr, 640) * quality);
 }
 
-/* -- huylar --------------------------------------------------------------- */
-const bulunan = new Set();
-function izle() {
-  const h = kedi.action === 'swipe' || kedi.action === 'roll' || kedi.action === 'hop' || kedi.action === 'dizzy' ? kedi.action : kedi.mode === 'carry' || kedi.mode === 'nap' ? kedi.mode : null;
-  if (!h || bulunan.has(h)) return;
-  if (scrollY < innerHeight * .4) return;                        // girişteki kovalamaca sayılmaz
-  bulunan.add(h);
-  $(`[data-huy=${h}]`).parentElement.classList.add('oldu');
-  $('#bulunan').textContent = bulunan.size;
-  if (bulunan.size === 6) { bildir('Altı huyun altısı da tamam.'); setTimeout(() => kedi.act('hop'), 900); }
+/* -- things to try ------------------------------------------------------------------------ */
+const done = new Set();
+function found(k) { if (!done.has(k)) { done.add(k); $(`[data-move=${k}]`).parentElement.classList.add('done'); } }
+function watch() {
+  const k = ['swipe', 'roll', 'hop', 'dizzy'].includes(cat.action) ? cat.action : cat.mode === 'carry' || cat.mode === 'nap' ? cat.mode : null;
+  if (k && !cat.home && scrollY > innerHeight * .4) found(k);           // the chase in the hero does not count
 }
-$('#huy-liste').addEventListener('click', e => {
+$('#moves').addEventListener('click', e => {
   const b = e.target.closest('button');
-  if (!b || e.detail && b.dataset.huy !== 'carry' && b.dataset.huy !== 'nap' && b.dataset.huy === 'swipe') return;   // farenin kendisi zaten pati attırdı
-  if (e.detail > 0 && matchMedia('(pointer: fine)').matches) return;       // fareyle gerçekten denesin
-  const h = b.dataset.huy, r = b.getBoundingClientRect(), t0 = saat, y0 = r.top + r.height * .6, x0 = r.left + r.width * .55;
-  if (h === 'carry') gosteri = t => { const u = t - t0; return u > 4 ? null : {x: x0 + Math.sin(u * 3) * Math.min(120, innerWidth * .2), y: y0 - 90 * ease(u), b: u > .5 && u < 3.4 ? 1 : 0}; };
-  else if (h === 'nap') { gosteri = t => t - t0 > 7 ? null : {x: x0, y: y0}; setTimeout(() => kedi.act('yawn'), 700); }
-  else { gosteri = t => t - t0 > 3 ? null : {x: x0, y: y0}; setTimeout(() => kedi.act(h), 550); }
+  if (!b) return;
+  const k = b.dataset.move;
+  if (k === 'home') return goHome();
+  if (e.detail > 0 && matchMedia('(pointer: fine)').matches) return;       // with a mouse, do it for real
+  const r = b.getBoundingClientRect(), t0 = clock, y0 = Math.min(r.bottom + 150, innerHeight - 60), x0 = r.left + r.width * .55;
+  if (cat.home) cat.call();
+  if (k === 'carry') show = t => { const u = t - t0; return u > 4 ? null : {x: x0 + Math.sin(u * 3) * Math.min(120, innerWidth * .2), y: y0 - 90 * ease(u), b: u > .5 && u < 3.4 ? 1 : 0}; };
+  else if (k === 'nap') { show = t => t - t0 > 7 ? null : {x: x0, y: y0}; setTimeout(() => cat.act('yawn'), 700); }
+  else { show = t => t - t0 > 3 ? null : {x: x0, y: y0}; setTimeout(() => cat.act(k), 550); }
 });
 
-/* -- kadro ------------------------------------------------------------------ */
-const seritler = karakterler.map(k => {
-  const e = document.createElement('button');
-  e.type = 'button'; e.className = 'serit'; e.dataset.slug = k.slug;
-  e.style.setProperty('--r', k.renkler.zemin); e.style.setProperty('--y', yaziRengi(k.renkler.zemin, k.renkler.acik));
-  const cv = document.createElement('canvas'); cv.width = cv.height = 560; cv.setAttribute('aria-hidden', 'true');
-  const ad = Object.assign(document.createElement('span'), {className: 'isim', textContent: k.ad});
-  const bilgi = Object.assign(document.createElement('span'), {className: 'bilgi', textContent: k.slogan});
-  bilgi.append(Object.assign(document.createElement('small'), {textContent: '@' + k.yapan}));
-  e.append(cv, ad, bilgi);
-  const c = new Cat(), s = {e, k, c, ctx: cv.getContext('2d'), ustunde: false, cizildi: false, yon: [.62, 1.15, 1.57, 2, 2.5][k.ad.length % 5]};
-  c.nap_after = 1e9; c.lock = s.yon;
-  for (let i = 0; i < 150; i++) { c.next_fidget = 9; c.update(1 / 60, [0, 0], 0); }
+/* -- the cast ----------------------------------------------------------------------------- */
+const pets = characters.map((k, i) => {
+  const e = el('button', {type: 'button', className: 'pet'}), cv = el('canvas', {width: 520, height: 520});
+  e.dataset.slug = k.slug; e.setAttribute('aria-label', k.name);
+  cv.setAttribute('aria-hidden', 'true');
+  e.append(cv);
+  const c = new Cat(), s = {e, k, c, ctx: cv.getContext('2d'), over: false, drawn: false};
+  c.nap_after = 1e9; c.lock = lerp(1.0, 2.14, i / (characters.length - 1));     // the row faces its middle
+  for (let n = 0; n < 150; n++) { c.next_fidget = 9; c.update(1 / 60, [0, 0], 0); }
   c.blink_t = 9;
-  e.addEventListener('pointerenter', () => { s.ustunde = true; c.act('meow'); });
-  e.addEventListener('pointerleave', () => s.ustunde = false);
-  e.addEventListener('focus', () => s.ustunde = true); e.addEventListener('blur', () => s.ustunde = false);
-  e.addEventListener('click', () => { tema(k); c.act('spin'); bildir(`${k.ad} artık seninle.`); });
-  $('#seritler').append(e);
+  const enter = () => { s.over = true; tell(k); }, leave = () => { s.over = false; tell(who); };
+  e.addEventListener('pointerenter', () => { enter(); c.act('meow'); });
+  e.addEventListener('pointerleave', leave); e.addEventListener('focus', enter); e.addEventListener('blur', leave);
+  e.addEventListener('click', () => { choose(k); c.act('hop'); });
+  $('#lineup').append(e);
   return s;
 });
 {
-  const e = document.createElement('a');
-  e.href = '#atolye'; e.className = 'serit bos';
-  e.innerHTML = '<svg viewBox="0 0 120 150" aria-hidden="true"><path d="M34 52 30 12l24 18c4-1 8-1 12 0l24-18-4 40c4 10 2 22-6 29 14 12 20 34 14 52-3 8-10 11-18 11H44c-8 0-15-3-18-11-6-18 0-40 14-52-8-7-10-19-6-29z"/></svg><span class="isim">Seninki</span><span class="bilgi">Atölyede çiz, projeye gönder.</span>';
-  $('#seritler').append(e);
+  const e = el('a', {href: '#studio', className: 'pet you'});
+  e.innerHTML = '<svg viewBox="0 0 120 150" aria-hidden="true"><path d="M34 52 30 12l24 18c4-1 8-1 12 0l24-18-4 40c4 10 2 22-6 29 14 12 20 34 14 52-3 8-10 11-18 11H44c-8 0-15-3-18-11-6-18 0-40 14-52-8-7-10-19-6-29z"/></svg><span>Yours</span>';
+  $('#lineup').append(e);
 }
 
-/* -- görünürlük ------------------------------------------------------------- */
-const tembel = {n: 0, az: () => kalite < .6 && ++tembel.n % 3};          // zayıf kartta yan sahneler seyrek çizilir
-const gorunen = new Set();
-const goz = new IntersectionObserver(l => l.forEach(x => x.isIntersecting ? gorunen.add(x.target.id) : gorunen.delete(x.target.id)), {rootMargin: '80px'});
-['kadro', 'erime', 'atolye'].forEach(i => goz.observe($('#' + i)));
-
-/* -- erime ------------------------------------------------------------------- */
-const ec = new Cat(), ectx = $('#erime-tuval').getContext('2d');
-ec.nap_after = 1e9; ec.lock = .9;
-for (let i = 0; i < 90; i++) ec.update(1 / 60, [0, 0], 0);
-let erit = az ? 1 : 0, eritHedef = az ? 1 : 0, eritGoruldu = az, cevir = null, donus = .9;
-$('#erit').addEventListener('input', e => { eritHedef = e.target.value / 100; eritGoruldu = true; $('#erit-deger').textContent = e.target.value; });
-const et = $('#erime-tuval');
-et.addEventListener('pointerdown', e => { cevir = e.clientX; et.setPointerCapture(e.pointerId); });
-et.addEventListener('pointermove', e => { if (cevir !== null) { donus -= (e.clientX - cevir) * .011; cevir = e.clientX; } });
-et.addEventListener('pointerup', () => cevir = null); et.addEventListener('pointercancel', () => cevir = null);
-et.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') donus += .25; else if (e.key === 'ArrowRight') donus -= .25; else return; e.preventDefault(); });
-function erimeCiz(t, dt) {
-  const r = et.getBoundingClientRect();
-  if (!eritGoruldu && r.top < innerHeight * .45) { eritGoruldu = true; eritHedef = 1; }
-  erit = lerp(erit, eritHedef, 1 - Math.exp(-(eritHedef === 1 && erit < .98 ? 1.6 : 9) * dt));
-  if (cevir === null && !az) donus += dt * .22;
-  ec.lock = donus; ec.next_fidget = 9;
-  ec.update(dt, [0, 0], 0);
-  if (!tembel.az()) ressam.ciz(ectx, ec, kim, 900 * kalite, erit);
+/* -- studio ------------------------------------------------------------------------------- */
+const COLORS = {fur: 'Fur', shade: 'Shade', belly: 'Belly', mark: 'Marks', collar: 'Collar', eyes: 'Eyes', stage: 'Stage'};
+const SHAPE = {head: 'Head', body: 'Tummy', ear_length: 'Ear length', ear_width: 'Ear width', ear_round: 'Round ears', tail_length: 'Tail length', tail_width: 'Tail width', tail_fluff: 'Tail fluff'};
+const PATTERN = {stripes: 'Stripes', spots: 'Spots', mask: 'Face mask', socks: 'Socks', rings: 'Tail rings'};
+const copy = o => JSON.parse(JSON.stringify(o));
+const draft = copy(characters.find(k => k.slug === 'ember') || characters[0]);
+draft.colors = {fur: '#c9764a', shade: '#ad5d36', belly: '#ffe9d2', mark: '#7d3a22', collar: '#3aa39a', eyes: '#3b2620', stage: '#2c4a7c'};
+Object.assign(draft.shape, {ear_length: 1.1, tail_fluff: .7}); Object.assign(draft.pattern, {stripes: 1, socks: 1, mask: .8});
+const base = $('#f-base'), field = {};
+base.append(new Option('Clementine', ''), ...characters.map(k => new Option(k.name, k.slug)));
+for (const [k, name] of Object.entries(COLORS)) {
+  const l = el('label'), i = el('input', {type: 'color'});
+  l.append(i, el('span', {textContent: name})); $('#f-colors').append(l);
+  field['colors.' + k] = i; i.addEventListener('input', () => { draft.colors[k] = i.value; refresh(); });
 }
-
-/* -- atölye ------------------------------------------------------------------ */
-const RENK = {tuy: 'Tüy', golge: 'Gölge', acik: 'Karın', desen: 'Desen', tasma: 'Tasma', goz: 'Göz', zemin: 'Sahne'};
-const BICIM = {bas: 'Baş', govde: 'Tombulluk', kulak_boy: 'Kulak boyu', kulak_en: 'Kulak eni', kulak_yuvarlak: 'Kulak yuvarlaklığı', kuyruk_boy: 'Kuyruk boyu', kuyruk_kalin: 'Kuyruk kalınlığı', kuyruk_kabarik: 'Kuyruk kabarıklığı'};
-const DESEN = {cizgi: 'Çizgi', benek: 'Benek', maske: 'Yüz maskesi', corap: 'Çorap', halka: 'Kuyruk halkası'};
-const kopya = o => JSON.parse(JSON.stringify(o));
-const taslak = kopya(karakterler.find(k => k.slug === 'kizilcik') || karakterler[0]);
-taslak.renkler = {tuy: '#c9764a', golge: '#ad5d36', acik: '#ffe9d2', desen: '#7d3a22', tasma: '#3aa39a', goz: '#3b2620', zemin: '#2c4a7c'};
-Object.assign(taslak.bicim, {kulak_boy: 1.1, kuyruk_kabarik: .7}); Object.assign(taslak.desen, {cizgi: 1, corap: 1, maske: .8});
-const temel = $('#a-temel');
-karakterler.forEach(k => temel.append(new Option(k.ad, k.slug)));
-temel.prepend(new Option('Tarçın (örnek)', ''));
-temel.value = '';
-const alan = {};
-for (const [k, ad] of Object.entries(RENK)) {
-  const l = document.createElement('label'), i = Object.assign(document.createElement('input'), {type: 'color'});
-  l.append(i, Object.assign(document.createElement('span'), {textContent: ad})); $('#a-renkler').append(l);
-  alan['renkler.' + k] = i; i.addEventListener('input', () => { taslak.renkler[k] = i.value; yenile(); });
-}
-for (const [grup, adlar, yer] of [['bicim', BICIM, '#a-bicim'], ['desen', DESEN, '#a-desen']]) for (const [k, ad] of Object.entries(adlar)) {
-  const [, lo, hi] = sinirlar[grup][k], l = document.createElement('label');
-  const i = Object.assign(document.createElement('input'), {type: 'range', min: lo, max: hi, step: .01});
-  l.append(Object.assign(document.createElement('span'), {textContent: ad}), i); $(yer).append(l);
-  alan[grup + '.' + k] = i; i.addEventListener('input', () => { taslak[grup][k] = +i.value; yenile(); });
+for (const [group, names, place] of [['shape', SHAPE, '#f-shape'], ['pattern', PATTERN, '#f-pattern']]) for (const [k, name] of Object.entries(names)) {
+  const [, lo, hi] = limits[group][k], l = el('label'), i = el('input', {type: 'range', min: lo, max: hi, step: .01});
+  l.append(el('span', {textContent: name}), i); $(place).append(l);
+  field[group + '.' + k] = i; i.addEventListener('input', () => { draft[group][k] = +i.value; refresh(); });
 }
 {
-  const l = document.createElement('label'), s = document.createElement('select');
-  [['desen', 'Desen rengi'], ['acik', 'Karın rengi'], ['yok', 'Tüyle aynı']].forEach(([v, a]) => s.append(new Option(a, v)));
-  l.append(Object.assign(document.createElement('span'), {textContent: 'Kuyruk ucu'}), s); $('#a-desen').append(l);
-  alan['desen.kuyruk_ucu'] = s; s.addEventListener('change', () => { taslak.desen.kuyruk_ucu = s.value; yenile(); });
+  const l = el('label'), s = el('select');
+  s.append(new Option('Like the marks', 'mark'), new Option('Like the belly', 'belly'), new Option('Like the fur', 'none'));
+  l.append(el('span', {textContent: 'Tail tip'}), s); $('#f-pattern').append(l);
+  field['pattern.tail_tip'] = s; s.addEventListener('change', () => { draft.pattern.tail_tip = s.value; refresh(); });
 }
-function doldur() { for (const [k, i] of Object.entries(alan)) { const [g, a] = k.split('.'); i.value = taslak[g][a]; } yenile(); }
-temel.addEventListener('change', () => { const k = karakterler.find(x => x.slug === temel.value); if (!k) return; for (const g of ['renkler', 'bicim', 'desen']) taslak[g] = kopya(k[g]); doldur(); });
+function fill() { for (const [k, i] of Object.entries(field)) { const [g, a] = k.split('.'); i.value = draft[g][a]; } refresh(); }
+base.addEventListener('change', () => { const k = characters.find(x => x.slug === base.value); if (!k) return; for (const g of ['colors', 'shape', 'pattern']) draft[g] = copy(k[g]); fill(); });
 const hex = (h, s, l) => { const f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return '#' + f(0) + f(8) + f(4); };
-$('#a-zar').addEventListener('click', () => {
-  const r = Math.random, h = r() * 360, l = .5 + r() * .25, s = .3 + r() * .5, karsi = (h + 140 + r() * 80) % 360;
-  taslak.renkler = {tuy: hex(h, s, l), golge: hex(h, s * .95, l * .84), acik: hex(h, .7, .93), desen: hex(h, s, l * .62), tasma: hex(karsi, .6, .42), goz: '#3b2620', zemin: hex(karsi, .45, .28)};
-  for (const g of ['bicim', 'desen']) for (const [k, [std, lo, hi]] of Object.entries(sinirlar[g])) taslak[g][k] = Math.round((g === 'desen' ? (r() < .5 ? 0 : r()) : lerp(std, lo + r() * (hi - lo), .6)) * 100) / 100;
-  taslak.desen.kuyruk_ucu = ['desen', 'acik', 'yok'][Math.floor(r() * 3)];
-  temel.value = ''; doldur(); vk.act('hop');
+$('#f-dice').addEventListener('click', () => {
+  const r = Math.random, h = r() * 360, l = .5 + r() * .25, s = .3 + r() * .5, across = (h + 140 + r() * 80) % 360;
+  draft.colors = {fur: hex(h, s, l), shade: hex(h, s * .95, l * .84), belly: hex(h, .7, .93), mark: hex(h, s, l * .62), collar: hex(across, .6, .42), eyes: '#3b2620', stage: hex(across, .45, .28)};
+  for (const g of ['shape', 'pattern']) for (const [k, [std, lo, hi]] of Object.entries(limits[g])) draft[g][k] = Math.round((g === 'pattern' ? (r() < .5 ? 0 : r()) : lerp(std, lo + r() * (hi - lo), .6)) * 100) / 100;
+  draft.pattern.tail_tip = ['mark', 'belly', 'none'][Math.floor(r() * 3)];
+  base.value = ''; fill(); model.act('hop');
 });
-const slug = s => s.toLocaleLowerCase('tr').replace(/[çğıöşü]/g, c => 'cgiosu'['çğıöşü'.indexOf(c)]).normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^[-0-9]+|-+$/g, '').slice(0, 24);
-const uzak = (a, b) => { const x = rgb(a), y = rgb(b); return Math.sqrt([.3, .59, .11].reduce((s, w, i) => s + w * (x[i] - y[i]) ** 2, 0)); };
-function dosya() {
-  const r = {ad: $('#a-ad').value.trim(), slogan: $('#a-slogan').value.trim(), yapan: $('#a-yapan').value.trim().replace(/^@/, ''), renkler: taslak.renkler, bicim: {}, desen: {}};
-  for (const g of ['bicim', 'desen']) for (const [k, [std]] of Object.entries(sinirlar[g])) if (Math.abs(taslak[g][k] - std) > .004) r[g][k] = Math.round(taslak[g][k] * 100) / 100;
-  if (taslak.desen.kuyruk_ucu !== 'desen') r.desen.kuyruk_ucu = taslak.desen.kuyruk_ucu;
-  for (const g of ['bicim', 'desen']) if (!Object.keys(r[g]).length) delete r[g];
-  const ad = slug(r.ad), k = taslak.renkler, hata = [];
-  if (ad.length < 2) hata.push('Karaktere en az iki harfli bir ad ver.');
-  if (karakterler.some(x => x.slug === ad)) hata.push('Bu ad kadroda var, başka bir ad dene.');
-  if (!r.slogan) hata.push('Huyunu tek cümleyle yaz.');
-  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(r.yapan)) hata.push('GitHub adını yaz; karakterinin altında o görünecek.');
-  if (uzak(k.tuy, k.zemin) < .12) hata.push('Sahne rengi tüye çok yakın, karakter kayboluyor.');
-  if (uzak(k.tuy, k.tasma) < .1) hata.push('Tasma tüyle aynı renkte, görünmüyor.');
-  if (uzak(k.goz, k.tuy) < .15) hata.push('Gözler tüyün içinde kayboluyor.');
-  return {ad: ad || 'karakter', metin: JSON.stringify(r, null, 2) + '\n', hata};
+const slug = s => s.toLowerCase().replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^[-0-9]+|-+$/g, '').slice(0, 24);
+const apart = (a, b) => { const x = rgb(a), y = rgb(b); return Math.sqrt([.3, .59, .11].reduce((s, k, i) => s + k * (x[i] - y[i]) ** 2, 0)); };
+function file() {
+  const r = {name: $('#f-name').value.trim(), motto: $('#f-motto').value.trim(), author: $('#f-author').value.trim().replace(/^@/, ''), colors: draft.colors, shape: {}, pattern: {}};
+  for (const g of ['shape', 'pattern']) for (const [k, [std]] of Object.entries(limits[g])) if (Math.abs(draft[g][k] - std) > .004) r[g][k] = Math.round(draft[g][k] * 100) / 100;
+  if (draft.pattern.tail_tip !== 'mark') r.pattern.tail_tip = draft.pattern.tail_tip;
+  for (const g of ['shape', 'pattern']) if (!Object.keys(r[g]).length) delete r[g];
+  const id = slug(r.name), k = draft.colors, issues = [];
+  if (id.length < 2) issues.push('Give it a name with at least two letters.');
+  if (characters.some(x => x.slug === id)) issues.push('That name is taken, try another one.');
+  if (!r.motto) issues.push('Write one line about it.');
+  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(r.author)) issues.push('Add your GitHub user name. It is shown under your cat.');
+  if (apart(k.fur, k.stage) < .12) issues.push('The stage is too close to the fur, the cat disappears.');
+  if (apart(k.fur, k.collar) < .1) issues.push('The collar has the same colour as the fur.');
+  if (apart(k.eyes, k.fur) < .15) issues.push('The eyes get lost in the fur.');
+  return {id: id || 'cat', text: JSON.stringify(r, null, 2) + '\n', issues};
 }
-function yenile() {
-  const d = dosya(), pr = $('#a-pr');
-  $('.vitrin').style.setProperty('--sahne', taslak.renkler.zemin);
-  $('#a-sorunlar').replaceChildren(...d.hata.map(h => Object.assign(document.createElement('li'), {textContent: h})));
-  pr.href = `https://github.com/${depo}/new/main/karakterler?filename=${d.ad}.json&value=${encodeURIComponent(d.metin)}`;
-  pr.setAttribute('aria-disabled', d.hata.length > 0);
+let touched = false;
+function refresh() {
+  const d = file(), pr = $('#f-pr');
+  $('.stage').style.setProperty('--own', draft.colors.stage);
+  $('#f-issues').replaceChildren(...(touched ? d.issues : d.issues.filter(m => !m.includes('GitHub'))).map(m => el('li', {textContent: m})));
+  pr.href = `https://github.com/${repo}/new/main/characters?filename=${d.id}.json&value=${encodeURIComponent(d.text)}`;
+  pr.setAttribute('aria-disabled', d.issues.length > 0);
 }
-['#a-ad', '#a-yapan', '#a-slogan'].forEach(s => $(s).addEventListener('input', yenile));
-$('#ayarlar').addEventListener('submit', e => e.preventDefault());
-$('#a-pr').addEventListener('click', e => { const h = dosya().hata; if (h.length) { e.preventDefault(); bildir(h[0]); } });
-$('#a-indir').addEventListener('click', () => { const d = dosya(), a = Object.assign(document.createElement('a'), {download: d.ad + '.json', href: URL.createObjectURL(new Blob([d.metin], {type: 'application/json'}))}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); });
-$('#a-kopya').addEventListener('click', async () => { try { await navigator.clipboard.writeText(dosya().metin); bildir('Dosya panoya kopyalandı.'); } catch { bildir('Kopyalanamadı, dosyayı indirebilirsin.'); } });
-const vk = new Cat(), vctx = $('#vitrin-tuval').getContext('2d');
-vk.nap_after = 1e9;
-let poz = 'otur', vx = 0;
-$('#pozlar').addEventListener('click', e => {
+['#f-name', '#f-author', '#f-motto'].forEach(s => $(s).addEventListener('input', () => { touched = true; refresh(); }));
+$('#panel').addEventListener('submit', e => e.preventDefault());
+$('#f-pr').addEventListener('click', e => { const m = file().issues; if (m.length) { e.preventDefault(); touched = true; refresh(); toast(m[0]); } });
+$('#f-save').addEventListener('click', () => { const d = file(), a = el('a', {download: d.id + '.json', href: URL.createObjectURL(new Blob([d.text], {type: 'application/json'}))}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); });
+const model = new Cat(), mctx = $('#stage').getContext('2d');
+let pose = 'sit', mx = 0;
+model.nap_after = 1e9; model.lock = 1.1;
+$('#poses').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  poz = b.dataset.poz; $$('#pozlar button').forEach(x => x.setAttribute('aria-pressed', x === b));
-  vk.nap_after = poz === 'uyu' ? .5 : 1e9; vk.lock = poz === 'arka' ? -2.1 : poz === 'otur' ? 1.1 : null;
+  pose = b.dataset.pose; $$('#poses button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  model.nap_after = pose === 'nap' ? .5 : 1e9; model.lock = pose === 'back' ? -2.1 : pose === 'sit' ? 1.1 : null;
 });
-vk.lock = 1.1;
-function vitrinCiz(t, dt) {
-  if (poz === 'kos') vx += 620 * dt;
-  vk.next_fidget = 9;
-  vk.update(dt, [vx, 0], 0);
-  if (!tembel.az()) ressam.ciz(vctx, vk, taslak, 900 * kalite);
+function drawModel(dt) {
+  if (pose === 'run') mx += 620 * dt;
+  model.next_fidget = 9;
+  model.update(dt, [mx, 0], 0); model.sounds = [];
+  if (!lazy()) painter.draw(mctx, model, draft, 900 * quality);
 }
 
-/* -- ufak işler --------------------------------------------------------------- */
-let bz = 0;
-function bildir(m) { const b = $('#bildirim'); b.textContent = m; b.classList.add('acik'); clearTimeout(bz); bz = setTimeout(() => b.classList.remove('acik'), 2600); }
-$$('[data-depo]').forEach(a => a.href = `https://github.com/${depo}${a.dataset.depo}`);
-$$('[data-depo-ad]').forEach(a => a.textContent = depo);
-const os = /Windows/.test(navigator.userAgent) ? 'win' : /Mac/.test(navigator.userAgent) && !navigator.maxTouchPoints ? 'mac' : /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 'linux' : '';
-if (os) $(`[data-os=${os}]`).classList.add('senin');
-const durdur = $('#durdur');
-function dur(v) { duruyor = v; durdur.setAttribute('aria-pressed', v); durdur.textContent = v ? 'Kediyi çağır' : 'Kediyi durdur'; tuval.style.visibility = v ? 'hidden' : ''; }
-durdur.addEventListener('click', () => dur(!duruyor));
-if (az) dur(true);
-const kaydir = () => document.body.classList.toggle('asagida', scrollY > innerHeight * .7);
-addEventListener('scroll', kaydir, {passive: true}); kaydir();
+/* -- small things ------------------------------------------------------------------------- */
+const seen = new Set(), eye = new IntersectionObserver(l => l.forEach(x => x.isIntersecting ? seen.add(x.target.id) : seen.delete(x.target.id)), {rootMargin: '80px'});
+['cats', 'studio'].forEach(i => eye.observe($('#' + i)));
+let skip = 0;
+const lazy = () => quality < .6 && ++skip % 3;            // on weak cards the side scenes are drawn less often
+let hide = 0;
+function toast(m) { const b = $('#toast'); b.textContent = m; b.classList.add('on'); clearTimeout(hide); hide = setTimeout(() => b.classList.remove('on'), 2600); }
+$$('[data-repo]').forEach(a => a.href = `https://github.com/${repo}${a.dataset.repo}`);
+const ua = navigator.userAgent, os = /Windows/.test(ua) ? 'win' : /Mac/.test(ua) && !navigator.maxTouchPoints ? 'mac' : /Linux/.test(ua) && !/Android/.test(ua) ? 'linux' : '';
+if (os) { const a = $(`[data-os=${os}]`); a.classList.add('yours'); $('#get').textContent = 'Download for ' + a.querySelector('b').textContent; }
+const pauseButton = $('#pause');
+function pause(v) { paused = v; pauseButton.setAttribute('aria-pressed', v); pauseButton.textContent = v ? 'Call the cat' : 'Pause the cat'; canvas.style.visibility = dish.style.visibility = v ? 'hidden' : ''; }
+pauseButton.addEventListener('click', () => pause(!paused));
+if (still) pause(true);
+if (matchMedia('(pointer: coarse)').matches) for (const [k, name] of Object.entries({swipe: 'Swat', roll: 'Roll', hop: 'Flip', carry: 'Hang on', dizzy: 'Get dizzy', nap: 'Nap', home: 'Go home'})) $(`[data-move=${k}]`).textContent = name;
+const onScroll = () => document.body.classList.toggle('start', scrollY < innerHeight * .5);
+addEventListener('scroll', onScroll, {passive: true}); onScroll();
 
-/* -- döngü -------------------------------------------------------------------- */
-let son = 0, saat = 0;
-function kare(ms) {
-  requestAnimationFrame(kare);
-  const ham = (ms - son) / 1000, dt = clamp(ham, .001, .05);
-  son = ms; saat += dt;
-  // Zayıf ekran kartında çözünürlüğü düşür. Süreye bakılır, kare sayısına değil: 3 fps'te 40 kare beklenmez.
-  if (ressam.hazir && !document.hidden) {
-    yavas = clamp(yavas + (ham > .024 ? Math.min(ham, .5) : -ham * .5), 0, 2);
-    if (yavas > .7 && kalite > .3) { kalite = Math.max(.3, kalite * (ham > .08 ? .5 : .8)); yavas = 0; }
+/* -- loop --------------------------------------------------------------------------------- */
+let last = 0, clock = 0;
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const raw = (ms - last) / 1000, dt = clamp(raw, .001, .05);
+  last = ms; clock += dt;
+  // On a slow card lower the resolution. Judged by time, not by frame count: at 3 fps nobody waits for 40 frames.
+  if (painter.ready && !document.hidden) {
+    slow = clamp(slow + (raw > .024 ? Math.min(raw, .5) : -raw * .5), 0, 2);
+    if (slow > .7 && quality > .3) { quality = Math.max(.3, quality * (raw > .08 ? .5 : .8)); slow = 0; }
   }
-  canli(saat, dt);
-  if (gorunen.has('erime')) erimeCiz(saat, dt);
-  if (gorunen.has('atolye')) vitrinCiz(saat, dt);
-  if (gorunen.has('kadro')) for (const s of seritler) {
-    if (s.cizildi && !s.ustunde && !s.c.action) continue;
-    if (s.cizildi || s.ustunde) { s.c.next_fidget = 9; s.c.update(dt, [0, 0], 0); s.c.sounds = []; }
-    if (ressam.ciz(s.ctx, s.c, s.k, 480 * kalite)) s.cizildi = true;
+  live(clock, dt);
+  if (seen.has('studio')) drawModel(dt);
+  if (seen.has('cats')) for (const s of pets) {
+    if (s.drawn && !s.over && !s.c.action) continue;
+    if (s.drawn) { s.c.next_fidget = 9; s.c.update(dt, [0, 0], 0); s.c.sounds = []; }
+    if (painter.draw(s.ctx, s.c, s.k, 480 * quality)) s.drawn = true;
   }
 }
-tema(kim); doldur();
-document.fonts.ready.then(() => { okYer.x = -200; });
-kacis = 4;
-requestAnimationFrame(kare);
-window.PATIMLEC = {kedi, ressam, tema, karakterler, get durum() { return {kalite, bulunan: [...bulunan], hazir: ressam.hazir, kim: kim.slug}; }};
+choose(who); fill();
+document.fonts.ready.then(() => { at.x = -200; });
+requestAnimationFrame(frame);
+window.POUNCELING = {cat, painter, choose, characters, goHome, get state() { return {quality, done: [...done], ready: painter.ready, who: who.slug, home: !!cat.home, plan: cat.home && cat.home.plan, mode: cat.mode}; }};
 })();

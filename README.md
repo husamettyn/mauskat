@@ -1,106 +1,107 @@
-<p align="center"><img src="medya/kapak.png" alt="Patimleç: imlecini kovalayan masaüstü kedisi" width="100%"></p>
+<p align="center"><a href="https://husamettyn.github.io/pounceling/"><img src="media/cover.png" alt="Pounceling: a cat for your cursor" width="100%"></a></p>
 
 <p align="center">
-  <b>pati + imleç.</b> İmlecini yerde bir oyuncak sanan, peşini bırakmayan bir masaüstü kedisi.<br>
-  Windows, macOS ve Linux. Ücretsiz, açık kaynak, internete bağlanmaz.
+  <b>A small cat that thinks your cursor is a toy.</b><br>
+  Windows, macOS and Linux. Free, open source, never goes online.
 </p>
 
 <p align="center">
-  <a href="https://husamettyn.github.io/patimlec/"><b>Siteyi aç ve kediyle oyna</b></a> ·
-  <a href="#kurulum">Kurulum</a> ·
-  <a href="CONTRIBUTING.md">Kendi karakterini ekle</a>
+  <a href="https://husamettyn.github.io/pounceling/"><b>Play with it in your browser</b></a> ·
+  <a href="#install">Install</a> ·
+  <a href="CONTRIBUTING.md">Add your own cat</a>
 </p>
 
-<p align="center"><img src="medya/kovala.gif" alt="Kedi imleci kovalıyor" width="760"></p>
+<p align="center"><img src="media/chase.gif" alt="The cat chases the cursor" width="760"></p>
 
-## Huyları
+## What it does
 
 <table>
 <tr>
-<td width="50%"><img src="medya/don.gif" alt="Kedi olduğu yerde dönüyor" width="100%"><br><b>Olduğu yerde döner.</b> İmleç yakınındaysa yürümez; önce başını, sonra göğsünü, en son kalçasını çevirir.</td>
-<td width="50%"><img src="medya/sicra.gif" alt="Kedi gerilip imlece sıçrıyor" width="100%"><br><b>Sıçrar.</b> İmleç kaçınca önce gerilir, sonra üstüne atlar. Ne kadar uzaksa o kadar yükselir.</td>
+<td width="50%"><img src="media/pounce.gif" alt="The cat coils and leaps at the cursor" width="100%"><br><b>Pounces.</b> When the cursor escapes it coils first, then leaps. The farther, the higher.</td>
+<td width="50%"><img src="media/pivot.gif" alt="The cat turns on the spot" width="100%"><br><b>Turns on the spot.</b> If the cursor is within reach it stays put: head first, then chest, hips last.</td>
 </tr>
 <tr>
-<td><img src="medya/arkasini-don.gif" alt="Kedi arkasını dönüyor" width="100%"><br><b>Arkasını döner.</b> İmleç yukarı giderse sırtını dönüp gider, orada oturup ona bakar.</td>
-<td><img src="medya/tutun.gif" alt="Kedi imlece tutunmuş sallanıyor" width="100%"><br><b>Tutunur.</b> Basılı tutup sürüklersen iki patisiyle asılır, savrulur, bazen bir patisi kayar.</td>
+<td><img src="media/hang.gif" alt="The cat hangs from the cursor and swings" width="100%"><br><b>Hangs on.</b> Hold and drag: it grabs on with both paws, swings, and sometimes one paw slips.</td>
+<td><img src="media/play.gif" alt="The cat swats, rolls and flips" width="100%"><br><b>Plays.</b> Left click swats, right click rolls, middle click flips.</td>
 </tr>
 <tr>
-<td><img src="medya/vur.gif" alt="Kedi pati atıyor, yuvarlanıyor ve takla atıyor" width="100%"><br><b>Oynar.</b> Sol tık pati, sağ tık yuvarlanma, tekerlek tıkı takla.</td>
-<td><img src="medya/uyu.gif" alt="Kedi esneyip uyuyor" width="100%"><br><b>Sıkılır.</b> Hiçbir şey yapmazsan yalanır, esner ve imlecin başında uyuyakalır.</td>
+<td><img src="media/turn-away.gif" alt="The cat turns its back" width="100%"><br><b>Looks away.</b> Move up and it walks off with its back to you, then sits down and stares.</td>
+<td><img src="media/nap.gif" alt="The cat yawns and falls asleep" width="100%"><br><b>Gets bored.</b> Leave it alone and it washes, yawns and falls asleep next to the cursor.</td>
 </tr>
 </table>
 
-Bir de fareyi hızla sallarsan sersemler, art arda dört kez tıklarsan miyavlar, uyurken imleci kaçırırsan irkilir.
+### Send it home
 
-## Kadro
+Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd> and it stops following you. It walks to your taskbar and lives there: eats from its bowl, naps, washes, chases something invisible. Stroke it with the cursor and it purrs. Press the keys again to call it back.
 
-Her karakter `karakterler/` klasöründe küçük bir dosya. Sıradaki seninki olabilir.
+<p align="center"><img src="media/home.gif" alt="The cat on the taskbar with its food bowl" width="760"></p>
 
-<!-- kadro:basla -->
+It runs quietly in the system tray. Settings, send home, pause and quit are all there.
+
+## The cats
+
+Every cat is one small file in `characters/`. The next one could be yours.
+
+<!-- cast:start -->
 <table>
 <tr>
-<td align="center" width="20%"><img src="patimlec/ikon/zerdali.png" width="104" alt="Zerdali"><br><b>Zerdali</b><br><sub>Yerdeki her şeyi oyuncak sanır.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="patimlec/ikon/duman.png" width="104" alt="Duman"><br><b>Duman</b><br><sub>Geldiğini duymazsın, gittiğini de.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="patimlec/ikon/fistik.png" width="104" alt="Fıstık"><br><b>Fıstık</b><br><sub>Yeşil olduğunun farkında değil.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="patimlec/ikon/kakao.png" width="104" alt="Kakao"><br><b>Kakao</b><br><sub>Sıcak bilgisayarın üstünde uyur.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="patimlec/ikon/kestane.png" width="104" alt="Kestane"><br><b>Kestane</b><br><sub>Sarılır, bırakmaz.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="pounceling/icons/apricot.png" width="104" alt="Apricot"><br><b>Apricot</b><br><sub>Thinks everything on the floor is a toy.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="pounceling/icons/chestnut.png" width="104" alt="Chestnut"><br><b>Chestnut</b><br><sub>Hugs, never lets go.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="pounceling/icons/cocoa.png" width="104" alt="Cocoa"><br><b>Cocoa</b><br><sub>Sleeps on warm laptops.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="pounceling/icons/cotton.png" width="104" alt="Cotton"><br><b>Cotton</b><br><sub>Ears get the news first.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="pounceling/icons/ember.png" width="104" alt="Ember"><br><b>Ember</b><br><sub>The tail turns first.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 </tr>
 <tr>
-<td align="center" width="20%"><img src="patimlec/ikon/kizilcik.png" width="104" alt="Kızılcık"><br><b>Kızılcık</b><br><sub>Kuyruğu kendisinden önce döner.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="patimlec/ikon/lavanta.png" width="104" alt="Lavanta"><br><b>Lavanta</b><br><sub>Günde on altı saat prova yapar.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="patimlec/ikon/pamuk.png" width="104" alt="Pamuk"><br><b>Pamuk</b><br><sub>Kulakları haberi önden alır.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="patimlec/ikon/pogaca.png" width="104" alt="Poğaça"><br><b>Poğaça</b><br><sub>Biraz susam, çokça kedi.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="patimlec/ikon/sut.png" width="104" alt="Süt"><br><b>Süt</b><br><sub>Kaptan önce kendisi taşar.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="pounceling/icons/lavender.png" width="104" alt="Lavender"><br><b>Lavender</b><br><sub>Rehearses naps all day.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="pounceling/icons/milk.png" width="104" alt="Milk"><br><b>Milk</b><br><sub>Spills before the bowl does.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="pounceling/icons/pistachio.png" width="104" alt="Pistachio"><br><b>Pistachio</b><br><sub>Has no idea he is green.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="pounceling/icons/sesame.png" width="104" alt="Sesame"><br><b>Sesame</b><br><sub>Part pastry, mostly cat.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="pounceling/icons/smoke.png" width="104" alt="Smoke"><br><b>Smoke</b><br><sub>You never hear her arrive.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 </tr>
 </table>
-<!-- kadro:bitir -->
+<!-- cast:end -->
 
-## Karakterini ekle
+## Add your cat
 
-Kod yazman ya da git kurman gerekmiyor.
+No code and no git needed.
 
-1. Sitedeki [atölyede](https://husamettyn.github.io/patimlec/#atolye) renkleri, kulakları, kuyruğu ve deseni ayarla.
-2. **GitHub'da PR aç** düğmesine bas; dosya hazır doldurulmuş olarak gelir.
-3. Otomatik kontrol dosyanı denetler ve karakterinin resmini çizer. Birleşince kadroya adınla girer.
+1. Pick colours, ears, tail and pattern in the [studio](https://husamettyn.github.io/pounceling/#studio).
+2. Press **Send it on GitHub**. The file opens already filled in.
+3. A check draws your cat and tests the file. Once merged it ships with your name under it.
 
-<p align="center"><img src="medya/atolye.png" alt="Sitedeki karakter atölyesi" width="820"></p>
+<p align="center"><img src="media/studio.png" alt="The character studio on the website" width="820"></p>
 
-Bütün alanlar, kabul ölçütleri ve kod katkısı: **[CONTRIBUTING.md](CONTRIBUTING.md)**
+All fields and the rules: **[CONTRIBUTING.md](CONTRIBUTING.md)**
 
-## Site
+## Install
 
-Sitedeki kedi video değil. Masaüstündeki Python motoru derleme sırasında JavaScript'e çevrilir, aynı shader WebGL'de çalışır; bir test ikisinin aynı hareketi ürettiğini denetler.
-
-<p align="center"><img src="medya/site.gif" alt="Sitede gezinti" width="680"></p>
-
-## Kurulum
-
-| Sistem | Nasıl | Durum |
+| System | How | Tested |
 |---|---|---|
-| Linux: KDE Plasma 6, GNOME, X11 | `git clone https://github.com/husamettyn/patimlec && cd patimlec && ./install.sh` | Üçünde de denendi |
-| Windows 10 ve 11 | [Son sürümden](https://github.com/husamettyn/patimlec/releases/latest) zip'i indir, `Patimlec.exe` çalıştır | Yalnızca Wine'da denendi |
-| macOS 12+ | [Son sürümden](https://github.com/husamettyn/patimlec/releases/latest) indir ya da `paket/macos.sh` ile derle | Henüz denenmedi |
+| Linux: KDE Plasma 6, GNOME, X11 | `git clone https://github.com/husamettyn/pounceling && cd pounceling && ./install.sh` | Yes |
+| Windows 10 and 11 | Unzip the [latest release](https://github.com/husamettyn/pounceling/releases/latest), run `Pounceling.exe` | Only under Wine so far |
+| macOS 12 or later | Unzip the [latest release](https://github.com/husamettyn/pounceling/releases/latest) or run `packaging/macos.sh` | Not yet |
 
-- Linux'ta kaldırmak için `./install.sh kaldir`. İlk kurulumdan sonra tıklama tepkileri için oturumu bir kez kapatıp aç.
-- Paketler imzasız; Windows ve macOS ilk açılışta uyarır.
-- Sway, Hyprland gibi diğer Wayland masaüstleri imlecin yerini paylaşmadığı için desteklenmez.
-- İmleç görünmez kalırsa: `./patimlec.sh --imlec-geri`
+- To remove it on Linux: `./install.sh uninstall`. After the first install on KDE or GNOME, log out and back in once so the cat can see your clicks.
+- Downloads are not signed yet, so Windows and macOS ask before the first start. [How to verify a download](docs/CODE_SIGNING.md)
+- Sway, Hyprland and other Wayland desktops do not share the cursor position, so it cannot run there.
+- If your cursor ever stays invisible: `./pounceling.sh --restore-cursor`
 
-Fare bilgisi bilgisayarından çıkmaz ve kaydedilmez. Klavye okunmaz, ağ kullanılmaz.
+It reads the cursor position and mouse buttons, and stores neither. [Privacy](docs/PRIVACY.md)
 
-## Nasıl çalışıyor
+## How it works
 
-Hazır çizim karesi yok. Kedi, birbirine eriyen 24 yumuşak hacimden oluşur ve her karede ekran kartında baştan çizilir; dönüşlerdeki ara açılar bu yüzden gerçektir.
+There are no drawn frames. The cat is 24 soft volumes melted into one body and drawn from scratch by the graphics card every frame, which is why every angle in a turn is real. The cat on the website is no video either: the same Python engine is converted to JavaScript, and a test checks that both move identically.
 
-| Dosya | İş |
+| Path | What |
 |---|---|
-| `patimlec/engine.py` | Davranış ve fizik |
-| `patimlec/rig.py` | İskelet ve oranlar |
-| `shader/cat.frag` | Gövde, mürekkep çizgisi, desen, yüz |
-| `patimlec/platforms/` | İşletim sistemine özgü her şey |
-| `karakterler/` | Kadro |
-| `site/` | Site ve Python'dan JavaScript'e çevirici |
+| `pounceling/engine.py` | Behaviour and physics |
+| `pounceling/home.py` | Life on the taskbar |
+| `pounceling/rig.py` | Skeleton and proportions |
+| `shader/cat.frag` | Body, ink line, pattern, face |
+| `pounceling/platforms/` | Everything specific to one system |
+| `characters/` | The cats |
+| `site/` | Website and the Python to JavaScript converter |
 
-## Lisans
+## License
 
-Kod ve karakterler [MIT](LICENSE). Sitedeki yazı tipleri Modak ve Onest, SIL Open Font License ile gelir.
+Code and characters: [MIT](LICENSE). The website fonts Modak and Onest come under the SIL Open Font License.

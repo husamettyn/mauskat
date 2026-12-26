@@ -37,6 +37,36 @@ class MacOS(Polling):
         app = self.oc.send(self.oc.cls("NSApplication"), "sharedApplication")
         self.oc.send(app, "setActivationPolicy:", 1, ret=C.c_bool, types=(C.c_long,))     # no Dock icon
 
+    shortcut = "Control+Option+H"
+
+    def start(self):
+        try:
+            self._hotkey()
+        except (OSError, AttributeError):
+            self.shortcut = None
+        return super().start()
+
+    def _hotkey(self):
+        """Global shortcut through Carbon: the only way that needs no accessibility permission."""
+        P, U = C.c_void_p, C.c_uint32
+        hi = C.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+
+        class Kind(C.Structure):
+            _fields_ = [("group", U), ("kind", U)]
+
+        class Name(C.Structure):
+            _fields_ = [("signature", U), ("id", U)]
+
+        hi.GetApplicationEventTarget.restype = P
+        hi.InstallEventHandler.argtypes = [P, P, C.c_ulong, P, P, P]
+        hi.RegisterEventHotKey.argtypes = [U, U, Name, P, U, P]
+        self.on_key = C.CFUNCTYPE(C.c_int32, P, P, P)(lambda *_: self.home_requested.emit() or 0)
+        kinds, self.key_ref = (Kind * 1)(Kind(0x6B657962, 5)), P()          # 'keyb', hot key pressed
+        target = hi.GetApplicationEventTarget()
+        hi.InstallEventHandler(target, C.cast(self.on_key, P), 1, C.byref(kinds), None, None)
+        if hi.RegisterEventHotKey(4, 0x1000 | 0x0800, Name(0x506F756E, 1), target, 0, C.byref(self.key_ref)):
+            self.shortcut = None
+
     def read_buttons(self):
         # bit 0 left, bit 1 right, bit 2 middle: same as our layout
         return self.oc.send(self.event, "pressedMouseButtons", ret=C.c_ulong) & 7

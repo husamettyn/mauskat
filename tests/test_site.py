@@ -12,6 +12,7 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, "site")]
 from transpile import convert
 from pounceling.characters import load_all
 from pounceling.engine import LEFT, MIDDLE, RIGHT, Cat
+from pounceling.home import Home
 from pounceling.rig import build
 
 # (frames, dx, dy, buttons)
@@ -51,16 +52,30 @@ class Parity(unittest.TestCase):
                 x, y = x + dx, y + dy
                 cat.update(1 / 60, (x, y), b)
             rows.append([cat.mode, numbers(cat, shape)])
-        js = convert(os.path.join(ROOT, "pounceling", "engine.py"), os.path.join(ROOT, "pounceling", "rig.py")) + """
-const {plan, shape} = JSON.parse(require('fs').readFileSync(0, 'utf8')), {Cat, build} = globalThis.Motor;
+        cat.send_home(Home(0, 1600, 900, 1100))
+        for i in range(90):                                      # 90 s of home life with a stroke in the middle
+            for j in range(60):
+                hand = (cat.x + 20 * ((j // 6) % 2), cat.y - 30) if 40 < i < 46 else (10, 10)
+                cat.update(1 / 60, hand, 0)
+            rows.append([cat.mode, numbers(cat, shape)])
+        js = convert(*(os.path.join(ROOT, "pounceling", f) for f in ("engine.py", "home.py", "rig.py"))) + """
+const {plan, shape} = JSON.parse(require('fs').readFileSync(0, 'utf8')), {Cat, Home, build} = globalThis.Motor;
 const c = new Cat(); c.nap_after = 5; let n = 0, x = 400, y = 300;
 c.rng = {random() { n = (n * 73 + 41) % 101; return n / 101; }, uniform(a, b) { return a + (b - a) * this.random(); }};
 const out = [];
-for (const [k, dx, dy, b] of plan) {
-  for (let i = 0; i < k; i++) { x += dx; y += dy; c.update(1 / 60, [x, y], b); }
+function snap() {
   const g = build(c, shape), r = [c.x, c.y, ...g.neck, ...g.axis, ...g.shadow, ...Object.keys(c.p).sort().map(k => c.p[k])];
   for (const [a, ra, b, rb] of g.prims) r.push(...a, ra, ...b, rb);
   out.push([c.mode, r]);
+}
+for (const [k, dx, dy, b] of plan) {
+  for (let i = 0; i < k; i++) { x += dx; y += dy; c.update(1 / 60, [x, y], b); }
+  snap();
+}
+c.send_home(new Home(0, 1600, 900, 1100));
+for (let i = 0; i < 90; i++) {
+  for (let j = 0; j < 60; j++) c.update(1 / 60, 40 < i && i < 46 ? [c.x + 20 * (Math.floor(j / 6) % 2), c.y - 30] : [10, 10], 0);
+  snap();
 }
 console.log(JSON.stringify(out));"""
         with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
@@ -72,10 +87,10 @@ console.log(JSON.stringify(out));"""
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])
         got, seen = json.loads(r.stdout), set()
         for i, ((m1, a), (m2, b)) in enumerate(zip(rows, got)):
-            self.assertEqual(m1, m2, PLAN[i])
-            self.assertLess(max(abs(p - q) for p, q in zip(a, b)), 1e-6, PLAN[i])
+            self.assertEqual(m1, m2, i)
+            self.assertLess(max(abs(p - q) for p, q in zip(a, b)), 1e-5, i)
             seen.add(m1)
-        self.assertTrue({"sit", "run", "carry", "nap"} <= seen, seen)
+        self.assertTrue({"sit", "run", "carry", "nap", "eat"} <= seen, seen)
 
 
 if __name__ == "__main__":

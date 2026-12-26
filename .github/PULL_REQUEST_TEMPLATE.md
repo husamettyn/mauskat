@@ -1,16 +1,16 @@
-<!-- Uymayan bölümü sil. -->
+<!-- Delete the part that does not apply. -->
 
-## Karakter
+## Character
 
-- **Adı:**
-- **Fikri nereden geldi:**
+- **Name:**
+- **Where the idea came from:**
 
-- [ ] Karakter benim özgün tasarımım; bir film, oyun ya da marka karakterine dayanmıyor
-- [ ] `karakterler/` içinde tek bir yeni `.json` dosyası var
-- [ ] MIT lisansıyla yayımlanmasını kabul ediyorum
+- [ ] It is my own design and not based on a character from a film, game or brand
+- [ ] There is exactly one new `.json` file in `characters/`
+- [ ] It may be published under the MIT licence
 
-## Kod
+## Code
 
-- **Ne değişti, neden:**
-- **Nasıl denedim** (işletim sistemi, masaüstü):
-- **Video ya da ekran görüntüsü** (davranış ya da görünüm değiştiyse):
+- **What changed and why:**
+- **How I tested it** (system, desktop):
+- **Video or screenshot** (if movement or looks changed):

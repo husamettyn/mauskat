@@ -1,8 +1,8 @@
-name: Fikir
-description: Yeni bir huy, platform ya da özellik
-labels: [fikir]
+name: Idea
+description: A new habit, system or feature
+labels: [idea]
 body:
   - type: textarea
-    id: fikir
-    attributes: {label: Fikrin, description: "Kedi ne yapsın, ne zaman yapsın?"}
+    id: idea
+    attributes: {label: Your idea, description: "What should the cat do, and when?"}
     validations: {required: true}

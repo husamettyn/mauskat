@@ -104,6 +104,7 @@ class Pacing:
         self.lead = None               # the window whose refresh drives the engine
         self.showing = []              # windows the cat is drawn in
         self.stirred = 0.0             # last time the cursor moved or a button changed
+        self.seen = None
         self.drawn = time.monotonic()
         self.hidden = False            # a full-screen program or the lock screen covers the desktop
         self.watch = QTimer(interval=2000)
@@ -131,12 +132,16 @@ class Pacing:
         if c.calm:
             return True
         return c.mode in ("sit", "nap") and not c.action and c.idle > 1 and time.monotonic() - self.stirred > 1 \
-            and not c.particles and a.pos == c.last_cursor
+            and not c.particles and (c.home or a.pos == c.last_cursor)
 
     def stir(self):
-        """Called before the engine update: notes cursor and button activity."""
-        a = self.app
-        if a.pos != a.cat.last_cursor or a.queue or a.buttons:
+        """Called before the engine update: notes cursor and button activity (at home: a hand over the cat)."""
+        a, c = self.app, self.app.cat
+        moved, self.seen = a.pos != self.seen, a.pos
+        if c.home and c.x is not None:
+            s = EXTENT * c.scale
+            moved = moved and abs(a.pos[0] - c.x) < s and -s < c.y - a.pos[1] < 1.4 * s
+        if moved or a.queue or a.buttons:
             self.stirred = time.monotonic()
 
     def nudge(self):
@@ -158,8 +163,10 @@ class Pacing:
         now = time.monotonic()
         gap, self.drawn = now - self.drawn, now
         showing, lead = [], None
-        for w, item, fx in a.wins:
+        for w, item, fx, bowl in a.wins:
             g = w.screen().geometry()
+            if c.home or bowl.isVisible():     # repaints itself only when it changes
+                bowl.put(c.home, c.scale, (c.home.bowl if c.home else 0) - g.x(), (c.home.floor if c.home else 0) - g.y())
             on = rect.intersects(QRectF(g))
             if on:
                 dpr = w.effectiveDevicePixelRatio()

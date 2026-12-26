@@ -1,4 +1,4 @@
-# Siteyi GitHub Pages'te yayımlar. Bir kez: Settings > Pages > Source: GitHub Actions
+# Publishes the site on GitHub Pages. Once: Settings > Pages > Source: GitHub Actions
 name: site
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   id-token: write
 concurrency: {group: pages, cancel-in-progress: true}
 jobs:
-  yayimla:
+  publish:
     runs-on: ubuntu-latest
     environment: {name: github-pages, url: "${{ steps.d.outputs.page_url }}"}
     steps:
