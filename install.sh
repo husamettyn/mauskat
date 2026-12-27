@@ -8,7 +8,7 @@ if [ "$1" = uninstall ]; then
     "$D/mauskat.sh" --restore-cursor || true
     rm -f "$APP" "$ICON" "$S/icons/hicolor/128x128/apps/mauskat.png" "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/mauskat.desktop"
     command -v gnome-extensions >/dev/null && gnome-extensions disable mauskat@husamettyn.github.io 2>/dev/null || true
-    echo "Menu entry removed. Can be deleted by hand: $S/kwin/effects/mauskat, $S/gnome-shell/extensions/mauskat@husamettyn.github.io, $S/mauskat, $D"
+    echo "Menu entry removed. Can be deleted by hand: $S/icons/mauskat-dot-*, $S/kwin/effects/mauskat, $S/gnome-shell/extensions/mauskat@husamettyn.github.io, $S/mauskat, $D"
     exit 0
 fi
 kde_wayland=

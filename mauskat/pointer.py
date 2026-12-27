@@ -482,9 +482,10 @@ def version():
     try:
         with open(os.path.abspath(__file__), "rb") as f:
             src = f.read()
-    except OSError:
-        src = b"packaged"
-    return hashlib.sha1(src + repr(SIZES).encode()).hexdigest()[:8]
+    except OSError:                       # frozen build: the compiled drawing code stands in for the source
+        src = b"".join(fn.__code__.co_code + repr(fn.__code__.co_consts).encode()
+                       for fn in (frame, paint, badge, render, win_frame, _dib))
+    return hashlib.sha1(src + repr((SIZES, WIN_SIZES)).encode()).hexdigest()[:8]
 
 
 def theme_name():
