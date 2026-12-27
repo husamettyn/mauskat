@@ -1,7 +1,7 @@
 /* The Mauskat site: the real engine (engine.js is transpiled from Python) and the real shader (WebGL 2). */
 (() => {
 'use strict';
-const {Cat, Home, Yarn, furnish, clamp, lerp, ease, build, feet} = Engine, {characters, limits, repo, shader} = DATA;
+const {Cat, Home, Yarn, furnish, layers, clamp, lerp, ease, build, feet} = Engine, {characters, limits, repo, shader} = DATA;
 const EXT = 78, PEN = 1.55, INK = '#3b2620', TAU = 2 * Math.PI;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
@@ -104,7 +104,7 @@ function particles(x, cat, soft) {
 }
 /* House and bowl of home mode: the shapes come from props.py, the desktop app draws the same ones. */
 const tint = (h, k) => 'rgb(' + rgb(h).map(v => Math.round(255 * clamp(k > 1 ? v + (1 - v) * (k - 1) * .55 : v * k))).join() + ')';
-const TINTS = {ink: INK, shadow: '#1e120e2e', room: '#4a3029', kibble: '#b0713d', 'kibble+': '#c98a50'};
+const TINTS = {ink: INK, shadow: '#1e120e2e', room: '#4a3029', 'room+': '#6b483b', kibble: '#b0713d', 'kibble+': '#c98a50'};
 const tone = (who, n) => TINTS[n] || (n.endsWith('+') ? tint(who.colors[n.slice(0, -1)], 1.35) : n.endsWith('-') ? tint(who.colors[n.slice(0, -1)], .67) : who.colors[n]);
 function paint(x, who, shapes, shown) {
   const k = shown * (1 + .5 * (1 - shown));
@@ -153,7 +153,7 @@ function tell(k) { $('#who').replaceChildren(el('b', {textContent: k.name}), k.m
 /* -- the live cat ------------------------------------------------------------------------- */
 const canvas = $('#cat'), ctx = canvas.getContext('2d'), arrow = $('#arrow'), perch = $('#i');
 const back = new Prop('#back', HOUSE.box, () => HOUSE.back), front = new Prop('#front', HOUSE.box, () => HOUSE.front);
-const bowl = new Prop('#bowl', BOWL.box, n => [...BOWL.under, ...BOWL.food.slice(0, n), ...BOWL.over]), furniture = [back, front, bowl], ball = new Ball('#yarn', YARN.box);
+const bowl = new Prop('#bowl', BOWL.box, n => [...BOWL.under, ...BOWL.food.slice(0, n), ...BOWL.over]), furniture = {back, front, bowl}, ball = new Ball('#yarn', YARN.box);
 const cat = new Cat();
 cat.nap_after = 9;
 let mouse = null, buttons = 0, queue = [], form = null, paused = false, show = null, slow = 0, scale = 2.4;
@@ -188,6 +188,7 @@ addEventListener('pointerup', e => { queue.push(e.buttons); if (e.pointerType ==
 addEventListener('pointercancel', () => queue.push(0), {passive: true});
 addEventListener('blur', () => queue.push(0));
 document.documentElement.addEventListener('mouseleave', () => { mouse = null; queue.push(0); });
+addEventListener('wheel', () => cat.scroll(), {passive: true});
 $('#play').addEventListener('contextmenu', e => e.preventDefault());
 $('#play').addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
 addEventListener('dragstart', e => e.preventDefault());
@@ -197,15 +198,14 @@ addEventListener('keydown', e => { if (e.key.toLowerCase() === 'y' && !e.ctrlKey
 const room = () => furnish(0, innerWidth, innerHeight - 5 * scale, .78, scale);
 function throwYarn() {
   if (paused || cat.x === null || cat.home) return;
-  if (cat.yarn) { cat.yarn = null; return; }
+  if (cat.yarn) { cat.yarn.leaving = true; return; }
   const from = mouse || {x: cat.x + 60 * scale, y: cat.y}, way = from.x < innerWidth / 2 ? 1 : -1;
   cat.yarn = new Yarn(from.x + way * 50, clamp(from.y, 120, innerHeight - 20), [0, 90, innerWidth, innerHeight]);
   cat.yarn.kick(way > 0 ? .2 : 2.94, 520 * scale); cat.yarn.fun = 4; found('yarn');
 }
 function goHome() {
   if (paused || cat.x === null) return;
-  cat.yarn = null;
-  if (cat.home && !cat.home.leaving) cat.call();
+  if (cat.home && !cat.home.leaving && !cat.home.calling && !cat.pending) cat.call();
   else { cat.send_home(new Home(...room())); found('home'); }
 }
 function target(t) {
@@ -250,24 +250,23 @@ function live(t, dt) {
   const wiped = Math.abs(canvas.width - W) > 1;
   if (wiped) { canvas.width = canvas.height = W; canvas.style.width = canvas.style.height = size + 'px'; }
   canvas.style.transform = `translate(${cat.x - size / 2}px, ${cat.y - size * feet(cat)}px)`;
-  const there = cat.home && cat.home.shown.x > .02;
-  for (const p of furniture) p.e.hidden = !there;
+  const order = layers(cat), there = order.includes('back');     // home.py decides what lies in front of what
+  order.forEach((name, i) => { (name === 'cat' ? canvas : name === 'yarn' ? ball.e : furniture[name].e).style.zIndex = 24 + i; });
+  for (const p of Object.values(furniture)) p.e.hidden = !there;
   if (there) {
     const h = cat.home;
-    front.e.classList.toggle('over', h.behind);
     back.put(h.house, h.floor, scale, dpr, who, h.shown.x); front.put(h.house, h.floor, scale, dpr, who, h.shown.x);
     bowl.put(h.bowl, h.floor, scale, dpr, who, h.shown.x, Math.ceil(h.level * BOWL.food.length));
   }
-  ball.e.hidden = !cat.yarn;
-  if (cat.yarn) {
-    const y = cat.yarn;
-    y.area = [0, 90, innerWidth, innerHeight];
-    ball.e.classList.toggle('over', y.y >= cat.y);
+  const y = cat.ball;
+  ball.e.hidden = !y;
+  if (y) {
+    if (y === cat.yarn) y.area = [0, 90, innerWidth, innerHeight];
     ball.put(y.x, y.y, scale, dpr, who, y.shown.x, Math.round(y.angle * 10) / 10);
   }
   if (cat.y < -40 || cat.y - size > innerHeight) return;
-  const resting = (cat.mode === 'sit' || cat.mode === 'nap') && !cat.action && cat.idle > 1 && !cat.particles.length;
-  if (resting && !wiped && (odd = !odd)) return;                     // a cat that only breathes needs half the frames
+  const resting = (cat.calm || painter.soft && (cat.mode === 'sit' || cat.mode === 'nap') && cat.idle > 1) && !cat.action && !cat.particles.length;
+  if (resting && !wiped && (odd = !odd)) return;                     // a sleeping cat needs half the frames
   painter.draw(ctx, cat, who, Math.min(size * dpr, painter.soft ? 400 : 640) * quality);
 }
 let odd = false;
@@ -289,8 +288,8 @@ $('#moves').addEventListener('click', e => {
   const r = b.getBoundingClientRect(), t0 = clock, y0 = Math.min(r.bottom + 150, innerHeight - 60), x0 = r.left + r.width * .55;
   if (cat.home) cat.call();
   if (k === 'carry') show = t => { const u = t - t0; return u > 4 ? null : {x: x0 + Math.sin(u * 3) * Math.min(120, innerWidth * .2), y: y0 - 90 * ease(u), b: u > .5 && u < 3.4 ? 1 : 0}; };
-  else if (k === 'nap') { show = t => t - t0 > 7 ? null : {x: x0, y: y0}; setTimeout(() => cat.act('yawn'), 700); }
-  else { show = t => t - t0 > 3 ? null : {x: x0, y: y0}; setTimeout(() => cat.act(k), 550); }
+  else if (k === 'nap') { show = t => t - t0 > 7 ? null : {x: x0, y: y0}; setTimeout(() => cat.trick('yawn'), 700); }
+  else { show = t => t - t0 > 3 ? null : {x: x0, y: y0}; setTimeout(() => k === 'swipe' ? cat.press(1) : cat.trick(k), 550); }
 });
 
 /* -- the cast ----------------------------------------------------------------------------- */
@@ -407,7 +406,7 @@ $$('[data-repo]').forEach(a => a.href = `https://github.com/${repo}${a.dataset.r
 const ua = navigator.userAgent, os = /Windows/.test(ua) ? 'win' : /Mac/.test(ua) && !navigator.maxTouchPoints ? 'mac' : /Linux/.test(ua) && !/Android/.test(ua) ? 'linux' : '';
 if (os) { const a = $(`[data-os=${os}]`); a.classList.add('yours'); $('#get').textContent = 'Download for ' + a.querySelector('b').textContent; }
 const pauseButton = $('#pause');
-function pause(v) { paused = v; pauseButton.setAttribute('aria-pressed', v); pauseButton.textContent = v ? 'Call the cat' : 'Pause the cat'; for (const e of [canvas, ...furniture.map(p => p.e), ball.e]) e.style.visibility = v ? 'hidden' : ''; }
+function pause(v) { paused = v; pauseButton.setAttribute('aria-pressed', v); pauseButton.textContent = v ? 'Call the cat' : 'Pause the cat'; for (const e of [canvas, ...Object.values(furniture).map(p => p.e), ball.e]) e.style.visibility = v ? 'hidden' : ''; }
 pauseButton.addEventListener('click', () => pause(!paused));
 if (still) pause(true);
 if (matchMedia('(pointer: coarse)').matches) for (const [k, name] of Object.entries({swipe: 'Swat', roll: 'Roll', purr: 'Purr', yarn: 'Throw yarn', carry: 'Hang on', dizzy: 'Get dizzy', nap: 'Nap', home: 'Go home'})) $(`[data-move=${k}]`).textContent = name;

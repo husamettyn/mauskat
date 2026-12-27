@@ -156,7 +156,7 @@ class App:
     def apply_home(self, on):
         c = self.cat
         self.a_home.setText("Call the cat back" if on else "Send the cat home")
-        if on and (not c.home or c.home.leaving):
+        if on:
             if c.x is None:
                 c.update(.01, self.pos, 0)
             c.send_home(Home(*self.spot()))

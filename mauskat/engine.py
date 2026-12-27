@@ -116,6 +116,10 @@ class Particle:
 
 
 TAIL = 6
+SPINS = ("spin_h", "spin_c", "spin_r")
+ANGLES = ("barrel", "flip", "spin_h", "spin_c", "spin_r")
+FEET = ("f1y", "f2y", "b1y", "b2y")
+LIMBS = ("f1x", "f1y", "f1z", "f2x", "f2y", "f2z", "b1x", "b1y", "b1z", "b2x", "b2y", "b2z")
 ROUND = ("hp", "hr", "hw", "tw", "tp", "tcw", "tcp", "mouth", "ear", "happy", "wide")      # angles and shares
 GRIP_X, GRIP_Y = 5.0, 66.0        # where the paws grip the cursor while hanging (forward, up)
 TILT = math.sin(.33)              # on-screen share of ground depth (same angle as rig.PITCH)
@@ -324,7 +328,10 @@ class Cat:
         """Off duty: `home` (a home.Home) leads the cat until call()."""
         if self.yarn:
             self.yarn.leaving = True
-        if self.home and self.home.leaving and self.home.shown.x > .02:
+        if self.home and not self.home.leaving:  # changed our mind while it was on its way out: stay
+            self.home.calling = False
+            self.home.fit(*home.place)
+        elif self.home and self.home.shown.x > .02:
             self.pending = home                  # first the old furniture has to go
         else:
             self.home, self.pending = home, None
@@ -442,7 +449,8 @@ class Cat:
             if self.t - self.turned > .25 and self.action != "dizzy" and not flying:       # makes up its mind, no dithering
                 self.facing, self.turned = -self.facing, self.t           # cursor passed underneath: turn in place
         side = self.side.to(self.facing, 13, dt)
-        self.slow_x.to(cx, 16, dt), self.slow_y.to(cy, 16, dt)
+        self.slow_x.to(cx, 16, dt)
+        self.slow_y.to(cy, 16, dt)
         if carrying:
             yaw = self.yaw_c.x
             tx = cx - GRIP_X * math.cos(yaw) * s
@@ -508,7 +516,8 @@ class Cat:
             self.top.x, self.top.v = math.hypot(self.px.v, self.py.v), 0.0
         else:
             ox, oy = self.x, self.y
-            self.px.to(tx, k, dt), self.py.to(ty, k, dt)
+            self.px.to(tx, k, dt)
+            self.py.to(ty, k, dt)
             if not carrying:                                     # legs have a top speed and need time to reach it
                 v = math.hypot(self.px.v, self.py.v)
                 # keeps the hand's average speed and only hurries when it falls behind; a trembling hand must not show
@@ -1068,10 +1077,9 @@ class Cat:
 
     def _bridge(self, dt):
         """Whenever the plan changes abruptly, goes on from the shown value at the shown speed and eases over to the plan."""
-        p, angles = self.p, ("barrel", "flip", "spin_h", "spin_c", "spin_r")
+        p, angles, around, twisted = self.p, ANGLES, 0.0, False
         now = {k: v for k, v in p.items() if k not in ("eye", "bell")}
         now["lift"], now["pivot"] = self.lift, self.pivot
-        turns = {}
         now.update((k, getattr(self, k)) for k in angles)
         sig = (self.mode, self.serial, self.action is None, self.paw, self.slip_paw)
         event, fresh = self.sig is not None and sig != self.sig, self.fresh
@@ -1084,14 +1092,16 @@ class Cat:
                 d = wrap(d)
             speed = d / dt
             before = self.raw_v.get(k, speed)
-            loose = 9.0 if k[0] in "fb" and k[-1] in "xyz" else .3 if k in angles or k in ROUND else 3.0
+            loose = 9.0 if k in LIMBS else .3 if k in angles or k in ROUND else 3.0
             broke = event or abs(d - before * dt) > loose * step          # the second is a safety net for whatever has no name
             if broke and self.raw:
                 gap = self.out[k] + clamp(self.out_v.get(k, 0.0), -600, 600) * dt - v
-                if k in angles:                  # head, chest and hips unwind the same way round
-                    group = k[:4]
-                    turns.setdefault(group, wrap(gap) - gap)
-                    gap += turns[group]
+                if k in SPINS:                   # head, chest and hips unwind the same way round
+                    if not twisted:
+                        around, twisted = wrap(gap) - gap, True
+                    gap += around
+                elif k in angles:
+                    gap = wrap(gap)
                 if abs(gap) > 1e-4 or k in self.res:
                     r = self.res.setdefault(k, Spring())
                     r.x, r.v = gap, 0.0
@@ -1111,7 +1121,7 @@ class Cat:
             if k in angles or k in ("lift", "pivot"):
                 setattr(self, k, max(v, 0.0) if k == "lift" else v)     # landing must not sink into the ground
             else:
-                p[k] = max(v, 0.0) if k[-1] == "y" and k[0] in "fb" else v
+                p[k] = max(v, 0.0) if k in FEET else v
         self.out = now
 
     # -- tail: each segment follows the previous one with a lag ----------------

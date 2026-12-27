@@ -156,7 +156,7 @@ def life(seed, seconds=40, hz=HZ):
                 w.log[-1] = (*w.log[-1], name)
                 c.trick(name)
             elif what == "home" and c.x is not None:
-                if c.home and not c.home.leaving:
+                if c.home and not c.home.leaving and not c.home.calling:
                     c.call()
                 else:
                     c.send_home(Home(*furnish(0, 1920, floor, rng.random(), c.scale)))

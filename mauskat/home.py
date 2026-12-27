@@ -75,8 +75,9 @@ class Home:
         if self.plan == "come":                 # nobody has seen it yet
             new = list(self.place)
         else:
-            for spring, at, to in zip(self.sliding, now, self.place):
-                spring.x = at
+            for i, spring in enumerate(self.sliding):
+                to = self.place[i]
+                spring.x = now[i]
                 if abs(to - spring.to(to, 7, dt)) < .05 and abs(spring.v) < 1:
                     spring.x, spring.v = to, 0.0
             new = [spring.x for spring in self.sliding]
@@ -91,7 +92,7 @@ class Home:
         elif self.toy and self.there and not new[0] < self.toy[0] < new[1]:
             self.stay = 0.0                     # its spot is gone, move on
         if self.plan != "come":
-            self.riding = self.riding or self.behind or bool(self.door)
+            self.riding = self.riding or self.behind or self.door != ""
             cat.carry_along(dx if self.riding else 0.0, dy)          # stands on the taskbar, or in the house
             self.toy = [self.toy[0] + (dx if self.riding else 0.0), self.toy[1] + dy]
 

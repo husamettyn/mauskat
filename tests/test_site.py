@@ -59,9 +59,19 @@ class Parity(unittest.TestCase):
                 x += 9 if i < 10 else 0
                 cat.update(1 / 60, (x, y), 0)
             rows.append([cat.mode, numbers(cat, shape) + [cat.yarn.x, cat.yarn.y]])
-        cat.yarn = None
+        cat.scroll()
+        cat.yarn.leaving = True
         cat.send_home(Home(*furnish(0, 1600, 900, .75, 1)))
         for i in range(200):                                      # 200 s of home life with a stroke in the middle
+            if i in (30, 70, 71, 110):                            # the taskbar moves, even while it sleeps in its house
+                cat.home.fit(*furnish(0, 1600, 900 - i % 40, .2 + (i % 7) / 10, 1))
+            if i in (90, 150):                                    # in the middle of everything: come, and off you go again
+                cat.call()
+                cat.send_home(Home(*furnish(0, 1600, 880, .5, 1)))
+            if i == 120:
+                cat.grow = 1.4
+            if i % 23 == 0:
+                cat.trick("meow")
             for j in range(60):
                 hand = (cat.x + 20 * ((j // 6) % 2), cat.y - 30) if 40 < i < 46 else (10, 10)
                 cat.update(1 / 60, hand, 0)
@@ -86,9 +96,14 @@ for (let i = 0; i < 240; i++) {
   for (let j = 0; j < 5; j++) { x += i < 10 ? 9 : 0; c.update(1 / 60, [x, y], 0); }
   snap();
 }
-c.yarn = null;
+c.scroll();
+c.yarn.leaving = true;
 c.send_home(new Home(...furnish(0, 1600, 900, .75, 1)));
 for (let i = 0; i < 200; i++) {
+  if ([30, 70, 71, 110].includes(i)) c.home.fit(...furnish(0, 1600, 900 - i % 40, .2 + (i % 7) / 10, 1));
+  if (i === 90 || i === 150) { c.call(); c.send_home(new Home(...furnish(0, 1600, 880, .5, 1))); }
+  if (i === 120) c.grow = 1.4;
+  if (i % 23 === 0) c.trick('meow');
   for (let j = 0; j < 60; j++) c.update(1 / 60, 40 < i && i < 46 ? [c.x + 20 * (Math.floor(j / 6) % 2), c.y - 30] : [10, 10], 0);
   snap();
 }
