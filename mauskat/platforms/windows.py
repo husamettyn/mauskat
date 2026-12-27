@@ -75,6 +75,45 @@ class Hotkey(QAbstractNativeEventFilter):
         return False, 0
 
 
+class RawHeader(C.Structure):
+    _fields_ = [("type", C.c_uint), ("size", C.c_uint), ("device", C.c_void_p), ("wparam", C.c_void_p)]
+
+
+class RawDevice(C.Structure):
+    _fields_ = [("page", C.c_ushort), ("usage", C.c_ushort), ("flags", C.c_uint), ("target", C.c_void_p)]
+
+
+class RawWheel(QAbstractNativeEventFilter):
+    """Mouse wheel and touchpad scrolling through Raw Input (WM_INPUT). Windows sends a copy of the input to a
+    hidden message-only window; the window under the cursor still gets every scroll and nothing waits for us."""
+
+    def __init__(self, user32, turned):
+        super().__init__()
+        self.turned, self.u, P = turned, user32, C.c_void_p
+        user32.CreateWindowExW.argtypes = [C.c_uint, C.c_wchar_p, C.c_wchar_p, C.c_uint] + [C.c_int] * 4 + [P] * 4
+        user32.CreateWindowExW.restype = P
+        user32.RegisterRawInputDevices.argtypes = [P, C.c_uint, C.c_uint]
+        user32.GetRawInputData.argtypes = [P, C.c_uint, P, C.POINTER(C.c_uint), C.c_uint]
+        self.head = C.sizeof(RawHeader)
+        self.buf = C.create_string_buffer(256)
+        self.hwnd = user32.CreateWindowExW(0, "STATIC", "mauskat-wheel", 0, 0, 0, 0, 0, P(-3), None, None, None)
+        dev = RawDevice(1, 2, 0x100, self.hwnd)          # generic desktop, mouse, RIDEV_INPUTSINK
+        self.ok = bool(self.hwnd) and bool(user32.RegisterRawInputDevices(C.byref(dev), 1, C.sizeof(RawDevice)))
+        if self.ok:
+            QCoreApplication.instance().installNativeEventFilter(self)
+
+    def nativeEventFilter(self, kind, message):
+        m = int(message)
+        if m and C.c_uint.from_address(m + C.sizeof(C.c_void_p)).value == 0x00FF:          # WM_INPUT
+            size = C.c_uint(len(self.buf))
+            got = self.u.GetRawInputData(C.c_void_p.from_address(m + 3 * C.sizeof(C.c_void_p)), 0x10000003,
+                                         self.buf, C.byref(size), self.head)            # RID_INPUT
+            if 0 < got <= len(self.buf) and RawHeader.from_buffer(self.buf).type == 0:      # RIM_TYPEMOUSE
+                if C.c_ushort.from_buffer(self.buf, self.head + 4).value & 0x0C00:          # RI_MOUSE_WHEEL | HWHEEL
+                    self.turned()
+        return False, 0                          # always passed on: DefWindowProc must see WM_INPUT
+
+
 class Windows(Polling):
     def __init__(self):
         super().__init__()
@@ -87,6 +126,7 @@ class Windows(Polling):
         self.keys = Hotkey(self.u, self.home_requested.emit)
         if not self.keys.ok:                     # another program owns it
             self.shortcut = None
+        self.raw = RawWheel(self.u, self.wheel)
 
     def stop(self):
         super().stop()
