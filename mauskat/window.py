@@ -14,6 +14,7 @@ from .draw import INK
 from .engine import Cat
 from .home import Home, furnish
 from .settings import CAST, HERE, Furniture, FxItem, app_icon, place
+from .yarn import Yarn
 
 TEAL, AMBER = "#2f9c95", "#f2a65a"
 DARK = dict(bg="#16211f", rail="#111a18", card="#1d2a27", fg="#edf3ef", dim="#9aaba6", btn="#263531", hov="#2f403b", line="#33443f", sel="#263531")
@@ -53,10 +54,10 @@ QSlider::handle:disabled {{ background:{dim}; }}
 QSlider::handle:focus {{ background:#ffc182; }}
 """
 MIXER = (("volume", "Everything"), ("paws", "Paws"), ("voice", "Voice"), ("purr", "Purring"), ("food", "Eating"))
-TRICKS = (("Swat", "swipe"), ("Roll", "roll"), ("Flip", "hop"), ("Pounce", "pounce"),
-          ("Meow", "meow"), ("Stretch", "stretch"), ("Nap", "yawn"), ("Get dizzy", "dizzy"))
-HANDS = (("Left click", "swats at the cursor"), ("Right click", "rolls over"), ("Middle click", "does a flip"),
-         ("Hold and drag", "hangs on and swings"), ("Yank it away", "pounces, then runs"), ("Shake it", "gets dizzy"))
+TRICKS = (("Swat", "swipe"), ("Both paws", "pat"), ("Roll", "roll"), ("Flip", "hop"), ("Pounce", "pounce"),
+          ("Meow", "meow"), ("Purr", "purr"), ("Stretch", "stretch"), ("Nap", "yawn"), ("Get dizzy", "dizzy"))
+HANDS = (("Click", "swats at it"), ("Double click", "both paws"), ("Hold", "pins it down"), ("Hold and drag", "hangs on"),
+         ("Right click", "rolls over"), ("Middle click", "does a flip"), ("Wiggle it", "purrs"), ("Shake it hard", "falls over"))
 
 
 def icon(name, colour):
@@ -134,7 +135,15 @@ class Stage(QQuickWidget):
         c.update(dt, self.cur or rest, self.buttons)
         c.sounds = []
         place(self.item, self.fx, c, self.st["coat"], c.x, c.y, self.devicePixelRatioF())
+        if self.st["yarn"] and not self.at_home and self.width() > 300:
+            if c.yarn is None:
+                c.yarn = Yarn(self.width() * .3, self.height() * .8, (0, self.height() * .5, self.width(), self.height()))
+                c.yarn.kick(.1, 500)
+                c.yarn.fun = 2
+        else:
+            c.yarn = None
         self.room.put(c.home, c.scale)
+        self.room.roll(c.yarn, c.scale, c.y)
 
     def mouseMoveEvent(self, e):
         self.cur = (e.position().x(), e.position().y())
@@ -378,20 +387,20 @@ class SettingsWindow(QWidget):
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(6)
         for i, (what, then) in enumerate(HANDS):
-            grid.addWidget(label(what), i % 3, i // 3 * 2)
-            grid.addWidget(label(then, "note"), i % 3, i // 3 * 2 + 1)
+            grid.addWidget(label(what), i % 4, i // 4 * 2)
+            grid.addWidget(label(then, "note"), i % 4, i // 4 * 2 + 1)
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
         card.addSpacing(4)
         card.addLayout(grid)
         card.addSpacing(4)
-        col.addWidget(label("Or ask for a trick:", "note"))
+        self._switch(self._card(col), "yarn", "Ball of yarn to chase around")
         grid = QGridLayout()
         grid.setSpacing(8)
         for i, (text, name) in enumerate(TRICKS):
             b = QPushButton(text)
             b.clicked.connect(lambda _=False, n=name: (self.stage.cat.act(n), self.action.emit(n)))
-            grid.addWidget(b, i // 4, i % 4)
+            grid.addWidget(b, i // 5, i % 5)
         col.addLayout(grid)
         col.addStretch()
         return page
@@ -528,8 +537,8 @@ class SettingsWindow(QWidget):
             self.home.setIcon(icon("mouse-pointer-2" if st["home"] else "house", "#ffffff"))
             self.home.setToolTip(self.host.shortcut or "")
             self.home.setEnabled(not st["paused"])
-        if key in (None, "sound", "hide_cursor"):
-            for name in ("sound", "hide_cursor"):
+        if key in (None, "sound", "hide_cursor", "yarn"):
+            for name in ("sound", "hide_cursor", "yarn"):
                 self.switches[name].setChecked(st[name])
             for s, test in self.sliders.values():
                 s.setEnabled(st["sound"])

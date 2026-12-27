@@ -9,15 +9,15 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPen
 from PySide6.QtQuick import QQuickPaintedItem
 
 from .characters import DEFAULT, load_all
-from .draw import EXTENT, INK, paint_bowl, paint_house, paint_particles, push
+from .draw import EXTENT, INK, paint_bowl, paint_house, paint_particles, paint_yarn, push
 from .platforms.dirs import config_home
 from .rig import feet
-from .props import BOWL_BOX, HOUSE_BOX
+from .props import BOWL_BOX, HOUSE_BOX, YARN_BOX
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 DEFAULTS = dict(coat=DEFAULT, size=100, gap=100, nap=14, hide_cursor=False, dark=True, paused=False, home=False, home_at=80,
-                sound=True, volume=70, paws=50, voice=75, purr=80, food=60, hush=True)
+                yarn=False, sound=True, volume=70, paws=50, voice=75, purr=80, food=60, hush=True)
 
 PERCENT = ("home_at", "volume", "paws", "voice", "purr", "food")
 
@@ -120,15 +120,24 @@ class PropItem(QQuickPaintedItem):
 
 
 class Furniture:
-    """House and bowl of home mode in one window. The cat goes between the back and the front of the house."""
+    """House, bowl and yarn in one window. The cat goes between the back and the front of the house."""
 
     def __init__(self, parent, st):
         self.back = PropItem(parent, st, HOUSE_BOX, lambda qp, who, shown: paint_house(qp, who, "back", shown), -2)
         self.front = PropItem(parent, st, HOUSE_BOX, lambda qp, who, shown: paint_house(qp, who, "front", shown), -1)
         self.bowl = PropItem(parent, st, BOWL_BOX, lambda qp, who, level, shown: paint_bowl(qp, who, level / 9, shown), 2)
 
+        self.yarn = PropItem(parent, st, YARN_BOX, paint_yarn, 2)
+
     def isVisible(self):
-        return self.bowl.isVisible()
+        return self.bowl.isVisible() or self.yarn.isVisible()
+
+    def roll(self, yarn, scale, cat_y, left=0, top=0):
+        """Places the ball: behind the cat when it lies farther away."""
+        self.yarn.setVisible(yarn is not None)
+        if yarn is not None:
+            self.yarn.setZ(2 if yarn.y >= cat_y else -1)
+            self.yarn.put(yarn.x - left, yarn.y - top, scale, round(yarn.angle, 1), round(yarn.shown.x, 2))
 
     def put(self, home, scale, left=0, top=0):
         """left, top: where the window begins on the desktop."""
@@ -150,7 +159,7 @@ def place(item, fx, cat, coat, x, y, dpr):
     item.setSize(QSizeF(size, size))
     item.setPosition(at)
     push(item, cat, CAST[coat], size * dpr)
-    busy = bool(cat.particles) or fx.dot() is not None
+    busy = bool(cat.particles) or cat.wait.x > .02 or fx.dot() is not None
     fx.setVisible(busy)
     if busy:
         fx.setSize(QSizeF(size, size))

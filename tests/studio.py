@@ -15,9 +15,10 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 
 from mauskat.characters import load_all
-from mauskat.draw import EXTENT, paint_bowl, paint_house, paint_particles, push
+from mauskat.draw import EXTENT, paint_bowl, paint_house, paint_particles, paint_yarn, push
 from mauskat.engine import Cat, ease
 from mauskat.home import Home, furnish
+from mauskat.rig import feet
 
 DT = 1 / 60
 CAST = load_all()
@@ -325,6 +326,31 @@ def pivot_film(path, w=960, h=540, scale=3.0):
     print("film", ff.wait())
 
 
+def tricks():
+    """The newer moves, frame by frame."""
+    import copy
+    out = []
+    for name, times in (("purr", (.2, .5, .8, 1.1, 1.4, 1.8)), ("dizzy", (.25, .55, .95, 1.6, 2.6, 3.0)), ("pat", (.08, .16, .24, .3, .4, .5)),
+                        ("meow", (.1, .2, .4, .6, .8, 1.0))):
+        c, was = run(1.2, run(.5, None, (6, 0))), 0
+        c.act(name)
+        for t in times:
+            c = run(t - was, c)
+            was = t
+            out.append((f"{name} {t} s", copy.deepcopy(c)))
+    c = run(1.2, run(.5, None, (6, 0)))
+    c.waiting = True
+    for i in range(3):
+        c = run(.7, c)
+        out.append((f"wait {i}", copy.deepcopy(c)))
+    c.waiting = False
+    c = run(1, c)
+    for i in range(3):
+        c = run(.3, c, (0, 0), 1)
+        out.append((f"button held {i}", copy.deepcopy(c)))
+    return out
+
+
 def props(path):
     """House and bowl for every character."""
     img = QImage(5 * 300, 2 * 260, QImage.Format_RGB32)
@@ -338,6 +364,10 @@ def props(path):
             qp.save()
             paint_house(qp, c, part, 1)
             qp.restore()
+        qp.save()
+        qp.translate(52, 6)
+        paint_yarn(qp, c, i * .6, 1)
+        qp.restore()
         qp.translate(-68, 3)
         paint_bowl(qp, c, i / 9, 1)
         qp.restore()
@@ -604,6 +634,8 @@ if __name__ == "__main__":
         flicker(dst)
     elif kind == "down":
         sheet(dst, down())
+    elif kind == "tricks":
+        sheet(dst, tricks())
     elif kind == "props":
         props(dst)
     elif kind == "home":

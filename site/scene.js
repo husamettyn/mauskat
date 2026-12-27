@@ -1,7 +1,7 @@
 /* The Mauskat site: the real engine (engine.js is transpiled from Python) and the real shader (WebGL 2). */
 (() => {
 'use strict';
-const {Cat, Home, furnish, clamp, lerp, ease, build, feet} = Engine, {characters, limits, repo, shader} = DATA;
+const {Cat, Home, Yarn, furnish, clamp, lerp, ease, build, feet} = Engine, {characters, limits, repo, shader} = DATA;
 const EXT = 78, PEN = 1.55, INK = '#3b2620', TAU = 2 * Math.PI;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
@@ -73,6 +73,11 @@ class Painter {
 }
 function particles(x, cat, soft) {
   x.lineJoin = x.lineCap = 'round';
+  if (cat.wait.x > .02) for (let i = 0; i < 8; i++) {
+    const a = i / 8 * TAU, glow = (((i / 8 - cat.t * 1.1) % 1) + 1) % 1, r = 1.2 + .9 * glow;
+    x.globalAlpha = cat.wait.x * (.25 + .75 * glow); x.fillStyle = soft; x.strokeStyle = INK; x.lineWidth = 1.1;
+    x.beginPath(); x.arc(10 * (Math.cos(cat.yaw_c.x) >= 0 ? 1 : -1) + Math.cos(a) * 7, -84 + Math.sin(a) * 7, r, 0, TAU); x.fill(); x.stroke();
+  }
   for (const q of cat.particles) {
     const a = 1 - q.age / q.life, g = Math.min(1, q.age / .18);
     x.save(); x.fillStyle = soft; x.strokeStyle = INK;
@@ -83,6 +88,11 @@ function particles(x, cat, soft) {
       x.globalAlpha = Math.min(1, a * 5); const k = q.size * (1.6 - a * .7) / 20 * g;
       x.translate(q.x + Math.sin(q.age * 2.4) * 4, q.y); x.rotate(Math.sin(q.age * 2) * .157); x.scale(k, k);
       x.font = '800 22px Onest, sans-serif'; x.lineWidth = 6; x.strokeText('z', -6, 6); x.fillText('z', -6, 6);
+    } else if (q.kind === 'meow') {
+      const k = g * (1 + .3 * Math.sin(Math.PI * g)), f = q.x > 0 ? 1 : -1;
+      x.globalAlpha = Math.min(1, a * 5); x.translate(q.x, q.y); x.scale(k, k); x.lineWidth = 3.6;
+      const b = new Path2D(); b.roundRect(-20, -8, 40, 16, 8); b.moveTo(-8 * f, 5); b.lineTo(-11 * f, 13); b.lineTo(-2 * f, 6); b.closePath();
+      x.stroke(b); x.fill(b); x.fillStyle = INK; x.font = '800 12px Onest, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('meow', 0, .5);
     } else {
       x.globalAlpha = Math.min(1, a * 2); const k = q.size / 5 * (1 + .25 * Math.sin(Math.PI * g)) * g;
       x.translate(q.x, q.y); x.scale(k, k); x.beginPath(); x.moveTo(0, 4);
@@ -109,6 +119,7 @@ function paint(x, who, shapes, shown) {
   x.restore();
 }
 class Prop {
+  draw(who, shown, food) { paint(this.x, who, this.shapes(food), shown); }
   constructor(id, [half, up, down], shapes) { Object.assign(this, {e: $(id), half, up, down, shapes, was: ''}); this.x = this.e.getContext('2d'); }
   put(left, top, scale, dpr, who, shown, food = 0) {
     const {e, x, half, up, down} = this, k = scale * dpr, was = [k.toFixed(3), who.slug, shown.toFixed(2), food].join();
@@ -117,10 +128,13 @@ class Prop {
     this.was = was;
     e.width = 2 * half * k; e.height = (up + down) * k; e.style.width = 2 * half * scale + 'px';
     x.setTransform(k, 0, 0, k, half * k, up * k);
-    paint(x, who, this.shapes(food), shown);
+    this.draw(who, shown, food);
   }
 }
-const {bowl: BOWL, house: HOUSE} = DATA.props;
+class Ball extends Prop {                                 // the strands turn, light and shadow stay
+  draw(who, shown, angle) { const {x} = this; paint(x, who, YARN.under, shown); x.translate(0, -10); x.rotate(angle); paint(x, who, YARN.ball, shown); }
+}
+const {bowl: BOWL, house: HOUSE, yarn: YARN} = DATA.props;
 const painter = new Painter();
 
 /* -- the chosen cat colours the page ------------------------------------------------------ */
@@ -139,7 +153,7 @@ function tell(k) { $('#who').replaceChildren(el('b', {textContent: k.name}), k.m
 /* -- the live cat ------------------------------------------------------------------------- */
 const canvas = $('#cat'), ctx = canvas.getContext('2d'), arrow = $('#arrow'), perch = $('#i');
 const back = new Prop('#back', HOUSE.box, () => HOUSE.back), front = new Prop('#front', HOUSE.box, () => HOUSE.front);
-const bowl = new Prop('#bowl', BOWL.box, n => [...BOWL.under, ...BOWL.food.slice(0, n), ...BOWL.over]), furniture = [back, front, bowl];
+const bowl = new Prop('#bowl', BOWL.box, n => [...BOWL.under, ...BOWL.food.slice(0, n), ...BOWL.over]), furniture = [back, front, bowl], ball = new Ball('#yarn', YARN.box);
 const cat = new Cat();
 cat.nap_after = 9;
 let mouse = null, buttons = 0, queue = [], form = null, paused = false, show = null, slow = 0, scale = 2.4;
@@ -178,10 +192,19 @@ $('#play').addEventListener('contextmenu', e => e.preventDefault());
 $('#play').addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
 addEventListener('dragstart', e => e.preventDefault());
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input, select, textarea')) goHome(); });
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 'y' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input, select, textarea')) throwYarn(); });
 
 const room = () => furnish(0, innerWidth, innerHeight - 5 * scale, .78, scale);
+function throwYarn() {
+  if (paused || cat.x === null || cat.home) return;
+  if (cat.yarn) { cat.yarn = null; return; }
+  const from = mouse || {x: cat.x + 60 * scale, y: cat.y}, way = from.x < innerWidth / 2 ? 1 : -1;
+  cat.yarn = new Yarn(from.x + way * 50, clamp(from.y, 120, innerHeight - 20), [0, 90, innerWidth, innerHeight]);
+  cat.yarn.kick(way > 0 ? .2 : 2.94, 520 * scale); cat.yarn.fun = 4; found('yarn');
+}
 function goHome() {
   if (paused || cat.x === null) return;
+  cat.yarn = null;
   if (cat.home && !cat.home.leaving) cat.call();
   else { cat.send_home(new Home(...room())); found('home'); }
 }
@@ -223,6 +246,13 @@ function live(t, dt) {
     back.put(h.house, h.floor, scale, dpr, who, h.shown.x); front.put(h.house, h.floor, scale, dpr, who, h.shown.x);
     bowl.put(h.bowl, h.floor, scale, dpr, who, h.shown.x, Math.ceil(h.level * BOWL.food.length));
   }
+  ball.e.hidden = !cat.yarn;
+  if (cat.yarn) {
+    const y = cat.yarn;
+    y.area = [0, 90, innerWidth, innerHeight];
+    ball.e.classList.toggle('over', y.y >= cat.y);
+    ball.put(y.x, y.y, scale, dpr, who, y.shown.x, Math.round(y.angle * 10) / 10);
+  }
   if (cat.y < -40 || cat.y - size > innerHeight) return;
   const resting = (cat.mode === 'sit' || cat.mode === 'nap') && !cat.action && cat.idle > 1 && !cat.particles.length;
   if (resting && !wiped && (odd = !odd)) return;                     // a cat that only breathes needs half the frames
@@ -234,7 +264,7 @@ let odd = false;
 const done = new Set();
 function found(k) { if (!done.has(k)) { done.add(k); $(`[data-move=${k}]`).parentElement.classList.add('done'); } }
 function watch() {
-  const k = ['swipe', 'roll', 'hop', 'dizzy'].includes(cat.action) ? cat.action : cat.mode === 'carry' || cat.mode === 'nap' ? cat.mode : null;
+  const k = ['swipe', 'roll', 'purr', 'dizzy'].includes(cat.action) ? cat.action : cat.mode === 'carry' || cat.mode === 'nap' ? cat.mode : null;
   if (k && !cat.home && scrollY > innerHeight * .4) found(k);           // the chase in the hero does not count
 }
 $('#moves').addEventListener('click', e => {
@@ -242,6 +272,7 @@ $('#moves').addEventListener('click', e => {
   if (!b) return;
   const k = b.dataset.move;
   if (k === 'home') return goHome();
+  if (k === 'yarn') return throwYarn();
   if (e.detail > 0 && matchMedia('(pointer: fine)').matches) return;       // with a mouse, do it for real
   const r = b.getBoundingClientRect(), t0 = clock, y0 = Math.min(r.bottom + 150, innerHeight - 60), x0 = r.left + r.width * .55;
   if (cat.home) cat.call();
@@ -364,10 +395,10 @@ $$('[data-repo]').forEach(a => a.href = `https://github.com/${repo}${a.dataset.r
 const ua = navigator.userAgent, os = /Windows/.test(ua) ? 'win' : /Mac/.test(ua) && !navigator.maxTouchPoints ? 'mac' : /Linux/.test(ua) && !/Android/.test(ua) ? 'linux' : '';
 if (os) { const a = $(`[data-os=${os}]`); a.classList.add('yours'); $('#get').textContent = 'Download for ' + a.querySelector('b').textContent; }
 const pauseButton = $('#pause');
-function pause(v) { paused = v; pauseButton.setAttribute('aria-pressed', v); pauseButton.textContent = v ? 'Call the cat' : 'Pause the cat'; for (const e of [canvas, ...furniture.map(p => p.e)]) e.style.visibility = v ? 'hidden' : ''; }
+function pause(v) { paused = v; pauseButton.setAttribute('aria-pressed', v); pauseButton.textContent = v ? 'Call the cat' : 'Pause the cat'; for (const e of [canvas, ...furniture.map(p => p.e), ball.e]) e.style.visibility = v ? 'hidden' : ''; }
 pauseButton.addEventListener('click', () => pause(!paused));
 if (still) pause(true);
-if (matchMedia('(pointer: coarse)').matches) for (const [k, name] of Object.entries({swipe: 'Swat', roll: 'Roll', hop: 'Flip', carry: 'Hang on', dizzy: 'Get dizzy', nap: 'Nap', home: 'Go home'})) $(`[data-move=${k}]`).textContent = name;
+if (matchMedia('(pointer: coarse)').matches) for (const [k, name] of Object.entries({swipe: 'Swat', roll: 'Roll', purr: 'Purr', yarn: 'Throw yarn', carry: 'Hang on', dizzy: 'Get dizzy', nap: 'Nap', home: 'Go home'})) $(`[data-move=${k}]`).textContent = name;
 const onScroll = () => document.body.classList.toggle('start', scrollY < innerHeight * .5);
 addEventListener('scroll', onScroll, {passive: true}); onScroll();
 
@@ -393,5 +424,5 @@ function frame(ms) {
 choose(who); fill();
 document.fonts.ready.then(() => { at.x = -200; });
 requestAnimationFrame(frame);
-window.MAUSKAT = {cat, painter, choose, characters, goHome, get state() { return {quality, done: [...done], ready: painter.ready, who: who.slug, home: !!cat.home, plan: cat.home && cat.home.plan, mode: cat.mode}; }};
+window.MAUSKAT = {cat, painter, choose, characters, goHome, throwYarn, get state() { return {quality, done: [...done], ready: painter.ready, who: who.slug, home: !!cat.home, plan: cat.home && cat.home.plan, mode: cat.mode}; }};
 })();

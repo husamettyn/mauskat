@@ -7,6 +7,7 @@ Mauskat has no account, no analytics and no network code. Nothing leaves your co
 | Cursor position | The cat has to know where the toy is |
 | Mouse button state | Swatting, rolling and hanging on |
 | Whether Ctrl+Alt+H was pressed | Sends the cat home and calls it back. The system reports this one shortcut; other keys are never seen |
+| Whether the busy cursor is showing (Windows, X11) | The cat waits with you |
 | Size of the usable screen area | The cat sits on top of the taskbar |
 
 Your settings are kept in one small file: `~/.config/mauskat` on Linux, `%APPDATA%\mauskat` on Windows, `~/Library/Application Support/mauskat` on macOS.

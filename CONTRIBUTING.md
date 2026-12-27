@@ -94,7 +94,7 @@ python3 site/build.py --serve       # the site at http://localhost:8123
 | A new system or desktop | `mauskat/platforms/` |
 | Website | `site/` (`engine.js` is generated, never edited) |
 
-- `engine.py`, `home.py` and `rig.py` also run on the website. If you use Python that `site/transpile.py` does not know, the build stops and names the line.
+- `engine.py`, `home.py`, `yarn.py` and `rig.py` also run on the website. If you use Python that `site/transpile.py` does not know, the build stops and names the line.
 - Add a short video to pull requests that change movement. It cannot be judged from text.
 - No pose may jump within one frame. There is a test for that.
 - Open an issue before starting something big, so no work is wasted.

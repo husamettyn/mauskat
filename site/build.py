@@ -31,9 +31,9 @@ def main():
     shutil.copytree(os.path.join(HERE, "fonts"), os.path.join(OUT, "fonts"), dirs_exist_ok=True)
     pkg = os.path.join(ROOT, "mauskat")
     with open(os.path.join(OUT, "engine.js"), "w", encoding="utf-8") as f:
-        f.write(convert(*(os.path.join(pkg, f) for f in ("engine.py", "home.py", "rig.py"))))
+        f.write(convert(*(os.path.join(pkg, f) for f in ("engine.py", "home.py", "yarn.py", "rig.py"))))
     data = dict(repo=REPO, characters=list(load_all().values()), limits=dict(shape=SHAPE, pattern=PATTERN),
-                props=dict(bowl=dict(props.BOWL, box=props.BOWL_BOX), house=dict(props.HOUSE, box=props.HOUSE_BOX)),
+                props=dict(bowl=dict(props.BOWL, box=props.BOWL_BOX), house=dict(props.HOUSE, box=props.HOUSE_BOX), yarn=dict(props.YARN, box=props.YARN_BOX)),
                 shader=shader(os.path.join(ROOT, "shader", "cat.frag")))
     with open(os.path.join(OUT, "data.js"), "w", encoding="utf-8") as f:
         f.write("window.DATA = " + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + ";\n")

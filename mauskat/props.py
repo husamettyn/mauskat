@@ -31,6 +31,17 @@ BOWL = dict(
     food=[("kibble" if i % 2 else "kibble+", .8, oval(x, round(-11.4 + y, 2), 3.1, 2.3), 0) for i, (x, y) in enumerate(KIBBLE)],
     over=[("collar+", 0, LIP, 0)] + [(*p, 0) for p in paw(0, -3.9, 1)])
 
+YARN_BOX = (15, 24, 5)
+BALL = oval(0, 0, 10, 10)
+YARN = dict(
+    under=[("shadow", 0, oval(2, 0, 11, 2.8), 0), *inked("collar", oval(0, -10, 10, 10), 1.5, .7)],
+    ball=[("collar", 0, BALL, 0),                                       # turns around its middle as it rolls
+          ("collar+", 1.1, "M-8.2 -3.6 C-4 -7.6 3 -8.6 7.4 -5.4 C3 -6.6 -3.4 -5.4 -8.2 -3.6 Z", 0),
+          ("collar-", 1.1, "M-9 .8 C-5 -4.6 2.6 -6.4 8.6 -3 C2.6 -4.4 -4.4 -2.8 -9 .8 Z", 0),
+          ("collar+", 1.1, "M-7.8 4.6 C-5 -.8 1 -3.4 9 -.6 C1.6 -1.6 -3.8 .8 -7.8 4.6 Z", 0),
+          ("collar-", 1.1, "M-3.6 8.2 C-3.4 3 1.4 -.4 8.8 2 C2.4 1.4 -1.6 4 -3.6 8.2 Z", 0),
+          ("collar+", 1.1, "M.6 8.8 C.8 5 3.6 2.8 7.6 4.6 C4.2 4.2 2 6 .6 8.8 Z", 0)])
+
 HOUSE_BOX = (68, 104, 6)
 WALL = "M-47 -56 L47 -56 C49 -36 50 -16 50 -4 C50 0 48 1 44 1 L-44 1 C-48 1 -50 0 -50 -4 C-50 -16 -49 -36 -47 -56 Z"
 DOOR = "M-35 1 L-35 -21 C-35 -39 -20 -48 0 -48 C20 -48 35 -39 35 -21 L35 1 Z"

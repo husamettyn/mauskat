@@ -18,6 +18,10 @@ CURSORS = (32512, 32513, 32514, 32515, 32516, 32631, 32642, 32643, 32644, 32645,
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
+class CursorInfo(C.Structure):
+    _fields_ = [("size", C.c_uint), ("flags", C.c_uint), ("cursor", C.c_void_p), ("x", C.c_long), ("y", C.c_long)]
+
+
 def _user32():
     u, P = C.WinDLL("user32", use_last_error=True), C.c_void_p
     u.GetAsyncKeyState.argtypes, u.GetAsyncKeyState.restype = [C.c_int], C.c_short
@@ -27,6 +31,8 @@ def _user32():
     u.SetWindowLongPtrW.argtypes, u.SetWindowLongPtrW.restype = [P, C.c_int, C.c_ssize_t], C.c_ssize_t
     u.CreateCursor.argtypes, u.CreateCursor.restype = [P, C.c_int, C.c_int, C.c_int, C.c_int, P, P], P
     u.SetSystemCursor.argtypes = [P, C.c_uint]
+    u.LoadCursorW.argtypes, u.LoadCursorW.restype = [P, P], P
+    u.GetCursorInfo.argtypes = [P]
     u.SystemParametersInfoW.argtypes = [C.c_uint, C.c_uint, P, C.c_uint]
     return u
 
@@ -74,6 +80,7 @@ class Windows(Polling):
         super().__init__()
         self.u = _user32()
         self.windows, self.watch = [], None
+        self.hourglass = [self.u.LoadCursorW(None, C.c_void_p(n)) for n in (32514, 32650)]     # IDC_WAIT, IDC_APPSTARTING
         self.top = QTimer(self)   # keep the taskbar and menus from covering it
         self.top.setInterval(1000)
         self.top.timeout.connect(self._raise)
@@ -99,6 +106,11 @@ class Windows(Polling):
             if self.u.GetAsyncKeyState(key) & 0x8000:
                 b |= bit
         return b
+
+    def read_waiting(self):
+        """The hourglass, or the arrow with the ring next to it."""
+        info = CursorInfo(C.sizeof(CursorInfo))
+        return bool(self.u.GetCursorInfo(C.byref(info))) and info.cursor in self.hourglass
 
     def geometry(self, screen):
         g = screen.geometry()                    # if it counts as full screen, Windows mutes notifications

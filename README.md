@@ -17,18 +17,24 @@
 
 <table>
 <tr>
-<td width="50%"><img src="media/pounce.gif" alt="The cat coils and leaps at the cursor" width="100%"><br><b>Pounces.</b> Go slowly and it walks after you. Yank the cursor away and it coils, leaps, and runs the rest.</td>
+<td width="50%"><img src="media/pounce.gif" alt="The cat coils and leaps at the cursor" width="100%"><br><b>Keeps your pace.</b> Go slowly and it strolls after you, hurry and it runs. Yank the cursor far away and it pounces.</td>
 <td width="50%"><img src="media/pivot.gif" alt="The cat turns on the spot" width="100%"><br><b>Turns on the spot.</b> If the cursor is within reach it stays put: head first, then chest, hips last.</td>
 </tr>
 <tr>
 <td><img src="media/hang.gif" alt="The cat hangs from the cursor and swings" width="100%"><br><b>Hangs on.</b> Hold and drag: it grabs on with both paws, swings, and sometimes one paw slips.</td>
-<td><img src="media/play.gif" alt="The cat swats, rolls and flips" width="100%"><br><b>Plays.</b> Left click swats, right click rolls, middle click flips.</td>
+<td><img src="media/play.gif" alt="The cat swats, rolls and flips" width="100%"><br><b>Plays.</b> Click and it swats, double click for both paws, right click rolls, middle click flips. Wiggle the cursor and it purrs, shake it hard and it falls over.</td>
 </tr>
 <tr>
 <td><img src="media/turn-away.gif" alt="The cat turns its back" width="100%"><br><b>Looks away.</b> Move up and it walks off with its back to you, then sits down and stares.</td>
 <td><img src="media/nap.gif" alt="The cat yawns and falls asleep" width="100%"><br><b>Gets bored.</b> Leave it alone and it washes, yawns and falls asleep next to the cursor.</td>
 </tr>
 </table>
+
+### Throw it some yarn
+
+<p align="center"><img src="media/yarn.gif" alt="The cat bats a ball of yarn around" width="560"></p>
+
+Turn on the ball of yarn in the tray menu. Push it with the cursor and the cat runs after it. While Windows or an X11 desktop shows its busy cursor, the cat sits down and waits with you.
 
 ### Send it home
 
@@ -101,7 +107,7 @@ There are no drawn frames. The cat is 24 soft volumes melted into one body and d
 | Path | What |
 |---|---|
 | `mauskat/engine.py` | Behaviour and physics |
-| `mauskat/home.py`, `props.py` | Life on the taskbar, house and bowl |
+| `mauskat/home.py`, `yarn.py`, `props.py` | Life on the taskbar, the ball of yarn, the furniture |
 | `mauskat/rig.py` | Skeleton and proportions |
 | `shader/cat.frag` | Body, ink line, pattern, face |
 | `mauskat/platforms/` | Everything specific to one system |

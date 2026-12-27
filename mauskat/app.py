@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from .engine import Cat
 from .home import Home, furnish
+from .yarn import Yarn
 from .pacing import Pacing
 from .platforms import Unsupported, pick
 from .settings import HERE, Furniture, FxItem, Settings, app_icon
@@ -52,6 +53,8 @@ class App:
         self.menu = QMenu()
         self.a_home = self.menu.addAction("", self.toggle_home)
         self.a_pause = self.menu.addAction("Pause", lambda: self.win.set("paused", not self.st["paused"]))
+        self.a_yarn = self.menu.addAction("Ball of yarn", lambda: self.win.set("yarn", not self.st["yarn"]))
+        self.a_yarn.setCheckable(True)
         self.a_sound = self.menu.addAction("Sounds", lambda: self.win.set("sound", not self.st["sound"]))
         self.a_sound.setCheckable(True)
         self.menu.addAction("Settings", self.show)
@@ -66,6 +69,7 @@ class App:
         bridge.buttons.connect(self.queue.append)
         bridge.show_requested.connect(self.show)
         bridge.home_requested.connect(self.toggle_home)
+        bridge.waiting.connect(lambda on: setattr(self.cat, "waiting", on))
         self.fitter = QTimer()       # the taskbar can move, hide or change height
         self.fitter.setInterval(1000)
         self.fitter.timeout.connect(self.fit_home)
@@ -88,7 +92,7 @@ class App:
             if self.comp.isError():
                 raise RuntimeError(self.comp.errorString())
         self.build()
-        for k in ("size", "gap", "nap", "sound", "hide_cursor", "home"):
+        for k in ("size", "gap", "nap", "sound", "hide_cursor", "home", "yarn"):
             self.on_change(k, save=False)
         self.timer.start()
         if not quiet or not self.comp:
@@ -132,6 +136,21 @@ class App:
             here = self.cat.home
             here.fit(*self._room(round(here.bowl), round(here.floor) - 8))
 
+    def throw_yarn(self, on):
+        """A ball rolls in next to the cursor, on the cursor's screen."""
+        if not on:
+            self.cat.yarn = None
+            return
+        x, y = self.pos
+        left, top, right, bottom = self.bridge.area(x, y)
+        s = self.cat.scale
+        area = (left, top + 90 * s, right, bottom - 4 * s)          # high enough up, the cat would stick out of the screen
+        y = max(area[1] + 60 * s, min(area[3] - 60 * s, y))
+        way = 1 if x < (area[0] + area[2]) / 2 else -1
+        self.cat.yarn = ball = Yarn(x + way * 40, y, area)
+        ball.kick(.25 if way > 0 else 2.9, 620 * self.cat.scale)
+        ball.fun = 3
+
     def apply_home(self, on):
         c = self.cat
         self.a_home.setText("Call the cat back" if on else "Send the cat home")
@@ -167,10 +186,15 @@ class App:
             self.cat.nap_after = st["nap"]
         elif key == "sound":
             self.a_sound.setChecked(st["sound"])
+        elif key == "yarn":
+            self.a_yarn.setChecked(st["yarn"])
+            self.throw_yarn(st["yarn"])
         elif key == "home_at":
             self.fit_home()
         elif key == "home":
             self.apply_home(st["home"])
+            if st["home"] and st["yarn"]:
+                self.win.set("yarn", False)          # tidies up before going home
         elif key == "paused":
             self.a_home.setEnabled(not st["paused"])
             self.a_pause.setText("Resume" if st["paused"] else "Pause")

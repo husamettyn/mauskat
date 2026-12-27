@@ -50,9 +50,27 @@ def push(item, cat, who, pixels):
     return g
 
 
+def paint_loader(qp, cat, who, k):
+    """Dots circling over the head while the computer is busy."""
+    qp.save()
+    qp.translate(10 * (1 if math.cos(cat.yaw_c.x) >= 0 else -1), -84)
+    qp.scale(k, k)
+    for i in range(8):
+        a = i / 8 * math.tau
+        c = QColor(who["colors"]["collar"])
+        glow = (i / 8 - cat.t * 1.1) % 1
+        qp.setOpacity(k * (.25 + .75 * glow))
+        qp.setPen(QPen(INK, 1.1))
+        qp.setBrush(c)
+        qp.drawEllipse(QPointF(math.cos(a) * 7, math.sin(a) * 7), 1.2 + .9 * glow, 1.2 + .9 * glow)
+    qp.restore()
+
+
 def paint_particles(qp: QPainter, cat, who):
     light = QColor(who["colors"]["belly"])
     qp.setRenderHint(QPainter.Antialiasing)
+    if cat.wait.x > .02:
+        paint_loader(qp, cat, who, cat.wait.x)
     for q in cat.particles:
         a = 1 - q.age / q.life
         grow = min(1, q.age / .18)
@@ -77,6 +95,27 @@ def paint_particles(qp: QPainter, cat, who):
             qp.setBrush(Qt.NoBrush)
             qp.drawPath(path)
             qp.fillPath(path, light)
+        elif q.kind == "meow":
+            k, side = grow * (1 + .3 * math.sin(math.pi * grow)), 1 if x > 0 else -1
+            bubble = QPainterPath()
+            bubble.addRoundedRect(-20, -8, 40, 16, 8, 8)
+            tip = QPainterPath(QPointF(-8 * side, 5))
+            tip.lineTo(-11 * side, 13)
+            tip.lineTo(-2 * side, 6)
+            tip.closeSubpath()
+            bubble = QTransform().translate(x, y).scale(k, k).map(bubble.united(tip))
+            font = QFont("sans-serif")
+            font.setBold(True)
+            font.setPixelSize(12)
+            word = QPainterPath()
+            word.addText(0, 0, font, "meow")
+            box = word.boundingRect()
+            word = QTransform().translate(x, y).scale(k, k).translate(-box.center().x(), -box.center().y()).map(word)
+            qp.setOpacity(min(1, a * 5))
+            qp.setPen(QPen(INK, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            qp.setBrush(light)
+            qp.drawPath(bubble)
+            qp.fillPath(word, INK)
         elif q.kind == "heart":
             k = q.size / 5 * ((1 + .25 * math.sin(math.pi * grow)) * grow)
             h = QPainterPath(QPointF(0, 4))
@@ -147,6 +186,14 @@ def paint_bowl(qp, who, level, shown):
     """The food bowl, standing on (0, 0). level: how full, shown: 0..1 while it pops in or out."""
     pop(qp, shown)
     paint_prop(qp, who, props.BOWL["under"] + props.BOWL["food"][:math.ceil(level * len(props.BOWL["food"]))] + props.BOWL["over"])
+
+
+def paint_yarn(qp, who, angle, shown):
+    pop(qp, shown)
+    paint_prop(qp, who, props.YARN["under"])
+    qp.translate(0, -10)
+    qp.rotate(math.degrees(angle))
+    paint_prop(qp, who, props.YARN["ball"])
 
 
 def paint_house(qp, who, part, shown):

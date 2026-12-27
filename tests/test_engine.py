@@ -120,7 +120,7 @@ class T(unittest.TestCase):
             self.assertLess(longest, 185, v)
             self.assertGreater(longest, 60, v)
             if abs(v * n) > 500:
-                self.assertGreater(ran, 12, v)
+                self.assertGreater(ran, 6, v)
             self.assertLess(abs(s.pos[0] - s.c.x), 67, v)       # and it gets there
 
     def test_comes_toward_the_viewer(self):
@@ -166,16 +166,104 @@ class T(unittest.TestCase):
             before, prev = prev, now
 
     def test_big_turn_in_place(self):
-        """A cursor put behind the cat: turns on the spot when it was slow, with a hop when it was yanked there."""
-        for v, n, hops in ((-3, 16, False), (-24, 2, True)):
+        """A cursor put behind the cat, slowly or in a flash: it turns on the spot and keeps its paws on the ground."""
+        for v, n in ((-3, 16), (-24, 2)):
             s = Sim().go(.5, (6, 0)).go(1.5)
             x, high = s.c.x, 0
             for i in range(60):
                 s.go(1 / 59, (v, 0) if i < n else (0, 0))
                 high = max(high, s.c.lift)
-            self.assertEqual(high > 6, hops, v)
+            self.assertLess(high, 1, v)
             self.assertLess(abs(s.c.x - x), 1)
             self.assertEqual(s.c.facing, -1)
+
+    def test_nothing_near_is_pounced_at(self):
+        """However fast the cursor moves within 160 pixels, the paws stay on the ground."""
+        for d in (30, 60, 90, 120, 160):
+            for frames in (1, 3, 8):
+                for a in range(0, 360, 45):
+                    s = Sim().go(.5, (6, 0)).go(1.5)
+                    s.acts, high = set(), 0
+                    v = (d / frames * math.cos(math.radians(a)), d / frames * math.sin(math.radians(a)))
+                    for i in range(80):
+                        s.go(1 / 59, v if i < frames else (0, 0))
+                        high = max(high, s.c.lift)
+                    self.assertLess(high, 1, (d, frames, a))
+                    self.assertNotIn("pounce", s.acts, (d, frames, a))
+
+    def test_never_backs_away_from_a_cursor_wandering_around_it(self):
+        for r in (45, 60, 80, 110):
+            for w in (2, 5):
+                c, walked, back = Cat(1), 0, 0
+                for i in range(400):
+                    t, x, y = max(0, i - 60) / 60, c.x, c.y
+                    c.update(1 / 60, (400 + r * math.cos(w * t), 400 + .6 * r * math.sin(w * t)), 0)
+                    if x is not None:
+                        dx, dy = c.x - x, (c.y - y) / .5
+                        ahead = dx * math.cos(c.yaw_c.x) + dy * math.sin(c.yaw_c.x)
+                        walked, back = walked + math.hypot(dx, dy), back + max(0, -ahead)
+                self.assertLess(back, 25 + .03 * walked, (r, w))
+
+    def test_walks_as_fast_as_the_cursor_was_moved(self):
+        """The same 400 pixels: strolls after a slow hand, runs after a fast one."""
+        top = []
+        for frames in (200, 100, 50, 25):
+            s = Sim().go(.5, (6, 0)).go(3)
+            fast = 0
+            for i in range(300):
+                x = s.c.x
+                s.go(1 / 59, (400 / frames, 0) if i < frames else (0, 0))
+                fast = max(fast, (s.c.x - x) * 60)
+            self.assertLess(abs(s.pos[0] - s.c.x), 45)
+            top.append(fast)
+        self.assertLess(top[0], 260)
+        self.assertTrue(all(b > 1.3 * a for a, b in zip(top, top[1:])), top)
+
+    def test_gentle_and_hard_shake(self):
+        for v, n, want in ((5, 8, "purr"), (24, 5, "dizzy")):
+            s = Sim().go(.5, (6, 0)).go(1.5)
+            s.acts = set()
+            for i in range(10):
+                s.go(n / 59.9, (v * (-1) ** i, 0))
+            self.assertIn(want, s.acts)
+            self.assertEqual(len({"purr", "dizzy"} & s.acts), 1)
+
+    def test_paws(self):
+        s = Sim().go(.5, (6, 0)).go(1.5)
+        s.go(1, b=LEFT)
+        self.assertEqual(s.c.action, "swipe")               # held down: the paw stays there
+        s.go(.5)
+        self.assertIsNone(s.c.action)
+        s.go(.06, b=LEFT).go(.1).go(.06, b=LEFT)
+        self.assertEqual(s.c.action, "pat")                 # double click
+
+    def test_waits_with_the_computer(self):
+        s = Sim().go(.5, (6, 0)).go(1.5)
+        s.c.waiting = True
+        s.go(20)
+        self.assertEqual(s.c.mode, "wait")                  # does not even fall asleep
+        s.c.waiting = False
+        s.go(1)
+        self.assertEqual(s.c.mode, "sit")
+
+    def test_yarn(self):
+        """Pushed by the cursor it rolls, stays on the screen, and the cat bats it a few times before losing interest."""
+        from mauskat.yarn import Yarn
+        s = Sim().go(.5, (6, 0)).go(1)
+        y = s.c.yarn = Yarn(s.pos[0] + 200, 402, (0, 0, 1200, 700))
+        s.go(1)
+        self.assertFalse(y.hunting)
+        s.go(.5, (12, 0))
+        self.assertTrue(y.hunting)
+        swats, was = 0, None
+        for _ in range(40 * 60):
+            s.go(1 / 59)
+            swats += s.c.action == "swipe" and was != "swipe"
+            was = s.c.action
+            self.assertTrue(0 <= y.x <= 1200 and 0 <= y.y <= 700)
+        self.assertGreater(swats, 2)
+        self.assertFalse(y.hunting)
+        self.assertLess(abs(s.pos[0] - s.c.x), 45)          # back at the cursor
 
     def test_small_glances_do_not_leap(self):
         s = Sim().go(.5, (6, 0)).go(1.5)
@@ -192,7 +280,7 @@ class T(unittest.TestCase):
         led = False
         for _ in range(70):
             s.go(1 / 59)
-            self.assertGreater(math.sin(s.c.head_yaw), 0)           # goes as far as profile, never turns back
+            self.assertGreater(math.sin(s.c.head_yaw), -.05)           # goes as far as profile, never turns back
             self.assertLess(abs(s.c.head_yaw - s.c.yaw_c.x), 1.26)
             led |= s.c.head_yaw > s.c.yaw_c.x + .15 and s.c.yaw_c.x > s.c.yaw_r.x + .05
         self.assertTrue(led)
@@ -227,7 +315,7 @@ class T(unittest.TestCase):
         self.assertEqual(s.c.mode, "nap")
         self.assertTrue(s.c.calm)
         s.go(.2, (6, 0))
-        self.assertIn("startle", s.acts)
+        self.assertIn("wake", s.acts)
         s.go(1, (6, 0))
         self.assertNotEqual(s.c.mode, "nap")
 

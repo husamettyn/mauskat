@@ -1,5 +1,6 @@
 """Common interface of the backends."""
 import os
+import time
 
 from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QGuiApplication
@@ -13,6 +14,7 @@ class Base(QObject):
     buttons = Signal(int)            # 1 left, 2 right, 4 middle
     show_requested = Signal()
     home_requested = Signal()        # the global shortcut was pressed
+    waiting = Signal(bool)           # the system shows its busy cursor (only where that can be asked)
     shortcut = "Ctrl+Alt+H"
 
     qpa = None                       # required Qt platform plugin
@@ -86,7 +88,7 @@ class Polling(Base):
 
     def __init__(self):
         super().__init__()
-        self.was_pos, self.was_buttons = None, 0
+        self.was_pos, self.was_buttons, self.was_waiting, self.asked = None, 0, False, 0.0
         self.clock = QTimer(self, timerType=Qt.PreciseTimer)
         self.clock.setInterval(8)
         self.clock.timeout.connect(self.poll)
@@ -102,6 +104,9 @@ class Polling(Base):
     def read_buttons(self):
         return 0
 
+    def read_waiting(self):
+        return False
+
     def poll(self):
         p = QCursor.pos()
         p = (p.x(), p.y())
@@ -112,6 +117,12 @@ class Polling(Base):
         if b != self.was_buttons:
             self.was_buttons = b
             self.buttons.emit(b)
+        now = time.monotonic()
+        if now - self.asked > .25:
+            self.asked, busy = now, self.read_waiting()
+            if busy != self.was_waiting:
+                self.was_waiting = busy
+                self.waiting.emit(busy)
 
 
 class LinuxAutostart:

@@ -7,6 +7,11 @@ from .base import LinuxAutostart, Polling
 MASKS = ((1 << 8, 1), (1 << 10, 2), (1 << 9, 4))
 
 
+class CursorImage(C.Structure):
+    _fields_ = [("x", C.c_short), ("y", C.c_short), ("w", C.c_ushort), ("h", C.c_ushort), ("hx", C.c_ushort), ("hy", C.c_ushort),
+                ("serial", C.c_ulong), ("pixels", C.c_void_p), ("atom", C.c_ulong), ("name", C.c_char_p)]
+
+
 class X11(LinuxAutostart, Polling):
     qpa = "xcb"
 
@@ -22,7 +27,7 @@ class X11(LinuxAutostart, Polling):
         x.XInternAtom.argtypes = [C.c_void_p, C.c_char_p, C.c_int]
         x.XGetSelectionOwner.restype = C.c_ulong
         x.XGetSelectionOwner.argtypes = [C.c_void_p, C.c_ulong]
-        x.XFlush.argtypes = [C.c_void_p]
+        x.XFlush.argtypes = x.XFree.argtypes = [C.c_void_p]
         x.XQueryPointer.argtypes = [C.c_void_p, C.c_ulong] + [C.c_void_p] * 7
         self.dpy = x.XOpenDisplay(None)
         if not self.dpy:
@@ -77,6 +82,22 @@ class X11(LinuxAutostart, Polling):
         m = C.c_uint()
         self.x.XQueryPointer(self.dpy, self.root, C.byref(r), C.byref(c), *(C.byref(v) for v in n), C.byref(m))
         return sum(b for mask, b in MASKS if m.value & mask)
+
+    def read_waiting(self):
+        """Cursor themes name their busy cursors watch, wait or progress."""
+        try:
+            if self.fixes is None:
+                self.fixes = C.CDLL("libXfixes.so.3")
+            fn = self.fixes.XFixesGetCursorImage
+        except (OSError, AttributeError):
+            return False
+        fn.restype, fn.argtypes = C.POINTER(CursorImage), [C.c_void_p]
+        got = fn(self.dpy)
+        if not got:
+            return False
+        name = got.contents.name or b""
+        self.x.XFree(got)
+        return any(w in name for w in (b"watch", b"wait", b"progress"))
 
     # the server undoes an XFixes hide when the connection closes, no guard needed
     def _fix(self, name):
