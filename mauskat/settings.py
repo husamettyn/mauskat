@@ -30,7 +30,15 @@ def config_dir():
 
 
 # characters/ in the config folder is read too: try your character locally before opening a PR
-CAST = load_all(os.path.join(config_dir(), "characters"))
+OWN = os.path.join(config_dir(), "characters")
+CAST = load_all(OWN)
+PRESETS = tuple(load_all())             # the cats that come with Mauskat; the others were made here
+DRAFT = "~"                             # the cat being made right now, while the maker is open
+
+
+def look(coat):
+    """The character called coat. A cat that was just deleted leaves its last frame to the default one."""
+    return CAST.get(coat) or CAST[DEFAULT]
 
 
 class Settings(dict):
@@ -86,7 +94,7 @@ class FxItem(QQuickPaintedItem):
         qp.translate(w / 2, w * feet(self.cat))
         qp.save()
         qp.scale(self.cat.scale, self.cat.scale)
-        paint_particles(qp, self.cat, CAST[self.st["coat"]])
+        paint_particles(qp, self.cat, look(self.st["coat"]))
         qp.restore()
 
 
@@ -104,7 +112,7 @@ class PropItem(QQuickPaintedItem):
         """x, y: where it stands, in window coordinates."""
         half, up, down = self.box
         self.setPosition(QPointF(x - half * scale, y - up * scale))
-        now = (self.st["coat"], scale, *state)
+        now = (self.st["coat"], scale, *state, look(self.st["coat"]).get("rev", 0))
         if now != self.now:
             self.now = now
             self.setSize(QSizeF(2 * half * scale, (up + down) * scale))
@@ -112,10 +120,10 @@ class PropItem(QQuickPaintedItem):
 
     def paint(self, qp):
         if self.now:
-            coat, scale, *state = self.now
+            coat, scale, *state, _ = self.now
             qp.translate(self.box[0] * scale, self.box[1] * scale)
             qp.scale(scale, scale)
-            self.draw(qp, CAST[coat], *state)
+            self.draw(qp, look(coat), *state)
 
 
 class Furniture:
@@ -154,7 +162,7 @@ def place(item, fx, cat, coat, x, y, dpr):
     at = QPointF(x - size / 2, y - size * feet(cat))
     item.setSize(QSizeF(size, size))
     item.setPosition(at)
-    push(item, cat, CAST[coat], size * dpr)
+    push(item, cat, look(coat), size * dpr)
     busy = bool(cat.particles) or cat.wait.x > .02
     fx.setVisible(busy)
     if busy:

@@ -56,33 +56,39 @@ Pick a cat, its size and how close it follows. The mixer has a fader each for pa
 
 ## The cats
 
-Every cat is one small file in `characters/`. The next one could be yours.
+Coats of real cats with the names cats get in Turkey: Tekir is the tabby, Paşa the gentleman, Sütlaç the rice pudding.
 
 <!-- cast:start -->
 <table>
 <tr>
-<td align="center" width="20%"><img src="mauskat/icons/apricot.png" width="104" alt="Apricot"><br><b>Apricot</b><br><sub>Thinks everything on the floor is a toy.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="mauskat/icons/chestnut.png" width="104" alt="Chestnut"><br><b>Chestnut</b><br><sub>Hugs, never lets go.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="mauskat/icons/cocoa.png" width="104" alt="Cocoa"><br><b>Cocoa</b><br><sub>Sleeps on warm laptops.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="mauskat/icons/cotton.png" width="104" alt="Cotton"><br><b>Cotton</b><br><sub>Ears get the news first.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="mauskat/icons/ember.png" width="104" alt="Ember"><br><b>Ember</b><br><sub>The tail turns first.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/tekir.png" width="104" alt="Tekir"><br><b>Tekir</b><br><sub>Thinks everything on the floor is a toy.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/boncuk.png" width="104" alt="Boncuk"><br><b>Boncuk</b><br><sub>Wears three colours, picks none.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/duman.png" width="104" alt="Duman"><br><b>Duman</b><br><sub>Sleeps on warm laptops.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/findik.png" width="104" alt="Fındık"><br><b>Fındık</b><br><sub>Knows every shopkeeper on the street.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/gumus.png" width="104" alt="Gümüş"><br><b>Gümüş</b><br><sub>You never hear her arrive.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 </tr>
 <tr>
-<td align="center" width="20%"><img src="mauskat/icons/lavender.png" width="104" alt="Lavender"><br><b>Lavender</b><br><sub>Rehearses naps all day.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="mauskat/icons/milk.png" width="104" alt="Milk"><br><b>Milk</b><br><sub>Spills before the bowl does.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="mauskat/icons/pistachio.png" width="104" alt="Pistachio"><br><b>Pistachio</b><br><sub>Has no idea he is green.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="mauskat/icons/sesame.png" width="104" alt="Sesame"><br><b>Sesame</b><br><sub>Part pastry, mostly cat.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="mauskat/icons/smoke.png" width="104" alt="Smoke"><br><b>Smoke</b><br><sub>You never hear her arrive.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/minnos.png" width="104" alt="Minnoş"><br><b>Minnoş</b><br><sub>A Van cat. Swims, and tells everyone.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/pamuk.png" width="104" alt="Pamuk"><br><b>Pamuk</b><br><sub>Sheds on black clothes only.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/pasa.png" width="104" alt="Paşa"><br><b>Paşa</b><br><sub>Always dressed for dinner.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/sutlac.png" width="104" alt="Sütlaç"><br><b>Sütlaç</b><br><sub>Has notes on dinner. Reads them aloud.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/zeytin.png" width="104" alt="Zeytin"><br><b>Zeytin</b><br><sub>Only the eyes are home at night.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 </tr>
 </table>
 <!-- cast:end -->
 
-## Add your cat
+## Make your own cat
+
+Open the settings and press **Make your own**. Start from the coat of a real cat or let the dice choose, then change colours, markings, ears and tail while the cat sits there and watches. It is saved on your computer and nowhere else.
+
+<p align="center"><img src="media/maker.png" alt="The cat maker in the settings" width="820"></p>
+
+### Give it to everybody
 
 No code and no git needed.
 
-1. Pick colours, ears, tail and pattern in the [studio](https://husamettyn.github.io/mauskat/#studio).
-2. Press **Send it on GitHub**. The file opens already filled in.
+1. Press **Share on GitHub** in the cat maker, or design one in the [studio](https://husamettyn.github.io/mauskat/#studio) on the website.
+2. GitHub opens with the file already filled in. Propose it there.
 3. A check draws your cat and tests the file. Once merged it ships with your name under it.
 
 <p align="center"><img src="media/studio.png" alt="The character studio on the website" width="820"></p>

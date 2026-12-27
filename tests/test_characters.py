@@ -3,12 +3,13 @@ import copy
 import glob
 import json
 import os
+import random
 import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from mauskat.characters import DEFAULT, load, load_all, parse
+from mauskat.characters import DEFAULT, NATURAL, load, load_all, pack, parse, slugify, surprise
 from mauskat.engine import Cat
 from mauskat.rig import build
 
@@ -47,6 +48,23 @@ class T(unittest.TestCase):
             change(bad)
             self.assertTrue(parse("sample", bad)[1])
         self.assertTrue(parse("Capital Letters", good)[1])
+
+    def test_files_survive_the_maker(self):
+        """Opening a cat and saving it unchanged gives the same cat."""
+        for slug, c in load_all().items():
+            again, errors = parse(slug, json.loads(json.dumps(pack(c))))
+            self.assertEqual((again, errors), (c, []))
+
+    def test_every_surprise_can_be_saved(self):
+        for seed in range(400):
+            colors, shape, pattern = surprise(random.Random(seed))
+            self.assertEqual(parse("sample", dict(name="Sample", motto="One line.", author="local", colors=colors, shape=shape, pattern=pattern))[1], [], seed)
+        self.assertEqual(len({c["fur"] + c["mark"] for c in NATURAL["coats"]}), len(NATURAL["coats"]))
+
+    def test_names_become_file_names(self):
+        for name, slug in {"Fındık": "findik", "Paşa": "pasa", "İnci": "inci", "Mr. Müezza 2": "mr-muezza-2", "42 cats": "cats", "ğ" * 30: "g" * 24,
+                           "a" * 23 + " b": "a" * 23, "!!": ""}.items():
+            self.assertEqual(slugify(name), slug)
 
 
 if __name__ == "__main__":

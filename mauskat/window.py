@@ -2,22 +2,24 @@
 import os
 import time
 
-from PySide6.QtCore import QByteArray, QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QUrl, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from collections import ChainMap
+
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QUrl, QVariantAnimation, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickWidgets import QQuickWidget
-from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QFrame, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout,
-                               QLabel, QPushButton, QSlider, QStackedWidget, QVBoxLayout, QWidget)
+                               QLabel, QPushButton, QScrollArea, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import pointer
 from .draw import INK
 from .engine import Cat
 from .home import Home, furnish
-from .settings import CAST, HERE, Furniture, FxItem, app_icon, place
+from .maker import Maker
+from .settings import CAST, DEFAULT, DRAFT, HERE, OWN, PRESETS, Furniture, FxItem, app_icon, look, place
+from .widgets import AMBER, TEAL, icon, label
 from .yarn import Yarn
 
-TEAL, AMBER = "#2f9c95", "#f2a65a"
 DARK = dict(bg="#16211f", rail="#111a18", card="#1d2a27", fg="#edf3ef", dim="#9aaba6", btn="#263531", hov="#2f403b", line="#33443f", sel="#263531")
 LIGHT = dict(bg="#f6f8f4", rail="#eaf0eb", card="#ffffff", fg="#22302d", dim="#5d6e68", btn="#e9efea", hov="#dde7e0", line="#d3ded7", sel="#ffffff")
 STYLE = """
@@ -48,6 +50,13 @@ QPushButton#seg {{ background:transparent; border-radius:8px; min-height:26px; p
 QPushButton#seg:hover {{ background:{hov}; }}
 QPushButton#seg:checked {{ background:#17807e; color:white; font-weight:600; }}
 QPushButton#seg:focus {{ border-color:{amber}; }}
+QScrollArea, QScrollArea > QWidget > QWidget {{ background:transparent; }}
+QLineEdit, QComboBox {{ color:{fg}; background:{btn}; border:2px solid transparent; border-radius:10px; padding:0 10px; min-height:32px; font-size:14px; selection-background-color:#17807e; selection-color:white; }}
+QLineEdit:focus, QComboBox:focus {{ border-color:{teal}; }}
+QComboBox:hover {{ background:{hov}; }}
+QComboBox::drop-down {{ border:0; width:26px; }}
+QComboBox::down-arrow {{ image:url({arrow}); width:14px; height:14px; }}
+QComboBox QAbstractItemView {{ color:{fg}; background:{card}; border:1px solid {line}; padding:4px; selection-background-color:#17807e; selection-color:white; outline:0; }}
 QSlider {{ background:transparent; }}
 QSlider::groove:horizontal {{ height:6px; background:{line}; border-radius:3px; }}
 QSlider::sub-page:horizontal {{ background:{teal}; border-radius:3px; }}
@@ -68,32 +77,13 @@ HANDS = (("Left click", "left paw"), ("Right click", "right paw"), ("Middle clic
          ("Hold", "pins it down"), ("Hold and drag", "hangs on"), ("Wiggle it", "purrs"), ("Shake it hard", "falls over"))
 
 
-def icon(name, colour):
-    with open(os.path.join(HERE, "icons", "ui", name + ".svg"), encoding="utf-8") as f:
-        svg = QSvgRenderer(QByteArray(f.read().replace("currentColor", colour).encode()))
-    pic = QPixmap(60, 60)
-    pic.fill(Qt.transparent)
-    qp = QPainter(pic)
-    svg.render(qp)
-    qp.end()
-    return QIcon(pic)
-
-
-def label(text, name=None, wrap=False):
-    out = QLabel(text)
-    if name:
-        out.setObjectName(name)
-    out.setWordWrap(wrap)
-    return out
-
-
 class Stage(QQuickWidget):
     """A live cat that follows the mouse inside the window. In the home section it shows its life on the taskbar."""
     BAR = 34
 
     def __init__(self, st):
         super().__init__()
-        self.st = st
+        self.st = st = ChainMap({}, st)          # may show another cat than the one on the desktop
         self.setFixedHeight(264)
         self.setMouseTracking(True)
         self.setResizeMode(QQuickWidget.SizeRootObjectToView)
@@ -109,6 +99,46 @@ class Stage(QQuickWidget):
         self.timer = QTimer(self, timerType=Qt.PreciseTimer)
         self.timer.setInterval(16)
         self.timer.timeout.connect(self.tick)
+
+    def show_coat(self, coat=None):
+        """Another cat than the chosen one, or the chosen one again."""
+        self.st.maps[0].clear()
+        if coat:
+            self.st.maps[0]["coat"] = coat
+
+    def portrait(self, coat, path, side=256):
+        """Draws a cat for the row of characters and saves it. Two backgrounds, black and white, give away what is transparent."""
+        root, dpr = self.rootObject(), self.devicePixelRatioF()
+        c = Cat()
+        c.nap_after, c.scale = 1e9, 2.4
+        c.lock = .95
+        for _ in range(60):
+            c.next_fidget = 9
+            c.update(1 / 60, (0, 0), 0)
+        hidden = [i for i in (self.fx, *self.room.items.values()) if i.isVisible()]
+        for i in hidden:
+            i.setVisible(False)
+        x, y = self.width() / 2 - 2.4 * 6.3, self.height() / 2 + 2.4 * 37
+        place(self.item, self.fx, c, coat, x, y, dpr)
+        self.fx.setVisible(False)
+        shots = []
+        for paper in ("#000000", "#ffffff"):
+            root.setProperty("paper", QColor(paper))
+            img = self.grabFramebuffer().convertToFormat(QImage.Format_RGB32)
+            k = img.height() / self.height()
+            box = QRectF(self.width() / 2 - 60, self.height() / 2 - 60, 120, 120)
+            shots.append(img.copy(round(box.x() * k), round(box.y() * k), round(120 * k), round(120 * k)))
+        root.setProperty("paper", QColor(0, 0, 0, 0))
+        for i in hidden:
+            i.setVisible(True)
+        dark, white = shots
+        out = QImage(dark.size(), QImage.Format_ARGB32)
+        for py in range(out.height()):
+            for px in range(out.width()):
+                p, q = dark.pixelColor(px, py), white.pixelColor(px, py)
+                a = max(0, min(255, 255 - (q.green() - p.green())))
+                out.setPixelColor(px, py, QColor(*(min(255, round(v * 255 / a)) for v in (p.red(), p.green(), p.blue())), a) if a else QColor(0, 0, 0, 0))
+        out.scaled(side, side, Qt.KeepAspectRatio, Qt.SmoothTransformation).save(path)
 
     def show_home(self, on):
         if on != self.at_home:
@@ -131,7 +161,7 @@ class Stage(QQuickWidget):
         dt, self.last = now - self.last, now
         c = self.cat
         c.nap_after = self.st["nap"]
-        want = 1.0 if self.at_home else 1.75 * (self.st["size"] / 100) ** .35
+        want = 1.0 if self.at_home else 2.35 if self.st["coat"] == DRAFT else 1.75 * (self.st["size"] / 100) ** .35
         c.scale += (want - c.scale) * min(1.0, dt * 7)
         if self.at_home and c.x is not None and self.width() > 300:
             spots = furnish(0, self.width(), self.height() - self.BAR, self.st["home_at"] / 100, c.scale)
@@ -139,7 +169,9 @@ class Stage(QQuickWidget):
                 c.send_home(Home(*spots))
             else:
                 c.home.fit(*spots)
-        rest = (self.width() / 2 + 40, self.height() * .8)
+        rest = (self.width() / 2 + 40, self.height() * (.9 if self.st["coat"] == DRAFT else .8))
+        # nobody plays with it: it shows its face, larger while it is being made
+        c.lock = 1.12 if self.cur is None and not self.at_home and not c.home and not c.ball and not c.action else None
         c.update(dt, self.cur or rest, self.buttons)
         c.sounds = []
         place(self.item, self.fx, c, self.st["coat"], c.x, c.y, self.devicePixelRatioF())
@@ -166,26 +198,36 @@ class Stage(QQuickWidget):
 
 
 class Swatch(QAbstractButton):
+    """One cat to pick: its face, or a disc in its colours while there is no picture of it."""
+
     def __init__(self, name):
-        super().__init__(checkable=True, autoExclusive=True)
+        super().__init__(checkable=True, autoExclusive=False)
         self.name = name
-        self.setFixedSize(46, 46)
+        self.setFixedSize(48, 48)
         self.setToolTip(CAST[name]["name"])
         self.setAccessibleName(CAST[name]["name"])
         self.setCursor(Qt.PointingHandCursor)
+        folder = os.path.join(HERE, "icons") if name in PRESETS else OWN
+        pic = QPixmap(os.path.join(folder, name + ".png"))
+        self.face = pic.copy(pic.width() * 30 // 256, 0, pic.width() * 196 // 256, pic.height() * 196 // 256) if not pic.isNull() else pic
 
     def paintEvent(self, e):
         qp = QPainter(self)
-        qp.setRenderHint(QPainter.Antialiasing)
-        c = CAST[self.name]["colors"]
-        if self.isChecked() or self.hasFocus() or self.underMouse():
-            qp.setPen(QPen(QColor(TEAL if self.isChecked() or self.hasFocus() else "#7f918b"), 3 if self.isChecked() else 1.5))
-            qp.drawEllipse(QPointF(23, 23), 20.5, 20.5)
+        qp.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        c, mid = CAST[self.name]["colors"], QPointF(24, 24)
+        lit = self.isChecked() or self.hasFocus()
+        if lit or self.underMouse():
+            qp.setPen(QPen(QColor(TEAL if lit else "#7f918b"), 3 if self.isChecked() else 1.5))
+            qp.drawEllipse(mid, 22, 22)
         disc = QPainterPath()
-        disc.addEllipse(QPointF(23, 23), 15, 15)
+        disc.addEllipse(mid, 18, 18)
         qp.setClipPath(disc)
-        qp.fillRect(self.rect(), QColor(c["fur"]))
-        qp.fillRect(QRectF(0, 27, 46, 5), QColor(c["collar"]))
+        if self.face.isNull():
+            qp.fillRect(self.rect(), QColor(c["fur"]))
+            qp.fillRect(QRectF(0, 28, 48, 5), QColor(c["collar"]))
+        else:
+            qp.fillRect(self.rect(), QColor(c["stage"]))
+            qp.drawPixmap(QRectF(6, 7, 36, 36), self.face, QRectF(self.face.rect()))
         qp.setClipping(False)
         qp.setPen(QPen(INK, 1.4))
         qp.drawPath(disc)
@@ -270,7 +312,12 @@ class SettingsWindow(QWidget):
         self.warn.hide()
         main.addWidget(self.warn)
         self.pages = QStackedWidget()
-        for page in (self._cat(), self._mouse(), self._sound(), self._home(), self._general()):
+        self.making = False                      # the cat maker takes the place of the cat page
+        self.maker = Maker(self.stage.portrait)
+        self.maker.finished.connect(self.made)
+        self.maker.deleted.connect(self.gone)
+        self.icons += [(self.maker.dice, lambda: "dices"), (self.maker.share, lambda: "share-2"), (self.maker.bin, lambda: "trash-2")]
+        for page in (self._cat(), self._mouse(), self._sound(), self._home(), self._general(), self.maker):
             self.pages.addWidget(page)
         main.addWidget(self.pages, 1)
         row.addLayout(main, 1)
@@ -338,6 +385,9 @@ class SettingsWindow(QWidget):
     def open(self, i):
         self.nav.button(i).setChecked(True)
         self.stage.show_home(i == 3)
+        self.stage.show_coat(DRAFT if i == 0 and self.making else None)
+        if i == 0 and self.making:
+            i = 5
         if i == self.pages.currentIndex():
             return
         self.pages.setCurrentIndex(i)
@@ -375,23 +425,108 @@ class SettingsWindow(QWidget):
     def _cat(self):
         page, col = self._page("Cat")
         card = self._card(col)
-        line = QHBoxLayout()
-        line.setSpacing(4)
-        for name in CAST:
-            s = Swatch(name)
-            s.setChecked(name == self.st["coat"])
-            s.clicked.connect(lambda _=False, n=name: self.set("coat", n))
-            line.addWidget(s)
-        line.addStretch()
-        card.addLayout(line)
+        self.coats = QButtonGroup(self)
+        self.coats.idClicked.connect(lambda i: self.set("coat", self.coats.button(i).name))
+        self.rows = []
+        for own in (False, True):                # the cats of the house, then yours
+            line = QHBoxLayout()
+            line.setSpacing(3)
+            self.rows.append(line)
+            if own:
+                strip = QWidget()
+                line.setContentsMargins(0, 0, 0, 0)
+                strip.setLayout(line)
+                self.shelf = QScrollArea()
+                self.shelf.setWidgetResizable(True)
+                self.shelf.setFrameShape(QFrame.NoFrame)
+                self.shelf.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+                self.shelf.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+                self.shelf.setFixedHeight(50)
+                self.shelf.setWidget(strip)
+                self.shelf.wheelEvent = lambda e: self.shelf.horizontalScrollBar().setValue(
+                    self.shelf.horizontalScrollBar().value() - (e.angleDelta().y() or e.angleDelta().x()) // 2)
+                more = QHBoxLayout()
+                more.setSpacing(8)
+                more.addWidget(self.shelf, 1)
+                self.change = QPushButton(" Edit")
+                self.change.clicked.connect(lambda: self.make(True))
+                more.addWidget(self.change)
+                b = QPushButton(" Make your own")
+                b.clicked.connect(lambda: self.make(False))
+                self.icons += [(self.change, lambda: "pencil"), (b, lambda: "plus")]
+                more.addWidget(b)
+                card.addLayout(more)
+            else:
+                card.addLayout(line)
         self.who = label("", "note")
         card.addWidget(self.who)
+        self.line_up()
         card = self._card(col)
         self._slider(card, "size", "Size", 50, 220, "%")
         self._slider(card, "gap", "Distance to the cursor", 0, 250, "%")
         self._slider(card, "nap", "Falls asleep after", 4, 90, " s")
         col.addStretch()
         return page
+
+    def line_up(self):
+        """Puts out one button for every cat; called again after one was made, changed or deleted."""
+        for b in self.coats.buttons():
+            self.coats.removeButton(b)
+        for own, line in enumerate(self.rows):
+            while line.count():
+                thing = line.takeAt(0).widget()
+                if thing:
+                    thing.hide()
+                    thing.deleteLater()
+            for name in CAST:
+                if name != DRAFT and (name not in PRESETS) == bool(own):
+                    s = Swatch(name)
+                    s.setChecked(name == self.st["coat"])
+                    self.coats.addButton(s)
+                    line.addWidget(s)
+                    if s.isChecked() and own:
+                        QTimer.singleShot(0, s, lambda s=s: self.shelf.ensureWidgetVisible(s))
+            if own and not line.count():
+                line.addWidget(label("Your own cats will sit here.", "note"))
+            line.addStretch()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        QTimer.singleShot(700, self, self.missing_faces)
+
+    def missing_faces(self):
+        """Files that were dropped into the folder by hand have no picture yet."""
+        lost = [n for n in CAST if n not in PRESETS and n != DRAFT and not os.path.exists(os.path.join(OWN, n + ".png"))]
+        if lost and self.stage.isVisible():
+            for n in lost:
+                self.stage.portrait(n, os.path.join(OWN, n + ".png"))
+            self.line_up()
+
+    # -- the cat maker ---------------------------------------------------------------
+    def make(self, edit):
+        self.maker.begin(self.st["coat"], edit and self.st["coat"] not in PRESETS)
+        self.making = True
+        self.stage.show_coat(DRAFT)
+        self.open(0)
+        self.maker.name.setFocus()
+
+    def made(self, coat):
+        """The maker is done; coat is the cat it saved, or empty."""
+        self.making = False
+        self.stage.show_coat()
+        self.open(0)
+        if coat:
+            self.st["coat"] = coat
+            self.line_up()
+            self.refresh("coat")
+            self.changed.emit("coat")
+
+    def gone(self, coat):
+        """The cat called coat was deleted."""
+        if self.st["coat"] == coat:
+            self.st["coat"] = DEFAULT
+        CAST.pop(coat, None)
+        self.made(self.st["coat"])
 
     def _mouse(self):
         page, col = self._page("Mouse")
@@ -584,12 +719,16 @@ class SettingsWindow(QWidget):
         st = self.st
         c = DARK if st["dark"] else LIGHT
         if key in (None, "dark"):
-            self.setStyleSheet(STYLE.format(teal=TEAL, amber=AMBER, warn="#e9975a" if st["dark"] else "#a34f12", **c))
+            self.setStyleSheet(STYLE.format(teal=TEAL, amber=AMBER, warn="#e9975a" if st["dark"] else "#a34f12", **c,
+                                            arrow=os.path.join(HERE, "icons", "ui", f"chevron-{'dark' if st['dark'] else 'light'}.svg").replace("\\", "/")))
             self.bar.setStyleSheet(f"background:{c['line']};")
             self.stage.rootObject().setProperty("dark", st["dark"])
             self.stage.setClearColor(QColor(c["bg"]))
             for s in self.switches.values():
                 s.colours = c
+                s.update()
+            for s in self.maker.wells.values():
+                s.fg = c["fg"]
                 s.update()
         if key in (None, "dark", "paused"):
             for b, pic, *tip in self.icons:
@@ -599,10 +738,13 @@ class SettingsWindow(QWidget):
                     b.setToolTip(tip[0]())
                     b.setAccessibleName(tip[0]())
         if key in (None, "coat"):
-            who = CAST[st["coat"]]
+            who = look(st["coat"])
             self.who.setText(f"<b>{who['name']}</b>&nbsp; {who['motto']}")
+            self.change.setVisible(st["coat"] not in PRESETS)
+            for b in self.coats.buttons():
+                b.setChecked(b.name == st["coat"])
         if key in (None, "home", "paused"):
-            self.home.setText("Call it back" if st["home"] else "Send it home")
+            self.home.setText(" Call it back" if st["home"] else " Send it home")
             self.home.setIcon(icon("mouse-pointer-2" if st["home"] else "house", "#ffffff"))
             self.home.setToolTip(self.host.shortcut or "")
             self.home.setEnabled(not st["paused"])

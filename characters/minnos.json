@@ -1,0 +1,24 @@
+{
+  "name": "Minnoş",
+  "motto": "A Van cat. Swims, and tells everyone.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#fbf7f0",
+    "shade": "#ddd2c4",
+    "belly": "#ffffff",
+    "mark": "#c97a3e",
+    "collar": "#3f7fbf",
+    "eyes": "#3f9be6",
+    "stage": "#2f6ba8",
+    "eyes2": "#e2a02c"
+  },
+  "shape": {
+    "tail_fluff": 0.55
+  },
+  "pattern": {
+    "stripes": 0,
+    "crown": 1,
+    "rings": 0.6,
+    "tail_tip": "mark"
+  }
+}

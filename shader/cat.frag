@@ -20,6 +20,8 @@ layout(std140, binding = 0) uniform buf {
     vec4 shape;      // head, ear length, ear width, tail length
     vec4 pat;        // stripes, spots, mask, socks
     vec4 pat2;       // rings, tail tip (0 none, 1 mark, 2 belly), melt, samples
+    vec4 pat3;       // patches, crown, points, free
+    vec4 patch2; vec4 eye2;      // second patch colour, colour of the other eye
 };
 
 vec4 A[24];
@@ -130,6 +132,15 @@ float penWidth(vec2 n, vec3 p) {
     return misc.w * (0.6 + 1.0 * dir * dir + 0.3 * live) * (1.0 - 0.22 * misc.z);
 }
 
+// Big irregular patches of two colours, as on a calico. The field is the difference between the two nearest of a few centres.
+vec3 patches(vec3 v, vec3 c, float amount) {
+    vec3 w = v + 1.6 * vec3(sin(v.y * 0.42 + 1.0), sin(v.z * 0.38 + 2.0), sin(v.x * 0.45));
+    float one = min(length((w - vec3(-9.0, 7.0, 7.0)) / vec3(1.0, 1.1, 1.0)) - 8.0, length(w - vec3(9.0, 5.0, -9.0)) - 7.0);
+    float two = min(length(w - vec3(4.0, 9.0, 8.0)) - 6.0, length(w - vec3(-12.0, 6.0, -8.0)) - 7.4);
+    c = mix(c, mark.rgb, band(one + 7.0 * (1.0 - amount), 0.0));
+    return mix(c, patch2.rgb, band(two + 7.0 * (1.0 - amount), 0.0));
+}
+
 vec3 paintFace(vec3 q, vec3 c) {
     float front = smoothstep(1.5, 4.0, q.x);
     float hl = head[2].x;                         // keep the glint on the same side of the screen
@@ -138,6 +149,16 @@ vec3 paintFace(vec3 q, vec3 c) {
         float z = float(i) * 4.0;
         float w = 1.15 * smoothstep(4.2, 9.0, q.y) * (1.0 - smoothstep(10.5, 13.0, q.y + abs(float(i)) * 1.2));
         c = mix(c, mark.rgb, band(abs(q.z - z * (0.75 + q.y * 0.03)), w) * step(0.05, w) * pat.x * smoothstep(-6.0, -3.0, q.x));
+    }
+    // patches over one eye each, or the two halves of a Van cat's cap
+    if (pat3.x > 0.01) {
+        float lump = 0.9 * sin(q.y * 0.7 + q.z * 0.5) + 0.7 * sin(q.x * 0.6 - q.z * 0.4);
+        c = mix(c, mark.rgb, band(length((q - vec3(2.0, 8.5, 8.5)) / vec3(1.35, 1.0, 1.0)) - 9.2 * pat3.x + lump, 0.0));
+        c = mix(c, patch2.rgb, band(length((q - vec3(-3.0, 9.5, -8.5)) / vec3(1.35, 1.0, 1.0)) - 8.4 * pat3.x + lump, 0.0));
+    }
+    if (pat3.y > 0.01) {
+        float cap = 5.4 - q.y + 0.16 * q.x + 0.5 * sin(abs(q.z) * 0.9) + 9.0 * (1.0 - pat3.y);
+        c = mix(c, mark.rgb, band(max(cap, 1.7 - abs(q.z)), 0.0));
     }
     // mask: a light face that narrows from the cheeks to the forehead
     if (pat.z > 0.01) {
@@ -148,9 +169,14 @@ vec3 paintFace(vec3 q, vec3 c) {
     // muzzle
     float mz = length((vec2(abs(q.z) - 2.4, q.y + 4.9)) / vec2(5.0, 4.3)) - 1.0;
     c = mix(c, light.rgb, band(mz * 4.2, 0.0) * front);
-    // cheeks
+    // points: the dark face of a Siamese, softest at the edge
+    if (pat3.z > 0.01) {
+        float pt = length((q - vec3(12.0, -2.6, 0.0)) / vec3(1.5, 1.0, 1.0));
+        c = mix(c, mark.rgb, (1.0 - smoothstep(5.0, 11.5, pt)) * 0.92 * pat3.z * smoothstep(-1.0, 3.0, q.x));
+    }
+    // cheeks: a blush, which nobody sees on dark fur
     float bl = length(vec2(abs(q.z) - 10.2, (q.y + 4.0) * 1.5));
-    c = mix(c, vec3(0.94, 0.47, 0.41), (1.0 - smoothstep(1.4, 3.4, bl)) * 0.5 * front);
+    c = mix(c, vec3(0.94, 0.47, 0.41), (1.0 - smoothstep(1.4, 3.4, bl)) * 0.5 * front * smoothstep(0.2, 0.55, dot(c, vec3(0.3, 0.59, 0.11))));
     // eyes
     vec2 e = vec2(abs(q.z) - 6.6, q.y - 0.4);
     float sgn = q.z < 0.0 ? -1.0 : 1.0;
@@ -163,7 +189,10 @@ vec3 paintFace(vec3 q, vec3 c) {
     vec2 er = vec2(2.75, 3.75 * max(open, 0.08)) * (1.0 + face.w * 0.25);
     float ed = (length(e / er) - 1.0) * min(er.x, er.y);
     float eyeA = band(ed, 0.0) * smoothstep(0.12, 0.34, open);
-    vec3 ec = mix(ink.rgb, eyec.rgb, band(length(e / er) * 3.0, 2.45));
+    vec3 iris = q.z < 0.0 ? eye2.rgb : eyec.rgb;
+    iris = mix(iris, min(iris * 1.25 + 0.06, vec3(1.0)), smoothstep(0.5, -2.6, e.y) * step(0.3, max(iris.r, max(iris.g, iris.b))));       // light gathers at the bottom
+    vec3 ec = mix(ink.rgb, iris, band(length(e / er) * 3.0, 2.52));
+    ec = mix(ec, ink.rgb, band(length((e + vec2(0.0, -0.25)) / (er * vec2(0.5 + face.w * 0.14, 0.64))) * 2.0 - 2.0, 0.0));                    // wide, friendly pupils
     vec2 g = vec2(e.x * sgn - hl * 0.95, e.y - 1.35 * open);
     ec = mix(ec, vec3(1.0), band(length(g), 1.15));
     ec = mix(ec, vec3(1.0), band(length(g + vec2(hl * 1.9, 2.5 * open)), 0.5) * 0.8);
@@ -221,14 +250,18 @@ vec3 material(vec3 p, vec3 n) {
             c = mix(c, mark.rgb, band(sp, 0.0) * (1.0 - headish) * smoothstep(-0.5, 1.0, min(leg, tail) - trunk));
         }
     }
+    if (pat3.x > 0.01) c = mix(c, patches(pb, c, pat3.x), (1.0 - headish) * (1.0 - belly) * smoothstep(-0.5, 1.0, min(leg, tail) - trunk));
     // tail rings and tip
     if (tail < trunk && tail < leg && tail < skull) {
         float len = 47.0 * shape.w;
+        c = mix(c, mark.rgb, max(band((0.16 - gAlong) * len, 0.0) * step(0.5, pat3.y), smoothstep(0.02, 0.4, gAlong) * pat3.z));      // Van and Siamese tails
+        if (pat3.x > 0.01) c = mix(c, gAlong < 0.5 ? patch2.rgb : mark.rgb, band((0.26 - gAlong) * len, 0.0));
         float ring = band(abs(gAlong - 0.6) * len, 1.5) + band(abs(gAlong - 0.42) * len, 1.4);
         c = mix(c, mark.rgb, clamp(ring, 0.0, 1.0) * pat2.x);
         c = mix(c, pat2.y > 1.5 ? light.rgb : mark.rgb, band((0.76 - gAlong) * len, 0.0) * step(0.5, pat2.y));
     }
-    // socks
+    // points on the legs, then socks
+    c = mix(c, mark.rgb, smoothstep(5.0, 0.5, paw) * step(min(leg, paw), min(trunk, min(skull, tail)) + 0.6) * 0.92 * pat3.z);
     c = mix(c, light.rgb, smoothstep(0.5, -0.1, paw - 0.05) * step(paw, min(trunk, min(skull, tail)) + 0.6) * pat.w);
 
     // collar
@@ -241,7 +274,9 @@ vec3 material(vec3 p, vec3 n) {
 
     if (headish > 0.01) {
         vec3 q = toHead(p);
-        vec3 h = ears < skull - 0.3 ? c : paintFace(q, fur.rgb);
+        vec3 lug = q.z > 0.0 ? mark.rgb : patch2.rgb;              // ears take the colour of the cap, patch or points they stand on
+        vec3 h = ears < skull - 0.3 ? mix(c, pat3.x > 0.01 ? lug : mark.rgb, max(step(0.35, pat3.x), max(step(0.5, pat3.y), pat3.z)))
+                                    : paintFace(q, fur.rgb);
         vec3 nh = vec3(dot(n, head[0].xyz), dot(n, head[1].xyz), dot(n, head[2].xyz));
         float et = (q.y - 7.0) / (11.6 * shape.y);                 // 0..1 along the ear
         float lat = abs(abs(q.z) - 8.2 - et * 3.1);

@@ -1,0 +1,17 @@
+{
+  "name": "Gümüş",
+  "motto": "You never hear her arrive.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#b9bec4",
+    "shade": "#979da6",
+    "belly": "#f1f2f3",
+    "mark": "#565c66",
+    "collar": "#c0392b",
+    "eyes": "#8dbb58",
+    "stage": "#7d2f3a"
+  },
+  "pattern": {
+    "rings": 1
+  }
+}

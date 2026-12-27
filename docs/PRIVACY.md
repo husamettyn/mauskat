@@ -15,6 +15,6 @@ How scrolling is seen: Windows sends a copy through Raw Input; macOS through an 
 
 The dot cursor reads nothing extra. Mauskat writes its cursor files next to its settings or in your icon folder, switches your cursor setting to them, and notes the previous setting so that it can put it back.
 
-Your settings are kept in one small file: `~/.config/mauskat` on Linux, `%APPDATA%\mauskat` on Windows, `~/Library/Application Support/mauskat` on macOS.
+Your settings are kept in one small file: `~/.config/mauskat` on Linux, `%APPDATA%\mauskat` on Windows, `~/Library/Application Support/mauskat` on macOS. Cats you make yourself are saved in the `characters` folder next to it. **Share on GitHub** opens your browser with that one cat filled in; nothing is sent before you submit it there.
 
 The website has no cookies and no trackers. It is hosted by GitHub Pages, which logs visits under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).

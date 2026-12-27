@@ -1,0 +1,25 @@
+{
+  "name": "Duman",
+  "motto": "Sleeps on warm laptops.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#7f8794",
+    "shade": "#676f7c",
+    "belly": "#9aa1ad",
+    "mark": "#5f6673",
+    "collar": "#f0b429",
+    "eyes": "#e0a030",
+    "stage": "#e0a21c"
+  },
+  "shape": {
+    "head": 1.08,
+    "body": 1.14,
+    "ear_length": 0.86,
+    "tail_width": 1.15
+  },
+  "pattern": {
+    "stripes": 0,
+    "socks": 0,
+    "tail_tip": "none"
+  }
+}

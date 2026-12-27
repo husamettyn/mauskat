@@ -1,4 +1,4 @@
-"""Apricot's behaviour and motion physics. No Qt dependency, tested on its own.
+"""The cat's behaviour and motion physics. No Qt dependency, tested on its own.
 
 Local axes: x forward, y up, z sideways. Unit: the cat is about 60 units tall.
 Facing angle (psi): 0 right, pi/2 toward the viewer, pi left, -pi/2 away from the viewer.

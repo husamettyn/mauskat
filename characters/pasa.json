@@ -1,0 +1,23 @@
+{
+  "name": "Paşa",
+  "motto": "Always dressed for dinner.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#3f3e46",
+    "shade": "#2c2b32",
+    "belly": "#fbf8f3",
+    "mark": "#2c2b32",
+    "collar": "#c8323c",
+    "eyes": "#9fbf45",
+    "stage": "#8c2a3a"
+  },
+  "shape": {
+    "body": 1.1
+  },
+  "pattern": {
+    "stripes": 0,
+    "mask": 0.62,
+    "socks": 1,
+    "tail_tip": "belly"
+  }
+}

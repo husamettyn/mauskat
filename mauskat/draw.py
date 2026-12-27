@@ -40,13 +40,15 @@ def push(item, cat, who, pixels):
     item.setProperty("misc", QVector4D(cat.t % 1000, cat.dizzy.x, cat.run.x, pen))
     item.setProperty("ground", feet(cat))
     item.setProperty("unit", 2 * EXTENT / max(pixels, 1))
-    if item.property("coatName") != who["slug"]:
-        for key, col in (("fur", "fur"), ("shade", "shade"), ("light", "belly"), ("mark", "mark"), ("collar", "collar"), ("eyec", "eyes")):
+    name = f"{who['slug']} {who.get('rev', 0)}"               # rev counts the changes made in the cat maker
+    if item.property("coatName") != name:
+        for key, col in (("fur", "fur"), ("shade", "shade"), ("light", "belly"), ("mark", "mark"), ("collar", "collar"), ("eyec", "eyes"),
+                         ("patch2", "patch"), ("eye2", "eyes2")):
             item.setProperty(key, QColor(who["colors"][col]))
         for key, v in uniforms(who).items():
             item.setProperty(key, QVector4D(*v))
         item.setProperty("ink", INK)
-        item.setProperty("coatName", who["slug"])
+        item.setProperty("coatName", name)
     return g
 
 

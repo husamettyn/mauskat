@@ -1,0 +1,20 @@
+{
+  "name": "Fındık",
+  "motto": "Knows every shopkeeper on the street.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#a5835f",
+    "shade": "#866746",
+    "belly": "#ead9be",
+    "mark": "#4f3a29",
+    "collar": "#c8553d",
+    "eyes": "#a9b84a",
+    "stage": "#2f6b52"
+  },
+  "shape": {
+    "body": 1.06
+  },
+  "pattern": {
+    "rings": 1
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "Sütlaç",
+  "motto": "Has notes on dinner. Reads them aloud.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#ecdcc4",
+    "shade": "#cdb798",
+    "belly": "#f8efe0",
+    "mark": "#5a4136",
+    "collar": "#7cc6c3",
+    "eyes": "#3a93e8",
+    "stage": "#3b7f8c"
+  },
+  "shape": {
+    "body": 0.92,
+    "head": 0.97,
+    "ear_length": 1.14,
+    "ear_width": 1.08,
+    "tail_width": 0.86
+  },
+  "pattern": {
+    "stripes": 0,
+    "socks": 0,
+    "points": 1
+  }
+}

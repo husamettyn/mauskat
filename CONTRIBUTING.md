@@ -4,6 +4,10 @@ The easiest contribution is the one we want most: **your own cat**. One small fi
 
 ## Add a character
 
+### In Mauskat itself
+
+Open the settings, choose **Cat > Make your own** and save it. The cat lives on your computer. If you want everybody to have it, press **Share on GitHub**: your browser opens with the file filled in, then follow step 3 below.
+
 ### In the browser, without git
 
 1. Design it in the [studio](https://husamettyn.github.io/mauskat/#studio).
@@ -18,7 +22,7 @@ A check runs within a few minutes. It tests the fields and attaches a picture of
 git clone https://github.com/YOUR-NAME/mauskat               # fork the project first
 cd mauskat
 git checkout -b character/clementine
-cp characters/apricot.json characters/clementine.json           # edit it
+cp characters/tekir.json characters/clementine.json           # edit it
 python3 tests/test_characters.py characters/clementine.json     # check it
 git add characters/clementine.json
 git commit -m "Character: Clementine"
@@ -36,7 +40,7 @@ Then open the pull request from the link GitHub prints. To try your cat first, p
   "author": "your-github-name",
   "colors": {
     "fur": "#c9764a", "shade": "#ad5d36", "belly": "#ffe9d2", "mark": "#7d3a22",
-    "collar": "#3aa39a", "eyes": "#3b2620", "stage": "#2c4a7c"
+    "collar": "#3aa39a", "eyes": "#d9c04a", "stage": "#2c4a7c"
   },
   "shape": { "ear_length": 1.1, "tail_fluff": 0.7 },
   "pattern": { "mask": 0.8, "tail_tip": "belly" }
@@ -49,8 +53,10 @@ The file name is the short name: lowercase letters, digits and dashes (`clementi
 |---|---|
 | `fur`, `shade` | Body, and the side of it that lies in shadow |
 | `belly` | Belly, muzzle, socks, face mask |
-| `mark` | Stripes, spots, tail rings |
-| `collar`, `eyes` | Collar and pupils |
+| `mark` | Stripes, spots, tail rings, Van cap, Siamese points |
+| `patch` | Optional. Second colour of the patches, as on a calico. Same as `mark` when left out |
+| `collar`, `eyes` | Collar and irises |
+| `eyes2` | Optional. The other eye, for odd-eyed cats |
 | `stage` | Background on the website. Must stand apart from the fur |
 
 | `shape` | Default | Range | What it does |
@@ -68,11 +74,13 @@ The file name is the short name: lowercase letters, digits and dashes (`clementi
 |---|---|---|
 | `stripes`, `socks` | 1 | 0 to 1 |
 | `spots`, `mask`, `rings` | 0 | 0 to 1 |
+| `patches`, `crown`, `points` | 0 | 0 to 1. Calico patches, the cap of a Van cat, the dark face and legs of a Siamese |
 | `tail_tip` | `"mark"` | `"none"`, `"mark"`, `"belly"` |
 
 ### What gets merged
 
 - **It has to be original.** No characters from films, series, games, comics or brands, and nothing recognisable as one by colour and name. No characters aimed at a real person.
+- It looks like a cat you could meet: coats and eyes in colours real cats have. Collars may be any colour.
 - Name and motto are fine to read out loud in any company.
 - One character per pull request. Ask the author before changing somebody else's.
 - By opening the pull request you confirm that the file is yours and that it may be published under the MIT licence. Your name stays under your cat.

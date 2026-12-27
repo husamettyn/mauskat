@@ -45,7 +45,7 @@ def numbers(cat, shape):
 @unittest.skipUnless(shutil.which("node"), "node not found")
 class Parity(unittest.TestCase):
     def test_same_cat(self):
-        shape = load_all()["cotton"]["shape"]
+        shape = load_all()["pamuk"]["shape"]
         cat, rows, x, y = Cat(), [], 400, 300
         cat.rng, cat.nap_after = Flat(), 5
         for n, dx, dy, b in PLAN:

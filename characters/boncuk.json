@@ -1,0 +1,20 @@
+{
+  "name": "Boncuk",
+  "motto": "Wears three colours, picks none.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#fbf5ea",
+    "shade": "#dccfbd",
+    "belly": "#ffffff",
+    "mark": "#e2914a",
+    "collar": "#2f9c95",
+    "eyes": "#86a944",
+    "stage": "#2b6f73",
+    "patch": "#45393a"
+  },
+  "pattern": {
+    "stripes": 0,
+    "patches": 1,
+    "tail_tip": "mark"
+  }
+}

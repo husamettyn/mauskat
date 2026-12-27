@@ -1,14 +1,17 @@
 {
-  "name": "Apricot",
+  "name": "Tekir",
   "motto": "Thinks everything on the floor is a toy.",
   "author": "husamettyn",
   "colors": {
-    "fur": "#f2a65a",
-    "shade": "#dd8a43",
+    "fur": "#eda257",
+    "shade": "#d4843f",
     "belly": "#fdeacb",
-    "mark": "#c96f2c",
+    "mark": "#bf6a2c",
     "collar": "#17807e",
-    "eyes": "#3b2620",
+    "eyes": "#8fae3f",
     "stage": "#14706e"
+  },
+  "pattern": {
+    "rings": 1
   }
 }

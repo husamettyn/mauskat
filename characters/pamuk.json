@@ -1,0 +1,23 @@
+{
+  "name": "Pamuk",
+  "motto": "Sheds on black clothes only.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#f7f3ee",
+    "shade": "#d8d0ca",
+    "belly": "#ffffff",
+    "mark": "#d8d0ca",
+    "collar": "#d64f73",
+    "eyes": "#3f9be6",
+    "stage": "#b83f62"
+  },
+  "shape": {
+    "tail_fluff": 1,
+    "tail_width": 1.1,
+    "head": 1.03
+  },
+  "pattern": {
+    "stripes": 0,
+    "tail_tip": "none"
+  }
+}

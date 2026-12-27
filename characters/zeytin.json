@@ -1,0 +1,23 @@
+{
+  "name": "Zeytin",
+  "motto": "Only the eyes are home at night.",
+  "author": "husamettyn",
+  "colors": {
+    "fur": "#3d3b42",
+    "shade": "#2b2a30",
+    "belly": "#55525b",
+    "mark": "#2b2a30",
+    "collar": "#d64f43",
+    "eyes": "#c9c23a",
+    "stage": "#c79a3b"
+  },
+  "shape": {
+    "body": 0.94,
+    "ear_length": 1.06
+  },
+  "pattern": {
+    "stripes": 0,
+    "socks": 0,
+    "tail_tip": "none"
+  }
+}

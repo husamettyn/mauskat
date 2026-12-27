@@ -1,4 +1,4 @@
-"""Test studio that draws Apricot frame by frame with the real shader (needs a Wayland session).
+"""Test studio that draws Tekir frame by frame with the real shader (needs a Wayland session).
 
 python3 tests/studio.py sheet out.png | turn out.png | film out.mp4 | icons folder
 """
@@ -93,7 +93,7 @@ def groom():
     return run(1.2, c)
 
 
-def sheet(path, cells, cols=6, cell=250, scale=2.0, coats=("apricot",)):
+def sheet(path, cells, cols=6, cell=250, scale=2.0, coats=("tekir",)):
     rows = (len(cells) + cols - 1) // cols
     st = Studio(cols * cell, rows * cell)
     for i, (_, cat) in enumerate(cells):
@@ -104,7 +104,7 @@ def sheet(path, cells, cols=6, cell=250, scale=2.0, coats=("apricot",)):
         qp.save()
         qp.translate((i % cols + .5) * cell, (i // cols + .8) * cell)
         qp.scale(scale, scale)
-        paint_particles(qp, cat, CAST["apricot"])
+        paint_particles(qp, cat, CAST["tekir"])
         if hasattr(cat, "marker"):
             qp.translate(*cat.marker)
             qp.scale(1 / scale, 1 / scale)
@@ -187,6 +187,11 @@ def cast():
     return [(CAST[k]["name"], c) for k in CAST for c in (facing(.8), facing(math.pi / 2), facing(-2.2), run(1, None, (13, 0)))]
 
 
+def faces():
+    """Every character up close: from the front, and its back while it looks aside."""
+    return [(CAST[k]["name"], c) for k in CAST for c in (facing(1.15), facing(-1.0))]
+
+
 def preview(path, files):
     """PR preview: draws the given character files on their own stage colour in six poses."""
     from mauskat.characters import load
@@ -265,14 +270,14 @@ def leap_film(path, w=1120, h=630, scale=2.6):
     for x, y in track:
         cat.next_fidget = 9
         cat.update(DT, (x, y), 0)
-        st.put(it, cat, "apricot", cat.x, cat.y, scale)
+        st.put(it, cat, "tekir", cat.x, cat.y, scale)
         img = st.grab()
         qp = QPainter(img)
         qp.setRenderHint(QPainter.Antialiasing)
         qp.save()
         qp.translate(cat.x, cat.y)
         qp.scale(scale, scale)
-        paint_particles(qp, cat, CAST["apricot"])
+        paint_particles(qp, cat, CAST["tekir"])
         qp.restore()
         draw_dot(qp, x, y)
         qp.end()
@@ -302,7 +307,7 @@ def pivot_film(path, w=960, h=540, scale=3.0):
         x, y = ox + dx * scale, oy + dy * scale
         cat.next_fidget = 9
         cat.update(DT, (x, y), 0)
-        st.put(it, cat, "apricot", cat.x, cat.y, scale)
+        st.put(it, cat, "tekir", cat.x, cat.y, scale)
         img = st.grab()
         qp = QPainter(img)
         qp.setRenderHint(QPainter.Antialiasing)
@@ -448,14 +453,14 @@ def pops(folder, first="0", count="2", seconds="20"):
     worst = []
     for seed in range(int(first), int(first) + int(count)):
         st = Studio(size, size, "#cfe6df")
-        it, room = st.item(), Furniture(st.win.contentItem(), dict(Settings(), coat="apricot"))
+        it, room = st.item(), Furniture(st.win.contentItem(), dict(Settings(), coat="tekir"))
         frames, diffs = [], []
 
         class Eye(smooth.Watch):
             def step(self, cursor, buttons=0, dt=1 / hz):
                 super().step(cursor, buttons, dt)
                 c = self.c
-                st.put(it, c, "apricot", size / 2, size * .72, c.scale)
+                st.put(it, c, "tekir", size / 2, size * .72, c.scale)
                 it.setVisible(True)
                 room.put(c, it, c.x - size / 2, c.y - size * .72)
                 frames.append((self.t, st.grab(), c.mode, c.action, c.home and (c.home.plan, c.home.door, c.home.behind)))
@@ -504,7 +509,7 @@ def home_scene(folder, seconds="90", seed="5", every="6", at=".6"):
     os.makedirs(folder, exist_ok=True)
     w, h, scale, floor, notes = 900, 330, 1.5, 290, []
     st, cat = Studio(w, h, "#cfe6df"), Cat(seed=int(seed))
-    it, room, cat.scale = st.item(), Furniture(st.win.contentItem(), dict(Settings(), coat="apricot")), scale
+    it, room, cat.scale = st.item(), Furniture(st.win.contentItem(), dict(Settings(), coat="tekir")), scale
     for _ in range(40):
         cat.update(DT, (160, 120), 0)
     cat.send_home(Home(*furnish(0, w, floor, float(at), scale)))
@@ -512,7 +517,7 @@ def home_scene(folder, seconds="90", seed="5", every="6", at=".6"):
         cat.update(DT, (5, 5), 0)
         near = cat.home.door or abs(cat.home.depth) > 0 and cat.home.depth < 12
         if i % (2 if near else int(every)) == 0:
-            st.put(it, cat, "apricot", cat.x, cat.y, scale)
+            st.put(it, cat, "tekir", cat.x, cat.y, scale)
             room.put(cat, it)
             img = st.grab()
             qp = QPainter(img)
@@ -553,7 +558,7 @@ def flicker(folder, n=90, scale=2.6):
             size = 2 * EXTENT * scale
             it.setSize(QSize(size, size).toSizeF())
             it.setPosition(QPointF(210 - size / 2, 345 - size * feet(cat)))
-            push(it, cat, CAST["apricot"], size)
+            push(it, cat, CAST["tekir"], size)
             st.grab().save(os.path.join(folder, f"{i - 60:03d}.png"))
 
 
@@ -664,14 +669,14 @@ def film(path, w=1280, h=720, scale=3.0):
         if cat.next_fidget < 1:
             cat.next_fidget = 9
         cat.update(DT, (x, y), b)
-        st.put(it, cat, "apricot", cat.x, cat.y, scale)
+        st.put(it, cat, "tekir", cat.x, cat.y, scale)
         img = st.grab()
         qp = QPainter(img)
         qp.setRenderHint(QPainter.Antialiasing)
         qp.save()
         qp.translate(cat.x, cat.y)
         qp.scale(scale, scale)
-        paint_particles(qp, cat, CAST["apricot"])
+        paint_particles(qp, cat, CAST["tekir"])
         qp.restore()
         draw_dot(qp, x, y)
         qp.end()
@@ -687,7 +692,7 @@ def icons(folder):
         shots = []
         for bg in ("#000000", "#ffffff"):         # recover transparency from two backgrounds
             st = Studio(256, 256, bg)
-            st.put(st.item(), c, coat, 128 - 5.2 * 14, 128 + 5.2 * 37, 5.2)
+            st.put(st.item(), c, coat, 128 - 5.2 * 6.3, 128 + 5.2 * 37, 5.2)
             shots.append(st.grab())
         out = QImage(256, 256, QImage.Format_ARGB32)
         for y in range(256):
@@ -703,13 +708,15 @@ if __name__ == "__main__":
     app = QGuiApplication([])
     kind, dst = sys.argv[1:3]
     if kind == "sheet":
-        sheet(dst, poses(), coats=tuple(CAST) if len(sys.argv) > 3 else ("apricot",))
+        sheet(dst, poses(), coats=tuple(CAST) if len(sys.argv) > 3 else ("tekir",))
     elif kind == "turn":
         sheet(dst, [(f"{a} degrees", facing(math.radians(a), 1.6)) for a in range(0, 360, 30)] + reversal())
     elif kind == "preview":
         preview(dst, sys.argv[3:])
     elif kind == "cast":
         sheet(dst, cast(), cols=8, cell=200, scale=1.55, coats=tuple(k for k in CAST for _ in range(4)))
+    elif kind == "faces":
+        sheet(dst, faces(), cols=8, cell=300, scale=3.0, coats=tuple(k for k in CAST for _ in range(2)))
     elif kind == "pivot":
         sheet(dst, pivot())
     elif kind == "leap":

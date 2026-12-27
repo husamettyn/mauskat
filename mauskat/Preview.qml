@@ -49,5 +49,7 @@ Item {
             color: stage.dark ? "#9aaba6" : "#5d6e68"
         }
     }
+    property color paper: "transparent"      // plain background while a portrait is taken
+    Rectangle { z: -6; anchors.fill: parent; color: stage.paper; visible: stage.paper.a > 0 }
     CatView {}
 }

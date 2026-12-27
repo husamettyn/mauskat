@@ -1,7 +1,7 @@
 /* The Mauskat site: the real engine (engine.js is transpiled from Python) and the real shader (WebGL 2). */
 (() => {
 'use strict';
-const {Cat, Home, Yarn, furnish, layers, clamp, lerp, ease, build, feet} = Engine, {characters, limits, repo, shader} = DATA;
+const {Cat, Home, Yarn, furnish, layers, clamp, lerp, ease, build, feet} = Engine, {characters, limits, natural, repo, shader} = DATA;
 const EXT = 78, PEN = 1.55, INK = '#3b2620', TAU = 2 * Math.PI;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
@@ -55,10 +55,10 @@ class Painter {
     v4('face', P.eye, P.mouth, P.happy, P.wide);
     v4('misc', cat.t % 1000, cat.dizzy.x, cat.run.x, PEN * clamp(170 / px, 1, 1.5));
     gl.uniform1f(u.unit, 2 * EXT / px); gl.uniform1f(u.extent, EXT); gl.uniform1f(u.ground, feet(cat));
-    for (const [n, k] of [['fur', 'fur'], ['shade', 'shade'], ['light', 'belly'], ['mark', 'mark'], ['collar', 'collar'], ['eyec', 'eyes']]) v4(n, ...rgb(r[k]), 1);
+    for (const [n, k] of [['fur', 'fur'], ['shade', 'shade'], ['light', 'belly'], ['mark', 'mark'], ['collar', 'collar'], ['eyec', 'eyes'], ['patch2', 'patch'], ['eye2', 'eyes2']]) v4(n, ...rgb(r[k]), 1);
     v4('ink', ...rgb(INK), 1);
     v4('shape', b.head, b.ear_length, b.ear_width, b.tail_length); v4('pat', d.stripes, d.spots, d.mask, d.socks);
-    v4('pat2', d.rings, ['none', 'mark', 'belly'].indexOf(d.tail_tip), 1, samples);
+    v4('pat2', d.rings, ['none', 'mark', 'belly'].indexOf(d.tail_tip), 1, samples); v4('pat3', d.patches, d.crown, d.points, 0);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const W = ctx.canvas.width, H = ctx.canvas.height, s = Math.min(W, H);
@@ -316,19 +316,24 @@ const pets = characters.map((k, i) => {
 }
 
 /* -- studio ------------------------------------------------------------------------------- */
-const COLORS = {fur: 'Fur', shade: 'Shade', belly: 'Belly', mark: 'Marks', collar: 'Collar', eyes: 'Eyes', stage: 'Stage'};
+const COLORS = {fur: 'Fur', shade: 'Shade', belly: 'Belly', mark: 'Marks', patch: 'Patches', eyes: 'Eyes', eyes2: 'Other eye', collar: 'Collar', stage: 'Stage'};
 const SHAPE = {head: 'Head', body: 'Tummy', ear_length: 'Ear length', ear_width: 'Ear width', ear_round: 'Round ears', tail_length: 'Tail length', tail_width: 'Tail width', tail_fluff: 'Tail fluff'};
-const PATTERN = {stripes: 'Stripes', spots: 'Spots', mask: 'Face mask', socks: 'Socks', rings: 'Tail rings'};
+const PATTERN = {stripes: 'Stripes', rings: 'Tail rings', mask: 'White face', socks: 'Socks', patches: 'Patches', crown: 'Van cap', points: 'Siamese', spots: 'Spots'};
 const copy = o => JSON.parse(JSON.stringify(o));
-const draft = copy(characters.find(k => k.slug === 'ember') || characters[0]);
-draft.colors = {fur: '#c9764a', shade: '#ad5d36', belly: '#ffe9d2', mark: '#7d3a22', collar: '#3aa39a', eyes: '#3b2620', stage: '#2c4a7c'};
-Object.assign(draft.shape, {ear_length: 1.1, tail_fluff: .7}); Object.assign(draft.pattern, {stripes: 1, socks: 1, mask: .8});
+const draft = copy(characters[0]);
+draft.colors = {fur: '#d98d4a', shade: '#bd7638', belly: '#fff8ee', mark: '#b06228', patch: '#b06228', collar: '#3aa39a', eyes: '#a9b84a', eyes2: '#a9b84a', stage: '#2c4a7c'};
+Object.assign(draft.shape, {ear_length: 1.1, tail_fluff: .7}); Object.assign(draft.pattern, {rings: 1, mask: .8});
 const base = $('#f-base'), field = {};
 base.append(new Option('Clementine', ''), ...characters.map(k => new Option(k.name, k.slug)));
 for (const [k, name] of Object.entries(COLORS)) {
   const l = el('label'), i = el('input', {type: 'color'});
   l.append(i, el('span', {textContent: name})); $('#f-colors').append(l);
-  field['colors.' + k] = i; i.addEventListener('input', () => { draft.colors[k] = i.value; refresh(); });
+  field['colors.' + k] = i; i.addEventListener('input', () => {
+    const c = draft.colors, twin = {eyes: 'eyes2', mark: 'patch'}[k];
+    if (twin && c[twin] === c[k]) c[twin] = field['colors.' + twin].value = i.value;          // the same until you choose otherwise
+    if (k === 'fur') c.shade = field['colors.shade'].value = darker(i.value);
+    c[k] = i.value; refresh();
+  });
 }
 for (const [group, names, place] of [['shape', SHAPE, '#f-shape'], ['pattern', PATTERN, '#f-pattern']]) for (const [k, name] of Object.entries(names)) {
   const [, lo, hi] = limits[group][k], l = el('label'), i = el('input', {type: 'range', min: lo, max: hi, step: .01});
@@ -343,18 +348,26 @@ for (const [group, names, place] of [['shape', SHAPE, '#f-shape'], ['pattern', P
 }
 function fill() { for (const [k, i] of Object.entries(field)) { const [g, a] = k.split('.'); i.value = draft[g][a]; } refresh(); }
 base.addEventListener('change', () => { const k = characters.find(x => x.slug === base.value); if (!k) return; for (const g of ['colors', 'shape', 'pattern']) draft[g] = copy(k[g]); fill(); });
-const hex = (h, s, l) => { const f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return '#' + f(0) + f(8) + f(4); };
+const darker = h => '#' + rgb(h).map(v => Math.round(255 * v * .84).toString(16).padStart(2, '0')).join('');
+const apart = (a, b) => { const x = rgb(a), y = rgb(b); return Math.sqrt([.3, .59, .11].reduce((s, k, i) => s + k * (x[i] - y[i]) ** 2, 0)); };
+/* A coat that real cats have; the desktop app rolls the same dice (surprise() in characters.py). */
 $('#f-dice').addEventListener('click', () => {
-  const r = Math.random, h = r() * 360, l = .5 + r() * .25, s = .3 + r() * .5, across = (h + 140 + r() * 80) % 360;
-  draft.colors = {fur: hex(h, s, l), shade: hex(h, s * .95, l * .84), belly: hex(h, .7, .93), mark: hex(h, s, l * .62), collar: hex(across, .6, .42), eyes: '#3b2620', stage: hex(across, .45, .28)};
-  for (const g of ['shape', 'pattern']) for (const [k, [std, lo, hi]] of Object.entries(limits[g])) draft[g][k] = Math.round((g === 'pattern' ? (r() < .5 ? 0 : r()) : lerp(std, lo + r() * (hi - lo), .6)) * 100) / 100;
-  draft.pattern.tail_tip = ['mark', 'belly', 'none'][Math.floor(r() * 3)];
+  const r = Math.random, one = a => a[Math.floor(r() * a.length)], near = (lo, hi) => Math.round((lo + r() * (hi - lo)) * 100) / 100;
+  const {pattern, pale, ...coat} = one(natural.coats), eye = kind => one(natural[kind].filter(c => apart(c, coat.fur) > .16));
+  const eyes = eye(pale && r() < .8 ? 'pale' : 'eyes');
+  draft.colors = {patch: coat.mark, ...coat, shade: darker(coat.fur), eyes, eyes2: pale && r() < .3 ? eye('eyes') : eyes,
+    collar: one(natural.collars.filter(c => apart(c, coat.fur) > .2)), stage: one(natural.stages.filter(c => apart(c, coat.fur) > .2))};
+  for (const [k, [std, lo, hi]] of Object.entries(limits.shape)) draft.shape[k] = Math.round((std + (near(lo, hi) - std) * .4) * 100) / 100;
+  Object.assign(draft.shape, {ear_length: near(.8, 1.15), tail_length: near(.85, 1.08), ear_round: near(0, .4), tail_fluff: Math.max(0, near(-1, 1))});
+  for (const [k, [std]] of Object.entries(limits.pattern)) draft.pattern[k] = std;
+  Object.assign(draft.pattern, {tail_tip: 'mark'}, pattern);
   base.value = ''; fill(); model.act('hop');
 });
 const slug = s => s.toLowerCase().replace(/\u0131/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^[-0-9]+|-+$/g, '').slice(0, 24);
-const apart = (a, b) => { const x = rgb(a), y = rgb(b); return Math.sqrt([.3, .59, .11].reduce((s, k, i) => s + k * (x[i] - y[i]) ** 2, 0)); };
 function file() {
-  const r = {name: $('#f-name').value.trim(), motto: $('#f-motto').value.trim(), author: $('#f-author').value.trim().replace(/^@/, ''), colors: draft.colors, shape: {}, pattern: {}};
+  const r = {name: $('#f-name').value.trim(), motto: $('#f-motto').value.trim(), author: $('#f-author').value.trim().replace(/^@/, ''), colors: {...draft.colors}, shape: {}, pattern: {}};
+  if (r.colors.patch === r.colors.mark) delete r.colors.patch;
+  if (r.colors.eyes2 === r.colors.eyes) delete r.colors.eyes2;
   for (const g of ['shape', 'pattern']) for (const [k, [std]] of Object.entries(limits[g])) if (Math.abs(draft[g][k] - std) > .004) r[g][k] = Math.round(draft[g][k] * 100) / 100;
   if (draft.pattern.tail_tip !== 'mark') r.pattern.tail_tip = draft.pattern.tail_tip;
   for (const g of ['shape', 'pattern']) if (!Object.keys(r[g]).length) delete r[g];
