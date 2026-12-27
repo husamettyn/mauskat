@@ -8,8 +8,8 @@ import math
 from .engine import REACH, REST, TILT, Spring, clamp, ease, wrap
 from .yarn import R, Yarn
 
-HALF = 120                             # beyond this distance the cat no longer overlaps its house
-DOOR = 44                              # half the width of the doorway
+HALF = 90                              # beyond this distance the cat no longer overlaps its house
+DOOR = 32                              # half the width of the doorway
 DEPTH = 12.0                           # how far inside it sleeps, measured up the screen
 LOW = REACH * math.sin(REST) * TILT    # the toy lies this far below the feet
 BESIDE = REACH * math.cos(REST)        # and this far in front of them
@@ -20,8 +20,8 @@ PLANS = {"look": (2.6, 4, 9), "wash": (1.8, 3, 4), "eat": (2.2, 5, 8), "nap": (1
 
 def furnish(left, right, floor, at, s):
     """Where everything stands. at: 0..1 along the taskbar. Returns left, right, floor, bowl, house."""
-    house = clamp(left + (right - left) * at, left + 94 * s, right - 94 * s)
-    bowl = house - 142 * s if house - left > 300 * s or house - left > right - house else house + 142 * s
+    house = clamp(left + (right - left) * at, left + 58 * s, right - 58 * s)
+    bowl = house - 104 * s if house - left > 260 * s or house - left > right - house else house + 104 * s
     return [left, right, floor, bowl, house]
 
 
@@ -53,7 +53,7 @@ class Home:
         self.sliding = [Spring() for _ in range(5)]
         self.calling = False                # called back while inside: comes out of the door first
         self.leaving = False                # called back: everything is packed away, the cat is free again
-        self.yarn = Yarn(house + (150 if bowl < house else -150), floor, [left, floor, right, floor])
+        self.yarn = Yarn(house + (106 if bowl < house else -106), floor, [left, floor, right, floor])
         self.drift = 0.0                    # how fast it is being taken along
         self.riding = False                 # goes along with its house while that is being moved
         self.around = False                 # walking around the ball
@@ -176,17 +176,18 @@ class Home:
     def _pass(self, cat, dt):
         s, inward = cat.scale, self.door == "in"
         cat.lock = -math.pi / 2 if inward else math.pi / 2
-        if abs(wrap(cat.yaw_c.x - cat.lock)) < .3 and abs(wrap(cat.yaw_r.x - cat.lock)) < .4 and cat.duck.x > .85:
+        if abs(wrap(cat.yaw_c.x - cat.lock)) < .3 and abs(wrap(cat.yaw_r.x - cat.lock)) < .12 and cat.duck.x > .85:
             step = (52 if self.calling else 25) * dt
             self.depth = clamp(self.depth + (step if inward else -step), 0.0, DEPTH)
         cat.rail = (self.house, self.floor - self.depth * s)
         cat.idle = min(cat.idle, .4)
-        if self.depth == (DEPTH if inward else 0.0):
+        if self.depth == (DEPTH if inward else 0.0) and (not inward or cat.thread.x < .12):      # tail in, then turns around
             self.door, cat.rail, cat.lock = "", None, None
             cat.rest()
             self.toy = [cat.x + cat.facing * BESIDE * s, cat.y + LOW * s]
             if inward:
                 self.there = True
+                cat.mode, cat.idle = "sit", .6       # sits down while it turns around: there is no room to stand sideways
                 cat.act("yawn")
         return (cat.x, cat.y + (-30 if inward else 30) * s * TILT)
 
@@ -244,7 +245,7 @@ class Home:
             self.toy = [cat.x + cat.facing * BESIDE * s, cat.y + LOW * s]
             x = clamp(cat.x, self.left + 60 * s, self.right - 60 * s)
             if abs(self.house - cat.x) > 300 * s:    # moves in next to its house
-                x = self.house + (150 * s if cat.x > self.house else -250 * s)
+                x = self.house + (112 * s if cat.x > self.house else -214 * s)
             x = self._free(x, s)
             self.goal = (x, self.floor + LOW * s)
             self.pace = clamp(math.hypot(x - cat.x, self.floor - cat.y) / s / 2.6, 230, 760)

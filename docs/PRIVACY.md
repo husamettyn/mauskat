@@ -13,6 +13,8 @@ Mauskat has no account, no analytics and no network code. Nothing leaves your co
 
 How scrolling is seen: Windows sends a copy through Raw Input; macOS through an NSEvent global monitor (no accessibility permission); X11 through XInput2 raw events; on GNOME the Shell extension sees scrolling over the desktop and the top bar only. KWin on KDE Plasma Wayland shows scrolling to no script or effect, so there Mauskat opens mice in `/dev/input` read-only, and only if your account may read them (`./install.sh wheel` allows that for mice, never for keyboards); of those devices it looks only at wheel turns.
 
+The dot cursor reads nothing extra. Mauskat writes its cursor files next to its settings or in your icon folder, switches your cursor setting to them, and notes the previous setting so that it can put it back.
+
 Your settings are kept in one small file: `~/.config/mauskat` on Linux, `%APPDATA%\mauskat` on Windows, `~/Library/Application Support/mauskat` on macOS.
 
 The website has no cookies and no trackers. It is hosted by GitHub Pages, which logs visits under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).

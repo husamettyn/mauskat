@@ -17,6 +17,7 @@ jobs:
         with: {node-version: "22"}
       - run: python tests/test_characters.py
       - run: python tests/test_engine.py
+      - run: python tests/test_smooth.py
       - run: python tests/test_site.py
       - run: python site/build.py && node --check site/dist/scene.js
   preview:

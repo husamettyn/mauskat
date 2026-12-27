@@ -92,7 +92,8 @@ def build(cat, b=PLAIN):
             r0, length = 7.4, 22
         fx, fy, fz = p[k + "x"], p[k + "y"] + 3.7, p[k + "z"]
         dist = math.sqrt((hip[0] - fx) ** 2 + (hip[1] - fy) ** 2 + (hip[2] - fz) ** 2)
-        slack = max(0.0, length - dist) * .5
+        slack = length - dist                  # a leg never quite locks, so the knee has no sudden corner in its path
+        slack = (slack + math.sqrt(slack * slack + 30)) * .25
         knee = ((hip[0] + fx) / 2 + (-.35 if front else .6) * slack, (hip[1] + fy) / 2 + slack * .1,
                 (hip[2] + fz) / 2 + sg * slack * .35)
         if front and cat.grip[k] > .001:       # while hanging, the arms wrap around the outside of the cheeks

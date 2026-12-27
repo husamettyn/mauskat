@@ -186,6 +186,7 @@ class Cat:
         self.yarn = None                        # a yarn.Yarn lying around
         self.wheel = -9.0                       # when the wheel last turned
         self.rail = None                        # led along exactly this path (through the door of its house)
+        self.thread, self.aloft = Spring(0.0), Spring(0.0)      # 1 while it passes through a door; 1 while it turns around indoors
         self.duck, self.duck_to = Spring(0.0), 0.0      # head and tail low, to fit through the door
         self.planted = False                    # feet planted: only looks and turns
         self.anchor = (0.0, 0.0)
@@ -661,7 +662,7 @@ class Cat:
             self.mode, self.action = "carry", None
         elif self.action == "dizzy":
             self.mode = "dizzy"
-        elif moving:
+        elif moving and not (self.home and self.home.behind and not self.home.door):       # indoors it is already settling down
             hi = 320 if self.mode == "run" else 440
             self.mode = "run" if gait > hi else "walk"
             self.groom_left = 0.0
@@ -1056,12 +1057,24 @@ class Cat:
             p["hp"] += .16 * love
             p["hx"] += 1.8 * lean * math.cos(self.yaw_c.x)
         low = self.duck.to(self.duck_to, 11, dt)
+        h = self.home
+        line = self.thread.to(1.0 if h and (h.door == "out" or h.door and h.depth < 7) else 0.0, 11, dt)
+        up = self.aloft.to(1.0 if h and h.behind and (h.door == "in" and h.depth >= 7 or self.action == "yawn" and self.mode != "nap") else 0.0, 11, dt)
         if low > .004:
-            p["hy"] -= low * max(0.0, p["hy"] - 25)
+            p["hy"] -= low * max(0.0, p["hy"] - 22)
             p["hx"] += 2 * low
             for k in ("cy", "ry", "my"):
                 p[k] -= 2.5 * low * clamp((p[k] - 12) / 8)
-            p["tp"], p["tcp"], p["ear"] = lerp(p["tp"], -.15, low), lerp(p["tcp"], .06, low), p["ear"] - .35 * low
+            p["ear"] -= .7 * low
+            p["tw"], p["tcw"] = lerp(p["tw"], 4.0, low), lerp(p["tcw"], .62, low)     # indoors the tail is wrapped close around the body
+            p["tp"] -= low * max(0.0, p["tp"] - .2)          # and low
+            p["tcp"] -= low * max(0.0, p["tcp"] - .1)
+        if line > .004:                          # through the doorway the tail trails straight behind
+            p["tw"], p["tcw"] = lerp(p["tw"], PI, line), lerp(p["tcw"], 0.0, line)
+            p["tp"], p["tcp"] = lerp(p["tp"], -.15, line), lerp(p["tcp"], .06, line)
+        if up > .004:                            # and indoors it goes up while the cat turns around, clear of the walls
+            p["tw"], p["tcw"] = lerp(p["tw"], PI, up), lerp(p["tcw"], 0.0, up)
+            p["tp"], p["tcp"] = lerp(p["tp"], 0.9, up), lerp(p["tcp"], 0.6, up)
         c = math.cos(self.yaw_c.x)
         if abs(c) > .15:
             self.mirror = 1 if c > 0 else -1
@@ -1166,7 +1179,7 @@ class Cat:
     # -- tail: each segment follows the previous one with a lag ----------------
     def _tail(self, dt, vx, vy):
         p, t = self.p, self.t
-        sway = {"nap": .05, "run": .25, "walk": .3, "carry": .4}.get(self.mode, .36)
+        sway = {"nap": .05, "run": .25, "walk": .3, "carry": .4}.get(self.mode, .36) * (1 - .8 * self.duck.x)
         yaw, n = self.yaw_r.x + self.spin_r, 2
         for i in range(TAIL):
             w = PI + (p["tw"] - PI + p["tcw"] * i) * self.tail_side.x + sway * math.sin(t * 2.2 - i * .55) * (.4 + i * .16)
@@ -1177,7 +1190,7 @@ class Cat:
             tx -= clamp(vx * .0009, -.8, .8) * (.3 + i * .14)
             tz -= clamp(vy * .0009, -.8, .8) * (.3 + i * .14)
             d, v = self.tail[i], self.tail_v[i]
-            k, damp = 190 * .74 ** i, 17 * .84 ** i
+            k, damp = 190 * .74 ** i * (1 + 1.6 * self.duck.x), 17 * .84 ** i * (1 + .6 * self.duck.x)      # held closer in narrow places
             for _ in range(n):
                 h = dt / n
                 for j, g in enumerate((tx, ty, tz)):

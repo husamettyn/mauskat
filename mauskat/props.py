@@ -3,6 +3,7 @@
 Every shape is (fill, outline width, path). Units and ink are the cat's own; (0, 0) is the middle of the foot line, y grows
 downward. Paths use absolute M, L, C and Z only. Colours are names from the character: "collar+" is lighter, "collar-" darker.
 """
+import itertools
 import re
 
 
@@ -44,24 +45,30 @@ YARN = dict(
           ("collar+", 1.1, "M.6 8.8 C.8 5 3.6 2.8 7.6 4.6 C4.2 4.2 2 6 .6 8.8 Z", 0)])
 
 
+def fit(path, kx, ky, dy):
+    """The same shape narrower, flatter and moved up or down."""
+    turn = itertools.count()
+    return re.sub(r"-?\d*\.?\d+", lambda m: f"{float(m[0]) * ky + dy:.2f}" if next(turn) % 2 else f"{float(m[0]) * kx:.2f}", path)
 
-def grow(path, k):
-    return re.sub(r"-?\d*\.?\d+", lambda m: f"{float(m[0]) * k:.2f}".rstrip("0").rstrip("."), path)
+
+def roof(path):
+    return fit(path, .84, .66, -20.1)
 
 
-HOUSE_BOX = (90, 140, 8)
-WALL = grow("M-47 -56 L47 -56 C49 -36 50 -16 50 -4 C50 0 48 1 44 1 L-44 1 C-48 1 -50 0 -50 -4 C-50 -16 -49 -36 -47 -56 Z", 1.35)
-DOOR = grow("M-35 1 L-35 -21 C-35 -39 -20 -48 0 -48 C20 -48 35 -39 35 -21 L35 1 Z", 1.35)
-FRAME = grow("M-35 1 L-35 -21 C-35 -39 -20 -48 0 -48 C20 -48 35 -39 35 -21 L35 1 "
-             "L33.2 1 L33.2 -20.7 C33.2 -37.4 19 -46.1 0 -46.1 C-19 -46.1 -33.2 -37.4 -33.2 -20.7 L-33.2 1 Z", 1.35)
-ROOF = grow("M-61 -50 C-58 -60 -50 -70 -43 -77 C-44 -85 -43 -93 -39 -99 C-37 -101 -35 -101 -33 -99 C-28 -95 -24 -91 -20 -87 "
+# Hardly taller than the cat: a low roof and thin walls around a doorway it only just fits through.
+HOUSE_BOX = (58, 92, 8)
+WALL = "M-39 -58 L39 -58 C41 -38 42 -18 42 -4 C42 0 40 1 37 1 L-37 1 C-40 1 -42 0 -42 -4 C-42 -18 -41 -38 -39 -58 Z"
+DOOR = "M-32 1 L-32 -26 C-32 -43 -18 -53 0 -53 C18 -53 32 -43 32 -26 L32 1 Z"
+FRAME = ("M-32 1 L-32 -26 C-32 -43 -18 -53 0 -53 C18 -53 32 -43 32 -26 L32 1 "
+         "L30 1 L30 -25.7 C30 -41.4 17 -50.9 0 -50.9 C-17 -50.9 -30 -41.4 -30 -25.7 L-30 1 Z")
+ROOF = roof("M-61 -50 C-58 -60 -50 -70 -43 -77 C-44 -85 -43 -93 -39 -99 C-37 -101 -35 -101 -33 -99 C-28 -95 -24 -91 -20 -87 "
             "C-8 -89.5 8 -89.5 20 -87 C24 -91 28 -95 33 -99 C35 -101 37 -101 39 -99 C43 -93 44 -85 43 -77 C50 -70 58 -60 61 -50 "
-            "C63 -45 59 -42 54 -43 C36 -47 20 -48.5 0 -48.5 C-20 -48.5 -36 -47 -54 -43 C-59 -42 -63 -45 -61 -50 Z", 1.35)
-EARS = grow("M-38 -93 C-39.5 -88 -39.5 -83 -38.5 -79 C-35 -82 -31 -84.5 -26.5 -86 C-30 -89 -34 -92 -38 -93 Z "
-            "M38 -93 C39.5 -88 39.5 -83 38.5 -79 C35 -82 31 -84.5 26.5 -86 C30 -89 34 -92 38 -93 Z", 1.35)
-SHINE = grow("M-52 -57 C-47 -65 -42 -71 -36 -76 C-34 -77.5 -31.5 -75 -33 -73 C-39 -67 -44 -61 -48 -54.5 C-49.5 -52.5 -53 -54.5 -52 -57 Z", 1.35)
+            "C63 -45 59 -42 54 -43 C36 -47 20 -48.5 0 -48.5 C-20 -48.5 -36 -47 -54 -43 C-59 -42 -63 -45 -61 -50 Z")
+EARS = roof("M-38 -93 C-39.5 -88 -39.5 -83 -38.5 -79 C-35 -82 -31 -84.5 -26.5 -86 C-30 -89 -34 -92 -38 -93 Z "
+            "M38 -93 C39.5 -88 39.5 -83 38.5 -79 C35 -82 31 -84.5 26.5 -86 C30 -89 34 -92 38 -93 Z")
+SHINE = roof("M-52 -57 C-47 -65 -42 -71 -36 -76 C-34 -77.5 -31.5 -75 -33 -73 C-39 -67 -44 -61 -48 -54.5 C-49.5 -52.5 -53 -54.5 -52 -57 Z")
 HOUSE = dict(
-    back=[("shadow", 0, oval(3, 0, 78, 6), 0), ("room", 0, WALL, 0), ("room+", 0, "M-49 1 L-42 -20 L42 -20 L49 1 Z", 0),     # floor of the room
-          *inked("mark", oval(0, -11, 37, 7), 1.1, .5), ("mark+", 0, oval(0, -12, 30, 4.4), 0)],                          # cushion
+    back=[("shadow", 0, oval(2, 0, 49, 5), 0), ("room", 0, WALL, 0), ("room+", 0, "M-41 .7 L-35 -15 L35 -15 L41 .7 Z", 0),     # floor of the room
+          *inked("mark", oval(0, -9, 26, 5.4), 1.1, .5), ("mark+", 0, oval(0, -9.8, 21, 3.4), 0)],                          # cushion
     front=[("ink", 3.4, WALL, .9, DOOR), ("belly", 0, WALL, 0, DOOR), ("ink", 0, FRAME, 0), *inked("collar", ROOF), ("collar-", 0, EARS, 0),
-           ("collar+", 0, SHINE, 0), *[(*q, 0) for q in paw(0, -89, 3.3)]])
+           ("collar+", 0, SHINE, 0), *[(*q, 0) for q in paw(0, -64, 2.1)]])
