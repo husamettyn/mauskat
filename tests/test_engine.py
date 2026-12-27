@@ -354,6 +354,39 @@ class T(unittest.TestCase):
             was = s.c.action
         self.assertEqual(rolls, 1)
 
+    def test_roll_goes_forward_along_the_ground(self):
+        """A forward roll: one full turn, head first, past the cursor, with something touching the ground all the way."""
+        import math
+        from mauskat.rig import CP, SP, build
+        for way in (1, -1):
+            s = Sim().go(.5, (6 * way, 0)).go(1.5)
+            c, start, turned = s.c, s.c.x, 0.0
+            c.scroll()
+            self.assertEqual(c.action, "roll")
+            while c.action == "roll":
+                s.go(1 / 59)
+                if c.action != "roll":
+                    break
+                self.assertGreaterEqual(-c.flip, turned - 1e-6)       # never turns back
+                turned = max(turned, -c.flip)
+                self.assertLess(abs(c.barrel), .01)
+                g = build(c)
+                low = min(p[1] * CP + p[2] * SP - r for i, (a, ra, b, rb) in enumerate(g["prims"]) if i < 15 for p, r in ((a, ra), (b, rb)))
+                head = g["head"][3]
+                low = min(low, head[1] * CP + head[2] * SP - 12.5)
+                self.assertTrue(-3.5 < low < 1.5, (way, round(c.at, 2), low))
+            self.assertAlmostEqual(turned, math.tau, delta=.05)
+            self.assertGreater((c.x - start) * way, 40)
+
+    def test_roll_stays_on_the_screen(self):
+        for way in (1, -1):
+            s = Sim().go(.5, (6 * way, 0)).go(1.5)
+            edge = s.c.x + 45 * way
+            s.c.area = (edge, 0, 5000, 5000) if way < 0 else (-5000, 0, edge, 5000)
+            s.c.scroll()
+            s.go(1.5)
+            self.assertLess((s.c.x - edge) * way, -25)
+
     def test_click_burst_meows(self):
         s = Sim().go(.3)
         for _ in range(4):

@@ -187,6 +187,21 @@ def cast():
     return [(CAST[k]["name"], c) for k in CAST for c in (facing(.8), facing(math.pi / 2), facing(-2.2), run(1, None, (13, 0)))]
 
 
+def somersault():
+    """The forward roll, step by step, toward both sides."""
+    import copy
+    out = []
+    for way in (1, -1):
+        c = run(1.5, run(.5, None, (6 * way, 0)))
+        x = c.x
+        c.scroll()
+        for i in range(18):                      # one every five frames, while it lasts
+            for _ in range(5):
+                c.update(DT, c.cur, 0)
+            out.append((f"{(i + 1) / 12:.2f} s, {c.x - x:.0f}", copy.deepcopy(c)))
+    return out
+
+
 def faces():
     """Every character up close: from the front, and its back while it looks aside."""
     return [(CAST[k]["name"], c) for k in CAST for c in (facing(1.15), facing(-1.0))]
@@ -715,6 +730,8 @@ if __name__ == "__main__":
         preview(dst, sys.argv[3:])
     elif kind == "cast":
         sheet(dst, cast(), cols=8, cell=200, scale=1.55, coats=tuple(k for k in CAST for _ in range(4)))
+    elif kind == "somersault":
+        sheet(dst, somersault(), cols=9, cell=230, scale=1.8)
     elif kind == "faces":
         sheet(dst, faces(), cols=8, cell=300, scale=3.0, coats=tuple(k for k in CAST for _ in range(2)))
     elif kind == "pivot":

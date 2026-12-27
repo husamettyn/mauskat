@@ -243,6 +243,7 @@ function live(t, dt) {
   if (cat.home) cat.home.fit(...room());
   if (queue.length) buttons = queue.shift();
   veil(dt);
+  cat.area = [0, 0, innerWidth, innerHeight];
   cat.update(dt, [h.x, h.y], h.b ?? buttons);
   cat.sounds = [];
   watch();

@@ -75,7 +75,7 @@ TRICKS = (("Swat", "swipe"), ("Both paws", "pat"), ("Roll", "roll"), ("Flip", "h
           ("Meow", "meow"), ("Purr", "purr"), ("Stretch", "stretch"), ("Nap", "yawn"), ("Get dizzy", "dizzy"))
 SHAPES = (("default", "Pointing"), ("pointer", "Over a link"), ("text", "Over text"), ("ew-resize", "On an edge"),
           ("grabbing", "Dragging"), ("not-allowed", "Not allowed"), ("wait", "Busy"))
-HANDS = (("Left click", "left paw"), ("Right click", "right paw"), ("Middle click", "both paws"), ("Scroll", "rolls over"),
+HANDS = (("Left click", "left paw"), ("Right click", "right paw"), ("Middle click", "both paws"), ("Scroll", "forward roll"),
          ("Hold", "pins it down"), ("Hold and drag", "hangs on"), ("Wiggle it", "purrs"), ("Shake it hard", "falls over"))
 
 
@@ -174,6 +174,7 @@ class Stage(QQuickWidget):
         rest = (self.width() / 2 + 40, self.height() * (.9 if self.st["coat"] == DRAFT else .8))
         # nobody plays with it: it shows its face, larger while it is being made
         c.lock = 1.12 if self.cur is None and not self.at_home and not c.home and not c.ball and not c.action else None
+        c.area = (0, 0, self.width(), self.height())
         c.update(dt, self.cur or rest, self.buttons)
         c.sounds = []
         place(self.item, self.fx, c, self.st["coat"], c.x, c.y, self.devicePixelRatioF())

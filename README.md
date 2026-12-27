@@ -22,7 +22,7 @@
 </tr>
 <tr>
 <td><img src="media/hang.gif" alt="The cat hangs from the cursor and swings" width="100%"><br><b>Hangs on.</b> Hold and drag: it grabs on with both paws, swings, and sometimes one paw slips.</td>
-<td><img src="media/play.gif" alt="The cat swats, rolls and flips" width="100%"><br><b>Plays.</b> Left click, left paw. Right click, right paw. Middle click, both. Scroll and it rolls over. Wiggle the cursor and it purrs, shake it hard and it falls over.</td>
+<td><img src="media/play.gif" alt="The cat swats, rolls and flips" width="100%"><br><b>Plays.</b> Left click, left paw. Right click, right paw. Middle click, both. Scroll and it does a forward roll. Wiggle the cursor and it purrs, shake it hard and it falls over.</td>
 </tr>
 <tr>
 <td><img src="media/turn-away.gif" alt="The cat turns its back" width="100%"><br><b>Looks away.</b> Move up and it walks off with its back to you, then sits down and stares.</td>
@@ -106,7 +106,7 @@ All fields and the rules: **[CONTRIBUTING.md](CONTRIBUTING.md)**
 - To remove it on Linux: `./install.sh uninstall`. After the first install on KDE or GNOME, log out and back in once so the cat can see your clicks.
 - Downloads are not signed yet, so Windows and macOS ask before the first start. [How to verify a download](docs/CODE_SIGNING.md)
 - Sway, Hyprland and other Wayland desktops do not share the cursor position, so it cannot run there.
-- Scrolling: on KDE Plasma Wayland, KWin shows the wheel to no script or extension, so run `./install.sh wheel` once if the cat should roll over there. It asks for your password and lets your account read mice, not keyboards. Touchpads stay unseen. On GNOME it sees scrolling over the desktop and the top bar, not over app windows.
+- Scrolling: on KDE Plasma Wayland, KWin shows the wheel to no script or extension, so run `./install.sh wheel` once if the cat should roll there. It asks for your password and lets your account read mice, not keyboards. Touchpads stay unseen. On GNOME it sees scrolling over the desktop and the top bar, not over app windows.
 - To bring your own cursor back by hand: `./mauskat.sh --restore-cursor`, on Windows `Mauskat.exe --restore-cursor`.
 - The dot is a cursor theme. A few older X11 programs on Wayland desktops keep showing your own cursor. On X11 a small helper stays until you log out, because open programs would lose their cursor without it.
 

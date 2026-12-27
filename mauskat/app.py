@@ -182,6 +182,8 @@ class App:
 
     def on_scroll(self):
         if not self.st["paused"]:
+            if self.cat.x is not None:
+                self.cat.area = self.bridge.area(*self.pos)
             self.cat.scroll()
 
     def on_change(self, key, save=True):
