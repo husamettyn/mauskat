@@ -135,12 +135,12 @@ class Hand:
         return self.shown
 
 
-def life(seed, seconds=40, hz=HZ):
+def life(seed, seconds=40, hz=HZ, watch=Watch):
     """One random life with every feature thrown in at the worst moments."""
     rng = random.Random(seed)
     c = Cat(seed)
     c.scale, c.nap_after = rng.choice((.6, 1.0, 1.0, 1.6, 2.5)), rng.choice((3, 6, 14))
-    w, hand, buttons, until, nxt = Watch(c), Hand(rng), 0, 0.0, 1.0
+    w, hand, buttons, until, nxt = watch(c), Hand(rng), 0, 0.0, 1.0
     floor = 1034
     while w.t < seconds:
         if w.t > nxt:
@@ -175,6 +175,31 @@ def life(seed, seconds=40, hz=HZ):
     return w
 
 
+def jolts(seed, seconds=40):
+    """The same life at 60 frames a second, the way it is seen: a single frame in which something moves much farther than in
+    the frames before and after it. Such a hiccup is invisible at 960 steps a second."""
+    rows, found = [], []
+
+    class Eye(Watch):
+        def step(self, cursor, buttons=0, dt=1 / 60):
+            super().step(cursor, buttons, dt)
+            c = self.c
+            pts = [p for a, _, b, _ in build(c)["prims"] for p in (a, b)]
+            rows.append((pts, (c.x / c.scale, c.y / c.scale), c.mode, c.action, round(self.t, 3), c.home and (c.home.plan, c.home.door), self.log[-1:]))
+            if len(rows) < 4:
+                return
+            p, q, r, s = rows[-4:]
+            for name, get in (("body", lambda w, i: w[0][i]), ("place", lambda w, i: w[1])):
+                for i in range(len(pts)) if name == "body" else (0,):
+                    a, b, d = math.dist(get(p, i), get(q, i)), math.dist(get(q, i), get(r, i)), math.dist(get(r, i), get(s, i))
+                    if b > 1.8 * max(a, d) + (1.5 if name == "body" else 1.2) and "carry" not in (p[2], q[2], r[2], s[2]):
+                        found.append((round(b - max(a, d), 2), name, i, seed, r[4], r[2], r[3], r[5], (round(a, 2), round(b, 2), round(d, 2)), r[6]))
+            rows.pop(0)
+
+    life(seed, seconds, 60, Eye)
+    return found
+
+
 def main():
     n, first = int(sys.argv[1]) if len(sys.argv) > 1 else 20, int(sys.argv[2]) if len(sys.argv) > 2 else 0
     from concurrent.futures import ProcessPoolExecutor
@@ -186,12 +211,20 @@ def main():
             groups.setdefault((f[1], f[5], f[6]), []).append((f[0], seed, *f[2:]))
         for k in ks:
             kinks.setdefault((k[2], k[3], k[5]), []).append((k[0], seed, *k[1:]))
-    print(f"{n} lives, {sum(len(f) for _, f, _ in lives)} breaks, {sum(len(k) for *_, k in lives)} kinks")
+    with ProcessPoolExecutor() as pool:
+        hiccups = [x for some in pool.map(jolts, range(first, first + n)) for x in some]
+    print(f"{n} lives, {len(hiccups)} hiccups, {sum(len(f) for _, f, _ in lives)} breaks, {sum(len(k) for *_, k in lives)} kinks")
+    kinds = {}
+    for x in hiccups:
+        kinds.setdefault((x[1], x[5], x[6]), []).append(x)
+    print("HICCUPS")
+    for key, v in sorted(kinds.items(), key=lambda kv: -max(kv[1], key=lambda q: q[0])[0])[:30]:
+        print("  ", *key, "x", len(v), "worst", max(v, key=lambda q: q[0]))
     for name, table in (("BREAKS", groups), ("KINKS", kinks)):
         print(name)
         for key, v in sorted(table.items(), key=lambda kv: -max(kv[1])[0])[:45]:
             print("  ", *key, "x", len(v), "worst", max(v, key=lambda q: q[0]))
-    return 1 if groups or kinks else 0
+    return 1 if groups or kinks or hiccups else 0
 
 
 def run(seed):

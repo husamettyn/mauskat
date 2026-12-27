@@ -55,8 +55,8 @@ POSES = {
     "wait": pose(**{**SIT, "hp": .12, "hy": 44}),
     "dizzy": pose(**{**SIT, "f1z": 8, "f2z": -8, "eye": 1, "ear": -.5}),
 }
-ACTIONS = {"swipe": .42, "roll": 1.5, "hop": .95, "dizzy": 3.6, "startle": .5, "yawn": 1.9, "meow": .8,
-           "spin": 1.35, "stretch": 1.7, "poke": 1.1, "land": .52, "pounce": .6, "purr": 1.7, "pat": .5, "wake": .3}
+ACTIONS = {"swipe": .5, "roll": 1.5, "hop": .95, "dizzy": 3.6, "startle": .5, "yawn": 1.9, "meow": .8,
+           "spin": 1.35, "stretch": 1.7, "poke": 1.1, "land": .52, "pounce": .6, "purr": 1.7, "pat": .58, "wake": .3}
 SOUND = {"swipe": "swat", "roll": "chirp", "hop": "chirp", "dizzy": "dizzy", "meow": "meow",
          "startle": "chirp", "yawn": "yawn", "spin": "chirp", "stretch": "yawn", "poke": None, "land": None, "pounce": None,
          "purr": "purr", "pat": "swat", "wake": None}
@@ -230,7 +230,8 @@ class Cat:
         self.home = None                        # home.Home while the cat is off duty
         self.gentle = False                     # walks where it would otherwise pounce
         self.eat_to, self.pet_to, self.pet_side = 0.0, 0.0, 0.0
-        self.pet = Spring(0.0)
+        self.pet, self.stroked = Spring(0.0), Spring(0.0)
+        self.pacing = Spring(1.0)               # which way the feet go around: 1 forward, -1 backward
         self.buttons = 0
         self.held = self.drag = 0.0
         self.lost = False                       # slipped off the cursor
@@ -540,6 +541,10 @@ class Cat:
                 if self.action == "land":
                     top = max(top, v)
                 nvx, nvy = (self.px.v * top / v, self.py.v * top / v) if v > top else (self.px.v, self.py.v)
+                old, sp = math.hypot(ovx, ovy), math.hypot(nvx, nvy)
+                gain = old + (2400 * max(s, .7) + 9 * old) * dt       # gets going within a few steps, never from a standstill to full speed
+                if sp > gain and not self.rail:
+                    nvx, nvy = nvx * gain / sp, nvy * gain / sp
                 kick = math.hypot(nvx - ovx, nvy - ovy)
                 if kick > PUSH * dt:
                     nvx, nvy = ovx + (nvx - ovx) * PUSH * dt / kick, ovy + (nvy - ovy) * PUSH * dt / kick
@@ -744,7 +749,8 @@ class Cat:
         look, nod = 0.0, 0.0
         if self.lock is None and self.mode in ("sit", "stand", "walk", "run") and self.action not in ("hop", "roll", "land", "purr"):
             to = math.atan2(hz, hx)
-            to += .42 * wrap(PI / 2 - to) * ramp(-.5, .2, math.sin(to))   # keep the face from turning away from the viewer
+            up = math.sin(to)                    # beside it, the face stays in three quarters instead of a bare profile
+            to += .42 * wrap(PI / 2 - to) * ramp(-.5, .2, up) + .3 * math.cos(to) * ramp(-.75, -.1, up) * (1 - ramp(.2, .8, up))
             look = wrap(to - self.yaw_h.x)
             if abs(look) > 2.3 and look * self.gaze.x < 0:       # right behind it: keeps looking over the same shoulder
                 look = -look
@@ -777,7 +783,7 @@ class Cat:
         rn = self.run.to(ramp(280, 620, gait) if ground else 0, 15, dt)
         stride, duty = lerp(7.5, 16, rn), lerp(.62, .42, rn)
         back = -1 if vx * math.cos(self.yaw_c.x) < -20 and gait < 200 else 1     # small steps backward
-        self.phase += back * min((gait + turn * 7) * duty / (2 * stride), lerp(3.4, 5.4, rn)) * dt
+        self.phase += self.pacing.to(back, 14, dt) * min((gait + turn * 7) * duty / (2 * stride), lerp(3.4, 5.4, rn)) * dt
         depth = self.depth.to(math.sin(self.yaw_c.x) ** 2, 8, dt)         # 1 when seen from the front or from behind
         for i, k in enumerate(paws):
             u = (self.phase + lerp(WALK_OFF[i], lerp(RUN_OFF[i], TROT_OFF[i], depth), rn)) % 1
@@ -1035,8 +1041,9 @@ class Cat:
         p[self.slip_paw + "z"] += slip * 14 * (1 if self.slip_paw == "f1" else -1)   # keep it from crossing the face
         p["mouth"] = clamp(p["mouth"])
         love = self.pet.to(self.pet_to, 7, dt)
+        self.stroked.to(self.pet_side, 9, dt)
         if love > .004:                          # pushes its head into the hand, eyes shut
-            lean = love * self.pet_side
+            lean = love * self.stroked.x
             p["happy"], p["ear"] = max(p["happy"], love), p["ear"] - .35 * love
             p["hy"] += 1.6 * love + .8 * love * math.sin(t * 3.1)
             p["hr"] += .26 * lean * math.sin(self.yaw_c.x)
@@ -1066,8 +1073,8 @@ class Cat:
         self.next_blink -= dt
         if self.next_blink <= 0:
             self.blink_t = 0.0
-            self.next_blink = self.rng.uniform(1.8, 5) if self.rng.random() > .2 else .32
-        p["eye"] = clamp(p["eye"]) * (1 - math.sin(PI * clamp(self.blink_t / .19)) ** .7) * (1 - love)
+            self.next_blink = self.rng.uniform(1.8, 5) if self.rng.random() > .2 else .36
+        p["eye"] = clamp(p["eye"]) * (1 - ease(self.blink_t / .1) * (1 - ease((self.blink_t - .11) / .17))) * (1 - love)
 
         # squash-stretch and pendulum
         n = 3
@@ -1107,8 +1114,8 @@ class Cat:
             speed = d / dt
             before = self.raw_v.get(k, speed)
             loose = 9.0 if k in LIMBS else .3 if k in angles or k in ROUND else 3.0
-            broke = event or abs(d - before * dt) > loose * step          # the second is a safety net for whatever has no name
-            if broke and self.raw:
+            broke = event or not fresh and abs(d - before * dt) > loose * step          # the second is a safety net for whatever has no name
+            if self.raw and (broke or fresh and k in self.res):
                 gap = self.out[k] + clamp(self.out_v.get(k, 0.0), -600, 600) * dt - v
                 if k in SPINS:                   # head, chest and hips unwind the same way round
                     if not twisted:
@@ -1116,17 +1123,18 @@ class Cat:
                     gap += around
                 elif k in angles:
                     gap = wrap(gap)
-                if abs(gap) > 1e-4 or k in self.res:
-                    r = self.res.setdefault(k, Spring())
+                r = self.res.setdefault(k, Spring())
+                if broke:                        # one frame later the speed of the new plan is known too
                     r.x, r.v = gap, 0.0
-                speed = 0.0 if event else before
-            elif fresh and k in self.res:                                 # now the speed of the new plan is known
-                self.res[k].v = clamp(self.out_v.get(k, 0.0), -600, 600) - speed
+                    speed = 0.0 if event else before
+                else:
+                    r.x, r.v = gap, clamp(self.out_v.get(k, 0.0), -600, 600) - speed
             self.raw[k], self.raw_v[k] = v, speed
         for k in list(self.res):
             r = self.res[k]
             now[k] += r.x
-            r.to(0, 13, dt)
+            if not event:
+                r.to(0, 13, dt)
             if abs(r.x) < 1e-3 and abs(r.v) < 1e-2:
                 del self.res[k]
         for k, v in now.items():

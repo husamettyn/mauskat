@@ -477,9 +477,7 @@ def pops(folder, first="0", count="2", seconds="20"):
                 if d[2] > 900 and d[2] > 3 * calm + 500:
                     worst.append((d[2] / (calm + 100), seed, *[frames[3][k] for k in (0, 2, 3, 4)], d, frames[2][1], frames[3][1], self.log[-1:]))
 
-        watch, smooth.Watch = smooth.Watch, Eye
-        smooth.life(seed, float(seconds), hz)
-        smooth.Watch = watch
+        smooth.life(seed, float(seconds), hz, Eye)
         st.win.close()
         ranked = sorted(diffs)
         print("POP check: seed", seed, "frames", len(diffs), "typical change", round(ranked[len(ranked) // 2]), "99%", round(ranked[-len(ranked) // 100]), "largest", round(ranked[-1]))
@@ -606,7 +604,7 @@ def film(path, w=1280, h=720, scale=3.0):
         track.append((700 + 300 * math.cos(a), 430 + 190 * math.sin(a), 0, None))
     cur[:] = [1000, 430]
     seg(.5, 640, 590)
-    seg(.9)
+    seg(.9, cue="mark:turn-away")
     seg(.7, 660, 300)                             # up: turns its back
     seg(1.8)
     seg(.1, b=1)
@@ -615,16 +613,20 @@ def film(path, w=1280, h=720, scale=3.0):
     seg(1.2)
     seg(.6, 760, 420)
     seg(1.0)
+    seg(.02, cue="mark:glances")
     for dx, dy in ((26, 8), (-34, 12), (12, -26), (-4, 4)):   # play close by: the head follows
         seg(.4, 760 + dx, 420 + dy)
         seg(.45)
     seg(2.0, cue="groom")
+    seg(.4, cue="mark:play")
     seg(.1, b=1)
-    seg(.9)
+    seg(.75)
     seg(.1, b=2)
-    seg(1.9)
+    seg(.75)
     seg(.1, b=4)
-    seg(1.4)
+    seg(.9)
+    seg(1.9, cue="scroll")
+    seg(.5, cue="mark:hang")
     seg(.2, b=1)
     seg(.5, 860, 330, 1)
     seg(.6, 1120, 260, 1)
@@ -636,13 +638,20 @@ def film(path, w=1280, h=720, scale=3.0):
         seg(.08, 800 + (120 if i % 2 else -120), 440)
     seg(3.0, 800, 440)
     seg(8.0, cue="sleep")
+    seg(.02, cue="mark:end")
     seg(1.3, 420, 470)
     seg(1.4)
+    done = []
     for x, y, b, cue in track:
+        done.append(1)
         if cue:
             k, _, v = cue.partition(":")
             cat.next_fidget = 9
-            if k == "turn":
+            if k == "mark":
+                print("MARK", v, round(len(done) / 60, 2))
+            elif k == "scroll":
+                cat.scroll()
+            elif k == "turn":
                 cat.lock = float(v)
             elif k == "groom":
                 cat.groom_left = 1.9

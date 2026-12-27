@@ -81,6 +81,7 @@ The file name is the short name: lowercase letters, digits and dashes (`clementi
 
 ```bash
 python3 tests/test_engine.py        # behaviour and physics, no Qt needed
+python3 tests/test_smooth.py        # nothing pops or lurches; tests/smooth.py 100 searches much longer
 python3 tests/test_characters.py
 python3 tests/test_site.py          # does the cat on the site match the desktop one (needs Node)
 python3 site/build.py --serve       # the site at http://localhost:8123
