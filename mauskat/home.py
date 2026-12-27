@@ -201,6 +201,10 @@ class Home:
     def _play(self, cat, dt):
         """Walks up to the ball, bats it, runs after it."""
         s, y = cat.scale, self.yarn
+        if self.hits <= 0:                       # that was the last swat: watches it roll away
+            if not cat.action:
+                self._next(cat)
+            return (self.toy[0], self.toy[1])
         side = 1 if y.x > cat.x else -1
         if not self.left + 40 * s < y.x - side * 32 * s < self.right - 40 * s:
             side = -side                         # no room on this side
@@ -222,7 +226,7 @@ class Home:
             self.beat = .7
             cat.act("swipe")
         self.stay -= dt
-        if (self.hits <= 0 or self.stay <= 0) and (cat.planted or self.stay < -5) and not cat.action:
+        if not cat.action and self.stay <= 0 and (cat.planted or self.stay < -5):
             self._next(cat)
         return (self.toy[0], self.toy[1])
 
@@ -283,6 +287,8 @@ class Home:
                 return (self.toy[0], self.toy[1])
             if self.plan == "eat" and abs(abs(dish - cat.x) - BESIDE * s) > 2.5 * s:
                 cat.planted = cat.turning = False            # one more step
+                if abs(dish - cat.x) < BESIDE * s:           # too close: makes a little round and comes back
+                    self.goal = (self.bowl - (1 if self.house > self.bowl else -1) * (74 + BESIDE) * s, self.floor + LOW * s)
                 return (self.toy[0], self.toy[1])
             if self.indoors:
                 if [self.left, self.right, self.floor, self.bowl, self.house] == self.place:

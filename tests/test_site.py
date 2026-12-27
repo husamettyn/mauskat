@@ -62,6 +62,7 @@ class Parity(unittest.TestCase):
         cat.scroll()
         cat.yarn.leaving = True
         cat.send_home(Home(*furnish(0, 1600, 900, .75, 1)))
+        cat.home.first = ["nap", "play", "eat"]
         for i in range(200):                                      # 200 s of home life with a stroke in the middle
             if i in (30, 70, 71, 110):                            # the taskbar moves, even while it sleeps in its house
                 cat.home.fit(*furnish(0, 1600, 900 - i % 40, .2 + (i % 7) / 10, 1))
@@ -99,6 +100,7 @@ for (let i = 0; i < 240; i++) {
 c.scroll();
 c.yarn.leaving = true;
 c.send_home(new Home(...furnish(0, 1600, 900, .75, 1)));
+c.home.first = ['nap', 'play', 'eat'];
 for (let i = 0; i < 200; i++) {
   if ([30, 70, 71, 110].includes(i)) c.home.fit(...furnish(0, 1600, 900 - i % 40, .2 + (i % 7) / 10, 1));
   if (i === 90 || i === 150) { c.call(); c.send_home(new Home(...furnish(0, 1600, 880, .5, 1))); }

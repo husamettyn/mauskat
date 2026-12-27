@@ -155,7 +155,6 @@ class Cat:
         self.px, self.py = Spring(), Spring()
         self.scale, self.gap, self.nap_after = 1.0, 1.0, 14.0
         self.facing = 1
-        self.side = Spring(1.0)
         self.s = {k: Spring(v) for k, v in BASE.items()}
         self.p = dict(BASE)
         self.head_to = .6                       # unwrapped target heading
@@ -453,7 +452,6 @@ class Cat:
         if not carrying and not self.planted and not self.rail and (ahead < -4 or (ahead < 12 and ux * self.facing < -60 * s)):
             if self.t - self.turned > .25 and self.action != "dizzy" and not flying:       # makes up its mind, no dithering
                 self.facing, self.turned = -self.facing, self.t           # cursor passed underneath: turn in place
-        side = self.side.to(self.facing, 13, dt)
         self.slow_x.to(cx, 16, dt)
         self.slow_y.to(cy, 16, dt)
         if carrying:
@@ -470,8 +468,10 @@ class Cat:
             if self.rail:
                 tx, ty = self.rail
                 self.planted = False
-            elif self.home and not self.home.leaving:
-                tx, ty = cx - side * offx * s, cy - offy * s
+            elif self.home and not self.home.leaving:       # walks up to it from whatever side it is on, never backwards
+                gap_x = abs(cx - self.x) - offx * s
+                tx = self.x + math.copysign(gap_x, cx - self.x) if gap_x > 0 else self.x
+                ty = cy - offy * s
             else:                               # heads straight for it and stops within reach; never makes room for it
                 gx, gy = cx + ux * lead - self.x, (cy + uy * lead - self.y) / TILT
                 d, near = math.hypot(gx, gy), NEAR * gap * s
