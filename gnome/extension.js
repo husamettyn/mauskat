@@ -1,4 +1,5 @@
 // Follows the cursor while Mauskat runs; does nothing while it is closed.
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -36,6 +37,18 @@ export default class MauskatExtension extends Extension {
                     this._send('h');
             });
         }
+        // Scrolling, any direction: only that it happened, at most ten times a second. Always passed on.
+        let wheel = 0;
+        this._scroll = global.stage.connect('captured-event', (_actor, event) => {
+            if (event.type() === Clutter.EventType.SCROLL) {
+                const now = GLib.get_monotonic_time();
+                if (now - wheel >= 100000) {
+                    wheel = now;
+                    this._send('w');
+                }
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
         this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 8, () => {
             const size = `s,${global.stage.width},${global.stage.height}`;
             if (size !== stage)
@@ -61,6 +74,9 @@ export default class MauskatExtension extends Extension {
     }
 
     _stop() {
+        if (this._scroll)
+            global.stage.disconnect(this._scroll);
+        this._scroll = 0;
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;

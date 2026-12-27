@@ -46,6 +46,8 @@ class DBusBackend(LinuxAutostart, Base):
                 self.buttons.emit(v[0])
             elif k == "h":
                 self.home_requested.emit()
+            elif k == "w":
+                self.wheel()
             elif k == "a":
                 self.areas = [v[i:i + 4] for i in range(0, len(v) - 3, 4)]
             elif k == "s":
