@@ -78,8 +78,13 @@ class Home:
         else:
             for i, spring in enumerate(self.sliding):
                 to = self.place[i]
-                spring.x = now[i]
-                if abs(to - spring.to(to, 7, dt)) < .05 and abs(spring.v) < 1:
+                spring.x, was = now[i], spring.v
+                spring.to(to, 7, dt)
+                gain = abs(was) + 9000 * dt      # sets off gently, however far it has to go
+                if abs(spring.v) > gain:
+                    spring.v = math.copysign(gain, spring.v)
+                    spring.x = now[i] + (was + spring.v) / 2 * dt
+                if abs(to - spring.x) < .05 and abs(spring.v) < 1:
                     spring.x, spring.v = to, 0.0
             new = [spring.x for spring in self.sliding]
         dy, dx = new[2] - now[2], new[4] - now[4]

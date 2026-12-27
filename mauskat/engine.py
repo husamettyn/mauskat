@@ -191,6 +191,7 @@ class Cat:
         self.anchor = (0.0, 0.0)
         self.turning = False
         self.took = 0.0                         # moment of takeoff
+        self.drift = (0.0, 0.0)                 # how fast the landing spot moves while in the air
         self.leap = 0.0                         # pounce length: 0 in place, 1 longest
         self.aimed = False                      # whether the pounce goes somewhere or stays in place
         self.under = 0.0                        # how long the cursor has been under the body
@@ -503,17 +504,19 @@ class Cat:
         if flying and self.at >= COIL and self.aimed:       # near-constant airspeed; corrects its path if the cursor moves
             if self.at - dt < COIL:
                 self.anchor = self.mark = (self.x, self.y)
+                self.drift = (0.0, 0.0)
                 self.took = self.at
                 self.push = (self.px.v, self.py.v)
             span = self.touch - self.took
             u = clamp((self.at + dt - self.took) / span)
             far = math.hypot(tx - self.anchor[0], ty - self.anchor[1])
             part = min(1.0, lerp(LEAP_NEAR, LEAP_FAR, self.leap) * s / max(far, 1.0))
-            w = 1.0 if self.at - dt < COIL else (1 - math.exp(-9 * dt)) * (1 - u)      # hardly steers once in the air
             gx, gy = lerp(self.anchor[0], tx, part) - self.mark[0], lerp(self.anchor[1], ty, part) - self.mark[1]
-            if w < 1:
-                w = min(w, 260 * s * dt / max(math.hypot(gx, gy), 1.0))
-            self.mark = (self.mark[0] + gx * w, self.mark[1] + gy * w)
+            if self.at - dt >= COIL:                 # hardly steers once in the air, and never with a jerk
+                w, soft = min(9 * (1 - u), 260 * s / max(math.hypot(gx, gy), 1.0)), 1 - math.exp(-20 * dt)
+                self.drift = (lerp(self.drift[0], gx * w, soft), lerp(self.drift[1], gy * w, soft))
+                gx, gy = self.drift[0] * dt, self.drift[1] * dt
+            self.mark = (self.mark[0] + gx, self.mark[1] + gy)
             for p, o, to, v0 in ((self.px, self.anchor[0], self.mark[0], self.push[0]), (self.py, self.anchor[1], self.mark[1], self.push[1])):
                 m0, m1, d = v0 * span, .55 * (to - o), to - o       # leaves with the speed it had, lands still running
                 p.x = o + ((u - 2) * u + 1) * u * m0 + (3 - 2 * u) * u * u * d + (u - 1) * u * u * m1
@@ -546,8 +549,9 @@ class Cat:
                 if sp > gain and not self.rail:
                     nvx, nvy = nvx * gain / sp, nvy * gain / sp
                 kick = math.hypot(nvx - ovx, nvy - ovy)
-                if kick > PUSH * dt:
-                    nvx, nvy = ovx + (nvx - ovx) * PUSH * dt / kick, ovy + (nvy - ovy) * PUSH * dt / kick
+                push = min(PUSH, (3500 + 25 * old) * max(s, .7)) * dt        # a slow cat also changes its mind gently
+                if kick > push:
+                    nvx, nvy = ovx + (nvx - ovx) * push / kick, ovy + (nvy - ovy) * push / kick
                 if nvx != self.px.v or nvy != self.py.v:
                     self.px.v, self.py.v = nvx, nvy
                     self.px.x, self.py.x = ox + nvx * dt, oy + nvy * dt
@@ -696,6 +700,8 @@ class Cat:
         if abs(d) > 2.2 and math.sin(self.head_to) > -.3 and math.sin(self.head_to + d / 2) < 0:
             d -= math.copysign(TAU, d)           # big turns pass in front of the viewer
         self.head_to += d
+        if abs(self.head_to - self.yaw_c.x) > 4:  # changed its mind several times mid-turn: never winds itself up
+            self.head_to -= math.copysign(TAU, self.head_to - self.yaw_c.x)
 
     def _heading(self, dt, vx, vy, gait, moving, carrying, cx, cy):
         s = max(self.scale, .1)
@@ -1102,7 +1108,8 @@ class Cat:
         now = {k: v for k, v in p.items() if k not in ("eye", "bell")}
         now["lift"], now["pivot"] = self.lift, self.pivot
         now.update((k, getattr(self, k)) for k in angles)
-        sig = (self.mode, self.serial, self.action is None, self.paw, self.slip_paw)
+        sig = ("walk" if self.mode == "run" else self.mode, self.serial,     # one gait, it only gets faster
+               self.action is None, self.paw, self.slip_paw)
         event, fresh = self.sig is not None and sig != self.sig, self.fresh
         self.sig, self.fresh = sig, event
         step = max(dt * 60, .15)
@@ -1135,8 +1142,18 @@ class Cat:
             now[k] += r.x
             if not event:
                 r.to(0, 13, dt)
+                if k in LIMBS and r.v * r.x > 0:     # one change on top of another must not fling a leg away
+                    r.v *= math.exp(-20 * dt)
             if abs(r.x) < 1e-3 and abs(r.v) < 1e-2:
                 del self.res[k]
+        for k in ("f1", "f2", "b1", "b2"):       # legs only get so long, whatever comes together
+            hx, hy = (now["cx"] + 1, now["cy"] - 4) if k[0] == "f" else (now["rx"] + 1, now["ry"] - 3)
+            hz = (5.2 if k[0] == "f" else 6.0) * (1 if k[1] == "1" else -1)
+            dx, dy, dz = now[k + "x"] - hx, now[k + "y"] + 3.7 - hy, now[k + "z"] - hz
+            far, free = math.sqrt(dx * dx + dy * dy + dz * dz), 42.0 if k[0] == "f" else 24.0
+            if far > free:
+                f = (free + 6 * (1 - math.exp((free - far) / 6))) / far
+                now[k + "x"], now[k + "y"], now[k + "z"] = hx + dx * f, hy + dy * f - 3.7, hz + dz * f
         for k, v in now.items():
             d = v - self.out.get(k, v)
             self.out_v[k] = (wrap(d) if k in angles else d) / dt
