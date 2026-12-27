@@ -274,6 +274,10 @@ def self_test(app, qapp, path):
         if (app.frames < 20 or time.monotonic() - began < 4) and time.monotonic() - began < 90:
             QTimer.singleShot(250, check)
             return
+        if app.cat.x is None:
+            print("mauskat: no frame was drawn FAILED", flush=True)
+            qapp.exit(1)
+            return
         w, cat, *_ = app.wins[0]
         img = w.grabWindow()
         x, y = (int(v * img.width() / w.width()) for v in (app.cat.x - w.x(), app.cat.y - w.y() - 25 * app.cat.scale))

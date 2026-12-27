@@ -363,7 +363,11 @@ class Cat:
             if abs(self.grow - self.scale) < .001:
                 self.scale, self.grow = self.grow, None
         s, source = self.scale, "hand"
-        if self.home and self.x is not None:
+        if self.x is None:                       # first of all: whatever was switched on last time needs to know where it is
+            self.x, self.y, self.last_cursor = cursor[0] - REACH * s, cursor[1], cursor
+            self.px.x, self.py.x = self.x, self.y
+            self.slow_x.x, self.slow_y.x = cursor[0], cursor[1]
+        if self.home:
             if not self.home.leaving:
                 cursor, buttons = self.home.drive(self, dt, cursor), 0
                 source = "hand" if self.home.leaving else "home"
@@ -371,7 +375,7 @@ class Cat:
                 self.home.yarn.shown.x = self.home.shown.to(0.0, 14, dt)
                 if self.home.shown.x < .02:
                     self.home, self.pending = self.pending, None
-        if self.yarn and self.x is not None:
+        if self.yarn:
             if self.yarn.leaving and self.yarn.shown.x < .02:
                 self.yarn = None
             elif not self.home:
@@ -384,10 +388,6 @@ class Cat:
             if self.near_ball != (by > 0) and (bx > 52 or abs(by) > 26):
                 self.near_ball = by > 0
         cx, cy = cursor
-        if self.x is None:
-            self.x, self.y, self.last_cursor = cx - REACH * s, cy, cursor
-            self.px.x, self.py.x = self.x, self.y
-            self.slow_x.x, self.slow_y.x = cx, cy
         if source != self.source:                # a change of mind is not a jerk of the cursor
             self.source, self.last_cursor = source, cursor
         mx, my = cx - self.last_cursor[0], cy - self.last_cursor[1]

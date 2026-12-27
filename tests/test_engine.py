@@ -6,6 +6,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from mauskat.engine import LEFT, MIDDLE, RIGHT, Cat
 from mauskat.home import Home, furnish, layers
+from mauskat.rig import build
+from mauskat.yarn import Yarn
 
 
 class Sim:
@@ -516,6 +518,22 @@ class T(unittest.TestCase):
         s = Sim().go(.1, b=LEFT)
         self.assertIn("swat", s.c.drain_sounds())
         self.assertEqual(s.c.drain_sounds(), [])
+
+
+    def test_starts_with_anything_switched_on(self):
+        """Yarn, home, a click or a trick may all come before the very first frame."""
+        firsts = dict(yarn=lambda c: setattr(c, "yarn", Yarn(500, 600, (0, 0, 1920, 1080))), scroll=lambda c: c.scroll(),
+                      home=lambda c: c.send_home(Home(*furnish(0, 1920, 1034, .78, 1))), call=lambda c: c.call(), press=lambda c: c.press(1),
+                      wait=lambda c: setattr(c, "waiting", True), trick=lambda c: c.trick("roll"), grow=lambda c: setattr(c, "grow", 1.6))
+        for n in range(1 << len(firsts)):
+            c = Cat(3)
+            for i, begin in enumerate(firsts.values()):
+                if n >> i & 1:
+                    begin(c)
+            for i in range(90):
+                c.update(1 / 60, (400 + i, 500), i % 2 if n % 3 == 0 else 0)
+                build(c)
+            self.assertTrue(math.isfinite(c.x) and math.isfinite(c.y), n)
 
 
 if __name__ == "__main__":
