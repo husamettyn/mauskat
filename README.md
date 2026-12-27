@@ -17,7 +17,7 @@
 
 <table>
 <tr>
-<td width="50%"><img src="media/pounce.gif" alt="The cat coils and leaps at the cursor" width="100%"><br><b>Pounces.</b> When the cursor escapes it coils first, then leaps. The farther, the higher.</td>
+<td width="50%"><img src="media/pounce.gif" alt="The cat coils and leaps at the cursor" width="100%"><br><b>Pounces.</b> Go slowly and it walks after you. Yank the cursor away and it coils, leaps, and runs the rest.</td>
 <td width="50%"><img src="media/pivot.gif" alt="The cat turns on the spot" width="100%"><br><b>Turns on the spot.</b> If the cursor is within reach it stays put: head first, then chest, hips last.</td>
 </tr>
 <tr>
@@ -32,11 +32,17 @@
 
 ### Send it home
 
-Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd> and it stops following you. It walks to your taskbar and lives there: eats from its bowl, naps, washes, chases something invisible. Stroke it with the cursor and it purrs. Press the keys again to call it back.
+Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd> and it stops following you. It walks to your taskbar and moves into its own little house: eats from its bowl, sleeps indoors, washes, chases something invisible. Stroke it with the cursor and it purrs. Press the keys again to call it back.
 
-<p align="center"><img src="media/home.gif" alt="The cat on the taskbar with its food bowl" width="760"></p>
+<p align="center"><img src="media/home.gif" alt="The cat eats on the taskbar and goes to sleep in its house" width="760"></p>
 
-It runs quietly in the system tray. Settings, send home, pause and quit are all there.
+It runs quietly in the system tray. Settings, send home, sounds, pause and quit are all there.
+
+### Make it yours
+
+<p align="center"><img src="media/settings.png" alt="Settings: the cat, the sound mixer and the house" width="100%"></p>
+
+Pick a cat, its size and how close it follows. The mixer has a fader each for paws, voice, purring and eating. No sound plays twice in a row, and the more you click, the quieter the paws get.
 
 ## The cats
 
@@ -95,13 +101,14 @@ There are no drawn frames. The cat is 24 soft volumes melted into one body and d
 | Path | What |
 |---|---|
 | `mauskat/engine.py` | Behaviour and physics |
-| `mauskat/home.py` | Life on the taskbar |
+| `mauskat/home.py`, `props.py` | Life on the taskbar, house and bowl |
 | `mauskat/rig.py` | Skeleton and proportions |
 | `shader/cat.frag` | Body, ink line, pattern, face |
 | `mauskat/platforms/` | Everything specific to one system |
 | `characters/` | The cats |
+| `tools/make_sounds.py` | Makes every sound; there are no recordings |
 | `site/` | Website and the Python to JavaScript converter |
 
 ## License
 
-Code and characters: [MIT](LICENSE). The website fonts Modak and Onest come under the SIL Open Font License.
+Code and characters: [MIT](LICENSE). The website fonts Modak and Onest come under the SIL Open Font License, the settings icons from [Lucide](https://lucide.dev) under the ISC License.
