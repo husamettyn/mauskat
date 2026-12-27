@@ -82,6 +82,11 @@ def ramp(a, b, v):
     return ease((v - a) / (b - a))
 
 
+def hit_(q):
+    """How much of a swat's weight is on the paw at share q of its time."""
+    return ease((q - .3) / .2) * (1 - ease((q - .7) / .3))
+
+
 def grip(v):
     """How firmly a cat moving at v follows and brakes: the faster, the longer the way to a halt."""
     return min(13.0 + v / 110, 22.0, 22000.0 / max(v, 1.0))
@@ -870,13 +875,18 @@ class Cat:
             # the paw lifts and comes down right on the cursor
             k, soft = self.paw, a == "poke"
             fwd, lat = clamp(self.fwd.x, 17, 42) - 2.8, clamp(self.lat.x, -11, 11)
+            own = 1 if k == "f1" else -1         # comes down on its own side and takes the shoulder along
+            lat += own * (2 if soft else lerp(6, 13, self.depth.x))
             up = ease(q / .34) * (1 - ease((q - .34) / .2))
             on = ease(q / .3) * (1 - ease((q - .68) / .32))
             high = 17 if soft else 34
             paws[k][0] += (lerp(fwd, fwd - 6, up) - self.s[k + "x"].x) * on
             paws[k][1] += high * up
             reachz = (lat - self.s[k + "z"].x) * on
-            hit = ease((q - .3) / .2) * (1 - ease((q - .7) / .3))
+            if not soft:
+                self.spin_c, self.spin_h = self.spin_c - .2 * own * on, self.spin_h - .1 * own * on
+                add["hr"] += own * (.13 * hit_(q) - .1 * up)
+            hit = hit_(q)
             add["cx"] += 4.5 * hit - 1.5 * up
             add["cy"] += (0 if soft else 3 * up) - 3.5 * hit
             add["hx"] += 3 * hit - 2 * up
@@ -885,7 +895,7 @@ class Cat:
         elif a == "pat":                         # rears up a little, then both paws come down
             up = ease(q / .34) * (1 - ease((q - .34) / .2))
             on = ease(q / .3) * (1 - ease((q - .68) / .32))
-            hit = ease((q - .3) / .2) * (1 - ease((q - .7) / .3))
+            hit = hit_(q)
             fwd = clamp(self.fwd.x, 17, 38) - 2.8
             for k in ("f1", "f2"):
                 paws[k][0] += (lerp(fwd, fwd - 6, up) - self.s[k + "x"].x) * on

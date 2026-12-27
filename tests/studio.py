@@ -104,8 +104,8 @@ def sheet(path, cells, cols=6, cell=250, scale=2.0, coats=("apricot",)):
         qp.translate((i % cols + .5) * cell, (i // cols + .8) * cell)
         qp.scale(scale, scale)
         paint_particles(qp, cat, CAST["apricot"])
-        if hasattr(cat, "mark"):
-            qp.translate(*cat.mark)
+        if hasattr(cat, "marker"):
+            qp.translate(*cat.marker)
             qp.scale(1 / scale, 1 / scale)
             qp.setPen(QPen(Qt.white, 1.6))
             qp.setBrush(QColor("#1b1b1b"))
@@ -153,7 +153,7 @@ def rear():
         c = run(4 / 60, c, (0, 9) if i < 7 else (0, 0))
         out.append((f"down +{(i + 1) * 67} ms", copy.deepcopy(c)))
     for i, (_, k) in enumerate(out):                 # where is the cursor relative to the cat?
-        k.mark = ((k.cur[0] - k.x) / k.scale, (k.cur[1] - k.y) / k.scale)
+        k.marker = ((k.cur[0] - k.x) / k.scale, (k.cur[1] - k.y) / k.scale)
     return out
 
 
@@ -167,7 +167,7 @@ def hang():
         for i in range(n):
             c = run(dt, c, v, b)
             k = copy.deepcopy(c)
-            k.mark = ((k.cur[0] - k.x) / k.scale, (k.cur[1] - k.y) / k.scale)
+            k.marker = ((k.cur[0] - k.x) / k.scale, (k.cur[1] - k.y) / k.scale)
             out.append((f"{name} {i + 1}", k))
 
     c = run(.1, c, (3, -2), 1)
@@ -217,7 +217,7 @@ def pivot():
 
     def keep(name):
         k = copy.deepcopy(c)
-        k.mark = ((k.cur[0] - k.x) / k.scale, (k.cur[1] - k.y) / k.scale)
+        k.marker = ((k.cur[0] - k.x) / k.scale, (k.cur[1] - k.y) / k.scale)
         out.append((f"{name} drift {math.hypot(k.x - ox, k.y - oy):.1f}", k))
 
     for i in range(12):
@@ -332,6 +332,19 @@ def dizzy():
     return out
 
 
+def paws():
+    """Left and right button from every side, and both paws."""
+    import copy
+    out = []
+    for name, v in (("right", (6, 0)), ("left", (-6, 0)), ("toward", (0, 6)), ("away", (0, -6))):
+        for b in (1, 2, 4):
+            c = run(1.5, run(.5, None, v))
+            for t in (.1, .12):
+                c = run(t, c, (0, 0), b)
+                out.append((f"{name} {['', 'left', 'right', '', 'both'][b]} button", copy.deepcopy(c)))
+    return out
+
+
 def tricks():
     """The newer moves, frame by frame."""
     import copy
@@ -379,6 +392,54 @@ def props(path):
         qp.restore()
     qp.end()
     img.save(path)
+
+
+def doorway(path):
+    """The moment the front wall changes from behind the cat to in front of it, for every character, going in and coming out.
+    Both orders have to look the same then, or something would pop."""
+    from mauskat.settings import Furniture, Settings
+    shots, bad = [], []
+    size, scale = 340, 1.8
+    for coat in CAST:
+        st = Studio(size, size, "#cfe6df")
+        it, room = st.item(), Furniture(st.win.contentItem(), dict(Settings(), coat=coat))
+        cat = Cat(seed=4)
+        cat.scale = scale
+        for _ in range(30):
+            cat.update(DT, (300, 400), 0)
+        cat.send_home(Home(*furnish(0, 1600, 900, .5, scale)))
+        cat.home.first = ["nap"]
+        was, n = False, 0
+        for i in range(60 * 100):
+            cat.update(DT, (5, 5), 0)
+            h = cat.home
+            if h.behind and cat.mode == "nap":
+                h.stay = min(h.stay, .5)
+            if h.behind != was:
+                was, n = h.behind, n + 1
+                left, top = h.house - size / 2, h.floor - size + 40
+                st.put(it, cat, coat, cat.x - left, cat.y - top, scale)
+                pics = []
+                room.put(cat, it, left, top)
+                for front in (3, 1):
+                    it.setZ(2)
+                    room.items["back"].setZ(0)
+                    room.items["front"].setZ(front)
+                    room.items["bowl"].setZ(9)
+                    room.items["yarn"].setZ(9)
+                    pics.append(st.grab())
+                bad.append((coat, "in" if h.behind else "out", round(change(*pics))))
+                shots += pics
+                if n == 2:
+                    break
+        st.win.close()
+    out = QImage(4 * size, len(CAST) * size, QImage.Format_RGB32)
+    qp = QPainter(out)
+    for i, img in enumerate(shots):
+        qp.drawImage(i % 4 * size, i // 4 * size, img)
+    qp.end()
+    out.save(path)
+    print("DOOR", bad)
 
 
 def pops(folder, first="0", count="2", seconds="20"):
@@ -660,12 +721,16 @@ if __name__ == "__main__":
         sheet(dst, down())
     elif kind == "dizzy":
         sheet(dst, dizzy())
+    elif kind == "paws":
+        sheet(dst, paws())
     elif kind == "tricks":
         sheet(dst, tricks())
     elif kind == "props":
         props(dst)
     elif kind == "home":
         home_scene(dst, *sys.argv[3:])
+    elif kind == "doorway":
+        doorway(dst)
     elif kind == "pops":
         sys.path.insert(0, os.path.join(ROOT, "tests"))
         pops(dst, *sys.argv[3:])
