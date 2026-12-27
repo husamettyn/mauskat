@@ -25,6 +25,8 @@ LIGHT = dict(bg="#f6f8f4", rail="#eaf0eb", card="#ffffff", fg="#22302d", dim="#5
 STYLE = """
 QWidget#root {{ background:{bg}; }}
 QWidget#rail {{ background:{rail}; }}
+QDialog {{ background:{bg}; }}
+QSpinBox {{ color:{fg}; background:{btn}; border:1px solid {line}; border-radius:6px; padding:2px 4px; font-size:13px; }}
 QLabel {{ color:{fg}; font-size:14px; background:transparent; }}
 QLabel#brand {{ font-size:20px; font-weight:700; }}
 QLabel#title {{ font-size:22px; font-weight:700; }}
@@ -46,9 +48,9 @@ QPushButton#main:hover {{ background:#1b908d; }}
 QPushButton#main:focus {{ border-color:{amber}; }}
 QPushButton#main:disabled {{ background:{btn}; color:{dim}; }}
 QFrame#segs {{ background:{btn}; border-radius:10px; }}
-QPushButton#seg {{ background:transparent; border-radius:8px; min-height:26px; padding:0 16px; }}
+QPushButton#seg {{ background:transparent; border-radius:8px; min-height:26px; padding:0 16px; font-weight:600; }}
 QPushButton#seg:hover {{ background:{hov}; }}
-QPushButton#seg:checked {{ background:#17807e; color:white; font-weight:600; }}
+QPushButton#seg:checked {{ background:#17807e; color:white; }}
 QPushButton#seg:focus {{ border-color:{amber}; }}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background:transparent; }}
 QLineEdit, QComboBox {{ color:{fg}; background:{btn}; border:2px solid transparent; border-radius:10px; padding:0 10px; min-height:32px; font-size:14px; selection-background-color:#17807e; selection-color:white; }}

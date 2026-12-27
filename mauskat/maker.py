@@ -369,11 +369,15 @@ class Maker(QWidget):
         self.deleted.emit(self.slug)
 
     def send(self):
-        name, ok = QInputDialog.getText(self, "Share on GitHub", "Your GitHub user name, shown under your cat:",
-                                        QLineEdit.Normal, "" if self.cat["author"] == "local" else self.cat["author"])
-        name = name.strip().lstrip("@")
-        if not ok or not re.match(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\Z", name):
-            return
+        ask, name = "Your GitHub user name, shown under your cat:", "" if self.cat["author"] == "local" else self.cat["author"]
+        while True:
+            name, ok = QInputDialog.getText(self, "Share on GitHub", ask, QLineEdit.Normal, name)
+            name = name.strip().lstrip("@")
+            if not ok:
+                return
+            if re.match(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\Z", name) and len(name) < 40:
+                break
+            ask = "GitHub names have only letters, digits and dashes. Try again:"
         self.cat["author"] = name
         c, _ = self.checked()
         slug = slugify(c["name"])
