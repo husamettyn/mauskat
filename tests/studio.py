@@ -381,6 +381,68 @@ def props(path):
     img.save(path)
 
 
+def pops(folder, first="0", count="2", seconds="20"):
+    """The same random lives as smooth.py, as pictures: finds frames that differ from the last one far more than their
+    neighbours do. Saves before and after of the worst ones."""
+    import statistics
+    import smooth
+    from mauskat.settings import Furniture, Settings
+    os.makedirs(folder, exist_ok=True)
+    size, hz = 420, 240
+    worst = []
+    for seed in range(int(first), int(first) + int(count)):
+        st = Studio(size, size, "#cfe6df")
+        it, room = st.item(), Furniture(st.win.contentItem(), dict(Settings(), coat="apricot"))
+        frames, diffs = [], []
+
+        class Eye(smooth.Watch):
+            def step(self, cursor, buttons=0, dt=1 / hz):
+                super().step(cursor, buttons, dt)
+                c = self.c
+                st.put(it, c, "apricot", size / 2, size * .72, c.scale)
+                it.setVisible(True)
+                room.put(c, it, c.x - size / 2, c.y - size * .72)
+                frames.append((self.t, st.grab(), c.mode, c.action, c.home and (c.home.plan, c.home.door, c.home.behind)))
+                if len(frames) > 5:
+                    self.judge()
+                    frames.pop(0)
+
+            def judge(self):
+                diffs.append(change(frames[-2][1], frames[-1][1]))
+                d = diffs[-5:]
+                if len(d) < 5:
+                    return
+                calm = statistics.median(d[:2] + d[3:])
+                if d[2] > 900 and d[2] > 3 * calm + 500:
+                    worst.append((d[2] / (calm + 100), seed, *[frames[3][k] for k in (0, 2, 3, 4)], d, frames[2][1], frames[3][1], self.log[-1:]))
+
+        watch, smooth.Watch = smooth.Watch, Eye
+        smooth.life(seed, float(seconds), hz)
+        smooth.Watch = watch
+        st.win.close()
+        ranked = sorted(diffs)
+        print("POP check: seed", seed, "frames", len(diffs), "typical change", round(ranked[len(ranked) // 2]), "99%", round(ranked[-len(ranked) // 100]), "largest", round(ranked[-1]))
+    worst.sort(key=lambda q: -q[0])
+    for i, (score, seed, t, mode, action, home, d, a, b, log) in enumerate(worst[:40]):
+        print("POP", i, round(score, 1), "seed", seed, "t", round(t, 3), mode, action, home, [int(x) for x in d], log)
+        for name, data in (("a", a), ("b", b)):
+            data.save(os.path.join(folder, f"{i:02d}{name}.png"))
+    print("POPS", len(worst))
+
+
+CLEAR = bytes(v if v > 24 else 0 for v in range(256))
+
+
+def change(a, b):
+    """Sum of clear differences between two pictures (tiny ones are only smoother or rougher edges)."""
+    d = QImage(a)
+    qp = QPainter(d)
+    qp.setCompositionMode(QPainter.CompositionMode_Difference)
+    qp.drawImage(0, 0, b)
+    qp.end()
+    return sum(bytes(d.convertToFormat(QImage.Format_Grayscale8).constBits()).translate(CLEAR)) / 25.5
+
+
 def home_scene(folder, seconds="90", seed="5", every="6", at=".6"):
     """Home life as numbered frames, with the real windows' layers. frames.json tells what happens in each."""
     import json
@@ -604,6 +666,9 @@ if __name__ == "__main__":
         props(dst)
     elif kind == "home":
         home_scene(dst, *sys.argv[3:])
+    elif kind == "pops":
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        pops(dst, *sys.argv[3:])
     elif kind == "film":
         film(dst)
     elif kind == "icons":

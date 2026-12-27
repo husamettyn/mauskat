@@ -142,8 +142,17 @@ class Pacing:
         return (s.refreshRate() if s else 0) or 60
 
     # -- pacing ----------------------------------------------------------------
+    def every(self):
+        """Draws every n-th refresh of the screen, so that the rhythm stays even: asleep about 30 frames a second,
+        sitting still 50 or more, unless the processor has to do the drawing."""
+        hz = self.hz()
+        return max(1, round(hz / 30)) if self.app.cat.calm or self.quality.soft else max(1, math.floor(hz / 50))
+
     def resting(self):
-        """Sitting or asleep with a still cursor: 30 frames a second are enough."""
+        """Sitting or asleep with a still cursor: fewer frames are enough."""
+        return self.every() > 1 and self.still()
+
+    def still(self):
         c, a = self.app.cat, self.app
         if c.ball and (c.ball.speed > 0 or c.ball.hunting):
             return False
@@ -157,7 +166,7 @@ class Pacing:
         a, c = self.app, self.app.cat
         if a.queue:
             return False
-        if self.resting() and now - a.last < .028 and (c.home or a.pos == c.last_cursor):
+        if self.resting() and now - a.last < (self.every() - .6) / self.hz() and (c.home or a.pos == c.last_cursor):
             return True
         return self.free and now - a.last < .8 * a.timer.interval() / 1000
 
@@ -172,7 +181,7 @@ class Pacing:
             self.stirred = time.monotonic()
 
     def nudge(self):
-        """Timer: keeps a resting cat (or a window that gets no frames) alive at 30 frames a second."""
+        """Timer: keeps a resting cat (or a window that gets no frames) alive."""
         a = self.app
         if a.st["paused"] or self.hidden:
             return
@@ -223,9 +232,9 @@ class Pacing:
             if len(self.quick) >= 60:   # steady frames far faster than the screen refreshes: pace them ourselves
                 self.free = sorted(self.quick)[30] < .6 / self.hz()
                 self.quick = []
-        want = 50 if c.calm else 33 if rest or not self.free else max(4, round(1000 / self.hz()))
-        if a.timer.interval() != want:
-            a.timer.setInterval(want)
+        want = max(4, round(1000 * (self.every() - .5) / self.hz())) if rest else max(4, round(1000 / self.hz())) if self.free else 33
+        if rest or a.timer.interval() != want:
+            a.timer.start(want)        # counted from this very frame, it hits the same refresh every time
 
     def slow_input(self, rest):
         """Polling backends ask for the cursor less often while the cat rests."""

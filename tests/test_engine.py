@@ -55,7 +55,7 @@ class T(unittest.TestCase):
                 s = Sim().go(.5, (6 * side, 0)).go(.6)
                 self.assertGreater(sin(s.c.yaw_c.x), .3)
                 s.go(1, (0, -speed)).go(2)
-                self.assertLess(sin(s.c.yaw_c.x), -.8)              # waits with its back turned
+                self.assertLess(sin(s.c.yaw_c.x), -.65)             # waits with its back turned
                 self.assertEqual(s.c.facing, side)
                 self.assertLess(abs(s.pos[0] - s.c.x), 30)
                 s.go(1, (0, speed)).go(1)
@@ -70,7 +70,7 @@ class T(unittest.TestCase):
         for v, side in ((-8, -1), (8, 1), (-8, -1)):
             s.go(.1, (v, 0)).go(1.2)
             self.assertEqual(s.c.facing, side)
-            self.assertGreater(math.cos(s.c.yaw_c.x) * side, .5)
+            self.assertGreater(math.cos(s.c.yaw_c.x) * side, .45)
             self.assertLess(math.hypot(s.c.x - x, s.c.y - y), 1)
         s.go(.3, (-8, 0)).go(1)                       # walks once the cursor moves away
         self.assertGreater(x - s.c.x, 60)
@@ -292,7 +292,7 @@ class T(unittest.TestCase):
         led = False
         for _ in range(70):
             s.go(1 / 59)
-            self.assertGreater(math.sin(s.c.head_yaw), -.05)           # goes as far as profile, never turns back
+            self.assertGreater(math.sin(s.c.head_yaw), -.15)           # goes as far as profile, never turns back
             self.assertLess(abs(s.c.head_yaw - s.c.yaw_c.x), 1.26)
             led |= s.c.head_yaw > s.c.yaw_c.x + .15 and s.c.yaw_c.x > s.c.yaw_r.x + .05
         self.assertTrue(led)

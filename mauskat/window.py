@@ -136,12 +136,12 @@ class Stage(QQuickWidget):
         c.sounds = []
         place(self.item, self.fx, c, self.st["coat"], c.x, c.y, self.devicePixelRatioF())
         if self.st["yarn"] and not self.at_home and self.width() > 300:
-            if c.yarn is None:
+            if c.yarn is None and not c.home:
                 c.yarn = Yarn(self.width() * .3, self.height() * .8, (0, self.height() * .5, self.width(), self.height()))
                 c.yarn.kick(.1, 500)
                 c.yarn.fun = 2
-        else:
-            c.yarn = None
+        elif c.yarn:
+            c.yarn.leaving = True
         self.room.put(c, self.item)
 
     def mouseMoveEvent(self, e):
@@ -398,7 +398,7 @@ class SettingsWindow(QWidget):
         grid.setSpacing(8)
         for i, (text, name) in enumerate(TRICKS):
             b = QPushButton(text)
-            b.clicked.connect(lambda _=False, n=name: (self.stage.cat.act(n), self.action.emit(n)))
+            b.clicked.connect(lambda _=False, n=name: (self.stage.cat.trick(n), self.action.emit(n)))
             grid.addWidget(b, i // 5, i % 5)
         col.addLayout(grid)
         col.addStretch()
@@ -445,7 +445,7 @@ class SettingsWindow(QWidget):
 
     def _try(self, key):
         self.sample.emit(key)
-        self.stage.cat.act({"voice": "meow", "purr": "stretch"}.get(key, "swipe")) if key != "food" else None
+        self.stage.cat.trick({"voice": "meow", "purr": "stretch"}.get(key, "swipe")) if key != "food" else None
 
     def _home(self):
         page, col = self._page("Home", "Off duty, the cat leaves your cursor alone and lives on the taskbar: it eats, plays, washes, "

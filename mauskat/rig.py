@@ -120,9 +120,9 @@ def build(cat, b=PLAIN):
             d = [X, Y * CP - Z * SP, Y * SP + Z * CP]
         nx = [pt[j] + d[j] * SEG * ts for j in range(3)]
         height = nx[1] * CP + nx[2] * SP          # height above the ground
-        if height < floor and cat.mode != "carry" and not lift:
-            nx[1] += (floor - height) * CP
-            nx[2] += (floor - height) * SP
+        if height < floor:                        # lies on the ground; hanging, there is no ground
+            nx[1] += (floor - height) * CP * (1 - cat.hold.x)
+            nx[2] += (floor - height) * SP * (1 - cat.hold.x)
         pt = nx
         bones.append(nx)
     # one smooth curve through the segments (cubic B-spline), extended at the ends by reflection
@@ -174,7 +174,7 @@ def build(cat, b=PLAIN):
     dot = sum(bf[j] * bu[j] for j in range(3))
     bu = _norm([bu[j] - bf[j] * dot for j in range(3)])
     bs = _norm(bs)
-    air = 0 if cat.mode == "carry" else 1 - clamp(lift / 70)
+    air = (1 - cat.hold.x) * (1 - clamp(lift / 70))
     # shadow: the body's footprint on the ground
     span = abs(chest[0] - rump[0]) * .5 + 15
     shadow = ((chest[0] + rump[0]) / 2, -((chest[2] + rump[2]) / 2 - 20 * SP) * SP * .3, span * lerp(.6, 1, air), air)

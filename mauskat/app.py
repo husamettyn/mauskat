@@ -41,7 +41,7 @@ class App:
         self.engine = QQmlEngine()
         self.win = SettingsWindow(self.st, bridge)
         self.win.changed.connect(self.on_change)
-        self.win.action.connect(self.cat.act)
+        self.win.action.connect(self.cat.trick)
         self.win.sample.connect(self.sample)
         self.win.quit_requested.connect(qapp.quit)
         self.save_timer = QTimer(singleShot=True)
@@ -92,6 +92,7 @@ class App:
             if self.comp.isError():
                 raise RuntimeError(self.comp.errorString())
         self.build()
+        self.cat.scale = self.st["size"] / 100
         for k in ("size", "gap", "nap", "sound", "hide_cursor", "home", "yarn"):
             self.on_change(k, save=False)
         self.timer.start()
@@ -129,7 +130,7 @@ class App:
         scr = self.qapp.screenAt(QPoint(x, y)) or self.qapp.primaryScreen()
         if floor >= scr.geometry().y() + scr.geometry().height() - 1:
             floor -= 4 * self.cat.scale          # no taskbar here: keep the paws on the screen
-        return furnish(left, right, floor, self.st["home_at"] / 100, self.cat.scale)
+        return furnish(left, right, floor, self.st["home_at"] / 100, self.cat.grow or self.cat.scale)
 
     def fit_home(self):
         if self.cat.home and not self.cat.home.leaving and self.cat.x is not None:
@@ -139,7 +140,8 @@ class App:
     def throw_yarn(self, on):
         """A ball rolls in next to the cursor, on the cursor's screen."""
         if not on:
-            self.cat.yarn = None
+            if self.cat.yarn:
+                self.cat.yarn.leaving = True
             return
         x, y = self.pos
         left, top, right, bottom = self.bridge.area(x, y)
@@ -179,7 +181,8 @@ class App:
     def on_change(self, key, save=True):
         st = self.st
         if key == "size":
-            self.cat.scale = st["size"] / 100
+            self.cat.grow = st["size"] / 100
+            self.fit_home()
         elif key == "gap":
             self.cat.gap = st["gap"] / 100
         elif key == "nap":

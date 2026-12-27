@@ -55,14 +55,14 @@ POSES = {
     "wait": pose(**{**SIT, "hp": .12, "hy": 44}),
     "dizzy": pose(**{**SIT, "f1z": 8, "f2z": -8, "eye": 1, "ear": -.5}),
 }
-ACTIONS = {"swipe": .42, "roll": 1.5, "hop": .95, "dizzy": 3.3, "startle": .5, "yawn": 1.9, "meow": .8,
+ACTIONS = {"swipe": .42, "roll": 1.5, "hop": .95, "dizzy": 3.6, "startle": .5, "yawn": 1.9, "meow": .8,
            "spin": 1.35, "stretch": 1.7, "poke": 1.1, "land": .52, "pounce": .6, "purr": 1.7, "pat": .5, "wake": .3}
 SOUND = {"swipe": "swat", "roll": "chirp", "hop": "chirp", "dizzy": "dizzy", "meow": "meow",
          "startle": "chirp", "yawn": "yawn", "spin": "chirp", "stretch": "yawn", "poke": None, "land": None, "pounce": None,
          "purr": "purr", "pat": "swat", "wake": None}
 WALK_OFF = (.25, .75, 0, .5)          # f1 f2 b1 b2
 RUN_OFF = (.5, .62, 0, .12)
-TROT_OFF = (.5, 1.0, 1.0, .5)         # head-on, left and right have to alternate or the run cannot be seen
+TROT_OFF = (.5, 1.0, 0, .5)           # head-on, left and right have to alternate or the run cannot be seen
 
 
 def lerp(a, b, t):
@@ -80,6 +80,11 @@ def ease(t):
 
 def ramp(a, b, v):
     return ease((v - a) / (b - a))
+
+
+def grip(v):
+    """How firmly a cat moving at v follows and brakes: the faster, the longer the way to a halt."""
+    return min(13.0 + v / 110, 22.0, 22000.0 / max(v, 1.0))
 
 
 def wrap(a):
@@ -111,6 +116,7 @@ class Particle:
 
 
 TAIL = 6
+ROUND = ("hp", "hr", "hw", "tw", "tp", "tcw", "tcp", "mouth", "ear", "happy", "wide")      # angles and shares
 GRIP_X, GRIP_Y = 5.0, 66.0        # where the paws grip the cursor while hanging (forward, up)
 TILT = math.sin(.33)              # on-screen share of ground depth (same angle as rig.PITCH)
 REACH = 30.0                      # the cursor rests on the ground this far ahead of the body centre
@@ -120,10 +126,14 @@ FRONT, FRONT_REACH = 1.36, 36.0   # the same for coming straight at the viewer
 STAY = 72.0                       # cursor within this radius: no walking, the cat turns in place
 PAW = 48.0                        # the paw reaches this far; to hit beyond it, the cat takes a step
 COIL = .1                         # time spent crouching and coiling before a pounce
-BURST = 560.0                     # sudden cursor acceleration (units/s) that makes the cat pounce; anything gentler is walked or run
+BURST = 800.0                     # sudden cursor acceleration (units/s) that makes the cat pounce; anything gentler is walked or run
 LEAP_NEAR, LEAP_FAR = 85.0, 150.0 # length of a pounce, by how hard the cursor was yanked; the rest of the way it runs
-LEAP_FROM = 200.0                 # a cursor closer than this is never pounced at, however fast it moves
+LEAP_FROM = 230.0                 # a cursor closer than this is never pounced at, however fast it moves
 STROLL = 120.0                    # slowest pace; otherwise the cat goes a little faster than the cursor did
+SPRINT = 2300.0                   # fastest pace in pixels per second
+PUSH = 15000.0                    # hardest push or braking of the legs in pixels per second squared
+ROOTED = ("dizzy", "purr", "spin", "stretch", "yawn", "roll", "meow")      # done on the spot
+LEAVES = ("purr", "spin", "stretch", "yawn", "meow")                       # but these are dropped when the cursor moves off
 REST = .62                        # resting angle, turned slightly from profile toward the viewer
 
 
@@ -146,8 +156,20 @@ class Cat:
         self.svx, self.svy = Spring(), Spring() # the same, much slower: the difference is how sudden a move is
         self.surge = 0.0                        # strongest recent burst, quickly forgotten
         self.leapt = -9.0                       # when it last pounced
+        self.mean = Spring()
         self.pace = 0.0                         # how fast the cursor has been moving lately: sets the cat's own speed
-        self.mark = (0.0, 0.0)                  # where the pounce will land
+        self.top = Spring(0.0)                  # its speed limit right now; rises and falls gradually
+        self.source = "hand"                    # what the cat is following
+        self.grow = None                        # size it is growing or shrinking to
+        self.pending = None                     # the next home, while the last one is still being packed away
+        self.near_ball = True                   # the ball of yarn is drawn in front of the cat
+        self.since = -9.0                       # when the mode last changed
+        self.turned = -9.0                      # when it last changed sides
+        self.far_off = False                    # the cursor was out of reach when this action began
+        self.slow_x, self.slow_y = Spring(), Spring()      # the cursor as the body sees it; the head is quicker
+        self.serial = 0                         # counts actions
+        self.fwd, self.lat = Spring(30.0), Spring()     # where the paws reach for the cursor
+        self.mark = self.push = (0.0, 0.0)      # where the pounce will land, and the speed it starts with
         self.kick = 0.0                         # phase of the hind legs while hanging
         self.backing = False                    # stepping off the cursor
         self.waiting = False                    # the computer shows its busy cursor
@@ -160,6 +182,7 @@ class Cat:
         self.planted = False                    # feet planted: only looks and turns
         self.anchor = (0.0, 0.0)
         self.turning = False
+        self.took = 0.0                         # moment of takeoff
         self.leap = 0.0                         # pounce length: 0 in place, 1 longest
         self.aimed = False                      # whether the pounce goes somewhere or stays in place
         self.under = 0.0                        # how long the cursor has been under the body
@@ -170,6 +193,7 @@ class Cat:
         self.trail = [0.0, 0.0]                 # recent cursor path, slowly forgotten
         self.toy = (REACH, 0.0)                 # cursor position on the ground: (forward, side)
         self.walk, self.run = Spring(), Spring()
+        self.turn, self.depth = Spring(), Spring()
         self.lean = Spring()
         self.look_y = Spring()
         self.gaze = Spring()                    # head turn relative to the body
@@ -182,7 +206,9 @@ class Cat:
         self.paw = "f1"
         self.mirror = 1
         self.tail_side = Spring(1.0)            # with its back turned, the tail wraps to the far side of the cursor
-        self.sig, self.last, self.res = None, {}, {}   # leftover offset of an interrupted motion
+        self.sig, self.raw, self.res = None, {}, {}    # leftover offset of an interrupted motion
+        self.out, self.out_v, self.raw_v = {}, {}, {}  # what was shown last, how fast it changed, how fast the plan changed
+        self.fresh = False
         self.phase = self.t = self.idle = self.at = 0.0
         self.mode, self.action = "stand", None
         self.blink_t, self.next_blink = 9.0, 2.0
@@ -199,6 +225,7 @@ class Cat:
         self.pet = Spring(0.0)
         self.buttons = 0
         self.held = self.drag = 0.0
+        self.lost = False                       # slipped off the cursor
         self.clicks, self.flips = [], []
         self.last_dir, self.last_cursor = 0, None
         self.puff = self.zed = 0.0
@@ -209,6 +236,7 @@ class Cat:
     # -- input ------------------------------------------------------------
     def act(self, name):
         self.action, self.at = name, 0.0
+        self.serial += 1
         self.idle = 0.0
         self.groom_left = 0.0
         if SOUND[name]:
@@ -232,6 +260,11 @@ class Cat:
             for i in range(5):
                 a = -PI / 2 + (i - 2) * .45
                 self.emit("heart", (i - 2) * 11, -70 + abs(i - 2) * 4, math.cos(a) * 30, math.sin(a) * 40, 1.1, 5)
+
+    def trick(self, name):
+        """A trick on request; not while it hangs, or squeezes through its own door."""
+        if self.mode != "carry" and not (self.home and (self.home.door or self.home.behind)):
+            self.act(name)
 
     def _near_paw(self):
         self.paw = "f1" if math.cos(self.yaw_c.x) >= 0 else "f2"
@@ -264,19 +297,19 @@ class Cat:
     @property
     def ball(self):
         """The ball of yarn in sight: the one at home, or the one on the desktop."""
-        return self.home.yarn if self.home else self.yarn
+        return self.yarn or (self.home.yarn if self.home else None)
 
     # -- used by home.py ----------------------------------------------------------
     def rest(self):
         """Stops right here."""
         self.planted, self.turning, self.under = True, False, 0.0
-        self.anchor = (self.x, self.y)
-        self.px.v = self.py.v = 0.0
+        k = grip(math.hypot(self.px.v, self.py.v))
+        self.anchor = (self.x + self.px.v / k, self.y + self.py.v / k)       # using up the remaining speed
 
-    def carry_along(self, dx):
-        self.x += dx
-        self.px.x += dx
-        self.anchor = (self.anchor[0] + dx, self.anchor[1])
+    def carry_along(self, dx, dy):
+        self.x, self.y = self.x + dx, self.y + dy
+        self.px.x, self.py.x = self.x, self.y
+        self.anchor = (self.anchor[0] + dx, self.anchor[1] + dy)
 
     def let_go(self):
         """The cat is free again; the furniture disappears."""
@@ -289,10 +322,16 @@ class Cat:
 
     def send_home(self, home):
         """Off duty: `home` (a home.Home) leads the cat until call()."""
-        self.home, self.last_cursor = home, (self.x, self.y)
+        if self.yarn:
+            self.yarn.leaving = True
+        if self.home and self.home.leaving and self.home.shown.x > .02:
+            self.pending = home                  # first the old furniture has to go
+        else:
+            self.home, self.pending = home, None
 
     def call(self):
-        if self.home:
+        self.pending = None
+        if self.home and not self.home.leaving:
             if self.home.behind or self.home.door:       # not through the wall: it comes out of the door first
                 self.home.calling = True
                 return
@@ -304,20 +343,38 @@ class Cat:
     def update(self, dt, cursor, buttons=0):
         dt = min(max(dt, 1e-4), .05)
         self.t += dt
-        s = self.scale
+        if self.grow is not None:
+            self.scale += (self.grow - self.scale) * (1 - math.exp(-11 * dt))
+            if abs(self.grow - self.scale) < .001:
+                self.scale, self.grow = self.grow, None
+        s, source = self.scale, "hand"
         if self.home and self.x is not None:
             if not self.home.leaving:
                 cursor, buttons = self.home.drive(self, dt, cursor), 0
+                source = "hand" if self.home.leaving else "home"
             else:
                 self.home.yarn.shown.x = self.home.shown.to(0.0, 14, dt)
                 if self.home.shown.x < .02:
-                    self.home = None
+                    self.home, self.pending = self.pending, None
         if self.yarn and self.x is not None:
-            cursor = self.yarn.drive(self, dt, cursor)
+            if self.yarn.leaving and self.yarn.shown.x < .02:
+                self.yarn = None
+            elif not self.home:
+                cursor = self.yarn.drive(self, dt, cursor)
+                source = "ball" if self.yarn.hunting else source
+            else:
+                self.yarn.drive(self, dt, (-9999.0, -9999.0))
+        if self.ball:                            # changes sides only while it does not touch the cat
+            by, bx = (self.ball.y - self.y) / s, abs(self.ball.x - self.x) / s
+            if self.near_ball != (by > 0) and (bx > 52 or abs(by) > 26):
+                self.near_ball = by > 0
         cx, cy = cursor
         if self.x is None:
             self.x, self.y, self.last_cursor = cx - REACH * s, cy, cursor
             self.px.x, self.py.x = self.x, self.y
+            self.slow_x.x, self.slow_y.x = cx, cy
+        if source != self.source:                # a change of mind is not a jerk of the cursor
+            self.source, self.last_cursor = source, cursor
         mx, my = cx - self.last_cursor[0], cy - self.last_cursor[1]
         self.last_cursor = cursor
         moved = math.hypot(mx, my)
@@ -335,7 +392,12 @@ class Cat:
             self.drag += moved
         else:
             self.held = self.drag = 0.0
-        carrying = self.held > .16 and self.drag > 16
+        if self.mode == "carry" and moved > 260:  # the cursor was snatched away in an instant: loses its grip
+            self.mode, self.lost = "stand", True
+            self.act("land")
+        near = math.hypot(cx - self.x, cy - self.y) < 95 * s      # out of reach it runs there first
+        self.lost = self.lost and not near
+        carrying = self.held > .16 and self.drag > 16 and not self.lost and (near or self.mode == "carry")
         if carrying and self.mode != "carry":    # lunges at the cursor and grabs it
             self.sq_v += 2.4
             self.hold_t, self.slip_t, self.next_slip = 0.0, 9.0, self.rng.uniform(2.2, 3.6)
@@ -346,15 +408,17 @@ class Cat:
             self.sq_v += 1.6
 
         # The cursor is an object on the ground: the cat moves so that it sits right in front of its paws.
-        ux, uy = self.cvx.to(mx / dt, 30, dt), self.cvy.to(my / dt, 30, dt)
-        lx, ly = self.svx.to(mx / dt, 8, dt), self.svy.to(my / dt, 8, dt)
+        hx, hy = clamp(mx / dt, -9000, 9000), clamp(my / dt, -9000, 9000)
+        ux, uy = self.cvx.to(hx, 30, dt), self.cvy.to(hy, 30, dt)
+        lx, ly = self.svx.to(hx, 8, dt), self.svy.to(hy, 8, dt)
         self.surge = max(self.surge * math.exp(-9 * dt), min(math.hypot(ux - lx, uy - ly), math.hypot(ux, uy)) / s)
-        self.pace = max(self.pace * math.exp(-.5 * dt), math.hypot(ux, uy))
+        self.pace = max(0.0, self.mean.to(math.hypot(ux, uy), 5, dt))
         gap = .8 + .2 * self.gap
         fade = math.exp(-3.2 * dt)
         self.trail = [self.trail[0] * fade + mx / s, self.trail[1] * fade + my / s]
         wx, wy = self.trail
         self._plant(carrying, cx, cy, math.hypot(ux, uy), gap, dt)
+        flying = not carrying and self.action == "pounce" and self.at < self.touch
         if not carrying and not self.planted and self.surge > BURST and abs(ux) > .7 * abs(uy) \
                 and math.hypot(cx - self.x, cy - self.y) > (60 if self.home else LEAP_FROM) * s and math.hypot(self.px.v, self.py.v) < 900 * s:
             self._leap(clamp((self.surge - BURST) / 1500))
@@ -375,8 +439,10 @@ class Cat:
         offy = lerp(lerp(REACH * math.sin(REST), FRONT_REACH * math.sin(FRONT), front), REAR_REACH * math.sin(REAR), rear) * gap * TILT
         ahead = (cx - self.x) * self.facing / s
         if not carrying and not self.planted and not self.rail and (ahead < -4 or (ahead < 12 and ux * self.facing < -60 * s)):
-            self.facing = -self.facing           # cursor passed underneath: turn in place
+            if self.t - self.turned > .25 and self.action != "dizzy" and not flying:       # makes up its mind, no dithering
+                self.facing, self.turned = -self.facing, self.t           # cursor passed underneath: turn in place
         side = self.side.to(self.facing, 13, dt)
+        self.slow_x.to(cx, 16, dt), self.slow_y.to(cy, 16, dt)
         if carrying:
             yaw = self.yaw_c.x
             tx = cx - GRIP_X * math.cos(yaw) * s
@@ -387,7 +453,7 @@ class Cat:
             if abs(ux) > 220 * s:
                 self.facing = 1 if ux > 0 else -1
         else:
-            lead = .018                          # don't fall behind fast moves
+            lead = .025                          # don't fall behind fast moves
             if self.rail:
                 tx, ty = self.rail
                 self.planted = False
@@ -408,7 +474,7 @@ class Cat:
                 else:
                     gx, gy = 0.0, 0.0
                 tx, ty = self.x + gx, self.y + gy * TILT
-            k = lerp(10.0, 24.0, ease(self.at / .4)) if self.action == "land" else 24.0
+            k = grip(math.hypot(self.px.v, self.py.v)) * (lerp(.45, 1, ease(self.at / .4)) if self.action == "land" else 1)
             leaping = self.action == "pounce" and self.at < self.touch
             err = math.hypot(tx - self.x, ty - self.y)
             if self.planted or (leaping and self.at < COIL):
@@ -416,37 +482,53 @@ class Cat:
             elif not self.rail and err < (1.2 if self.home else 6) * s and math.hypot(ux, uy) < 60 * s and self.action != "land" and not leaping:
                 self.planted, self.under = True, 0.0         # arrived: stop softly, using up the remaining speed
                 self.anchor = tx, ty = self.x + self.px.v / k, self.y + self.py.v / k
-        ovx = self.px.v
-        flying = not carrying and self.action == "pounce" and self.at < self.touch
+        ovx, ovy = self.px.v, self.py.v
         if flying and self.at < COIL:
             self.aimed = not self.planted
         if flying and self.at >= COIL and self.aimed:       # near-constant airspeed; corrects its path if the cursor moves
-            u = clamp((self.at + dt - COIL) / (self.touch - COIL))
-            u = lerp(u, u * u * (3 - 2 * u), .55)
             if self.at - dt < COIL:
                 self.anchor = self.mark = (self.x, self.y)
+                self.took = self.at
+                self.push = (self.px.v, self.py.v)
+            span = self.touch - self.took
+            u = clamp((self.at + dt - self.took) / span)
             far = math.hypot(tx - self.anchor[0], ty - self.anchor[1])
             part = min(1.0, lerp(LEAP_NEAR, LEAP_FAR, self.leap) * s / max(far, 1.0))
             w = 1.0 if self.at - dt < COIL else (1 - math.exp(-9 * dt)) * (1 - u)      # hardly steers once in the air
             self.mark = (lerp(self.mark[0], lerp(self.anchor[0], tx, part), w), lerp(self.mark[1], lerp(self.anchor[1], ty, part), w))
-            for p, a, b in ((self.px, self.anchor[0], self.mark[0]), (self.py, self.anchor[1], self.mark[1])):
-                to = lerp(a, b, u)
-                p.v, p.x = (to - p.x) / dt, to
+            for p, o, to, v0 in ((self.px, self.anchor[0], self.mark[0], self.push[0]), (self.py, self.anchor[1], self.mark[1], self.push[1])):
+                m0, m1, d = v0 * span, .55 * (to - o), to - o       # leaves with the speed it had, lands still running
+                p.x = o + ((u - 2) * u + 1) * u * m0 + (3 - 2 * u) * u * u * d + (u - 1) * u * u * m1
+                p.v = (((3 * u - 4) * u + 1) * m0 + 6 * u * (1 - u) * d + (3 * u - 2) * u * m1) / span
+            was = (self.x, self.y)
+            over = max(0.0, self.at + dt - self.touch)           # the rest of the frame it touches down in
+            self.px.x, self.py.x = self.px.x + self.px.v * over, self.py.x + self.py.v * over
             self.x, self.y = self.px.x, self.py.x
+            self.px.v, self.py.v = (self.x - was[0]) / dt, (self.y - was[1]) / dt
+            self.top.x, self.top.v = math.hypot(self.px.v, self.py.v), 0.0
         else:
-            ox, oy, ovy = self.x, self.y, self.py.v
-            self.x, self.y = self.px.to(tx, k, dt), self.py.to(ty, k, dt)
-            if not carrying and self.action != "land":           # legs have a top speed and need time to reach it
-                v, was = math.hypot(self.px.v, self.py.v), math.hypot(ovx, ovy)
-                pace = max(STROLL * s, 1.15 * self.pace) + .5 * math.hypot(tx - ox, ty - oy)
+            ox, oy = self.x, self.y
+            self.px.to(tx, k, dt), self.py.to(ty, k, dt)
+            if not carrying:                                     # legs have a top speed and need time to reach it
+                v = math.hypot(self.px.v, self.py.v)
+                # keeps the hand's average speed and only hurries when it falls behind; a trembling hand must not show
+                pace = max(STROLL * s, self.pace + 4.2 * (math.hypot(tx - ox, ty - oy) - .07 * self.pace))
                 if not self.home and not self.backing and v > 1:       # turns toward it first, then goes
                     along = (self.px.v * math.cos(self.yaw_c.x) + self.py.v / TILT * math.sin(self.yaw_c.x)) / math.hypot(self.px.v, self.py.v / TILT)
                     pace *= lerp(.12, 1, max(ramp(-.2, .6, along), ramp(220, 420, math.hypot(cx - self.x, cy - self.y) / s)))
-                top = min(pace, 3000.0 * max(s, .7), was + max(1500 * s, 7 * pace) * dt)
-                if v > top:
-                    self.px.v, self.py.v = self.px.v * top / v, self.py.v * top / v
-                    self.px.x, self.py.x = ox + self.px.v * dt, oy + self.py.v * dt
-                    self.x, self.y = self.px.x, self.py.x
+                if self.planted:
+                    pace = STROLL * s
+                top = max(self.top.to(min(pace, SPRINT * max(s, .7)), 12, dt), math.hypot(ovx, ovy) - PUSH * dt)
+                if self.action == "land":
+                    top = max(top, v)
+                nvx, nvy = (self.px.v * top / v, self.py.v * top / v) if v > top else (self.px.v, self.py.v)
+                kick = math.hypot(nvx - ovx, nvy - ovy)
+                if kick > PUSH * dt:
+                    nvx, nvy = ovx + (nvx - ovx) * PUSH * dt / kick, ovy + (nvy - ovy) * PUSH * dt / kick
+                if nvx != self.px.v or nvy != self.py.v:
+                    self.px.v, self.py.v = nvx, nvy
+                    self.px.x, self.py.x = ox + nvx * dt, oy + nvy * dt
+            self.x, self.y = self.px.x, self.py.x
         if carrying:                             # once gripped, the paws are locked to the cursor
             w = ease(self.hold_t / .2)
             self.px.x, self.py.x = lerp(self.x, tx, w), lerp(self.y, ty, w)
@@ -456,7 +538,7 @@ class Cat:
         ax = (vx - ovx) / dt
 
         gait = math.hypot(vx, 1.7 * vy) / max(s, .1)       # depth is foreshortened: moving up or down is a longer walk than it looks
-        moving = gait > 28
+        moving = gait > (14 if self.mode in ("walk", "run") else 30)
         if moving and self.mode == "nap" and self.action not in ("startle", "wake"):
             self.act("wake")                     # gets up and walks; only a click makes it jump
         self.idle = 0.0 if (moving or buttons) else self.idle + dt
@@ -482,6 +564,14 @@ class Cat:
         """Like a real cat: no walking to a cursor it can reach. Gets up when it moves away or ends up underneath."""
         gx, gy = (cx - self.x) / self.scale, (cy - self.y) / self.scale
         far = math.hypot(gx, gy / .6)
+        if self.action in ROOTED and not carrying and not self.rail:      # stops first, then does it right there
+            if self.at == 0:
+                self.far_off = far > STAY * gap
+            if self.action not in LEAVES or far < (STAY + 25) * gap or self.far_off:
+                if not self.planted:
+                    self.rest()
+                return
+            self.action = None
         if not self.planted:
             return
         r = math.hypot(gx, gy / .5)
@@ -506,7 +596,8 @@ class Cat:
             self.act("pounce")
             self.leap, self.leapt = size, self.t
             if not self.planted:
-                self.anchor = (self.x + self.px.v / 24, self.y + self.py.v / 24)
+                k = grip(math.hypot(self.px.v, self.py.v))
+                self.anchor = (self.x + self.px.v / k, self.y + self.py.v / k)
 
     def _shake(self, mx, dt):
         """Shaken hard it gets dizzy; wiggled gently it is delighted."""
@@ -529,12 +620,22 @@ class Cat:
             self.act("purr")
 
     def _choose(self, carrying, moving, gait, dt):
+        was = self.mode
+        self._settle(carrying, moving, gait, dt)
+        steps = ("stand", "walk", "run")
+        if self.mode != was:                     # no dithering between two gaits
+            if self.mode in steps and was in steps and self.t - self.since < .16:
+                self.mode = was
+            else:
+                self.since = self.t
+
+    def _settle(self, carrying, moving, gait, dt):
         if carrying:
             self.mode, self.action = "carry", None
         elif self.action == "dizzy":
             self.mode = "dizzy"
         elif moving:
-            hi = 380 if self.mode == "run" else 440
+            hi = 320 if self.mode == "run" else 440
             self.mode = "run" if gait > hi else "walk"
             self.groom_left = 0.0
         elif self.waiting and self.planted and not self.action:
@@ -583,11 +684,13 @@ class Cat:
             self._aim(self.lock)
         elif carrying:
             self._aim(1.22 if self.facing > 0 else PI - 1.22)
+        elif self.action == "dizzy" or self.action == "pounce" and COIL <= self.at < self.touch:
+            pass                                 # lies there, or is in the air
         elif self.action == "land":
             self._aim(rest)
         elif self.planted:
             # the head covers small differences; bigger ones turn the body in place with small steps
-            want = math.atan2(gy / TILT, gx)
+            want = math.atan2((self.slow_y.x - self.y) / s / TILT, (self.slow_x.x - self.x) / s)
             want += .5 * math.cos(want) * ramp(-.8, -.2, math.sin(want))         # three quarters rather than a flat profile
             d = abs(wrap(want - self.head_to))
             if self.mode not in ("nap", "groom") or d > 1.2:
@@ -596,15 +699,16 @@ class Cat:
                     self.groom_left = 0.0
                     if abs(wrap(want - self.yaw_c.x)) > 1.5:
                         self.idle = 0.0          # a big turn needs standing up
-                elif d < .05:
+                elif d < .05 and math.hypot(self.slow_x.v, self.slow_y.v) < 15 * s:
                     self.turning = False
                 if self.turning and self.mode != "nap":
                     self._aim(want)
             c = math.cos(self.head_to)
-            if abs(c) > .15:
-                self.facing = 1 if c > 0 else -1
-            self.away = math.sin(self.head_to) < -.3
-            self.toward = math.sin(self.head_to) > .93
+            if abs(c) > .25 and (c > 0) != (self.facing > 0):
+                self.facing, self.turned = -self.facing, self.t
+            up = math.sin(self.head_to)
+            self.away = up < (-.2 if self.away else -.4)
+            self.toward = up > (.87 if self.toward else .95)
         else:
             # run toward a distant cursor, settle beside it when close
             chase = ramp(38, 95, far)
@@ -617,20 +721,25 @@ class Cat:
         hx, hz = gx - 15 * math.cos(yaw), gz - 15 * math.sin(yaw)
         dist = math.hypot(hx, hz)
         self.toy = (gx * math.cos(yaw) + gz * math.sin(yaw), -gx * math.sin(yaw) + gz * math.cos(yaw))
+        self.fwd.to(clamp(self.toy[0], 10, 50), 26, dt)
+        self.lat.to(clamp(self.toy[1], -16, 16), 26, dt)
         look, nod = 0.0, 0.0
         if self.lock is None and self.mode in ("sit", "stand", "walk", "run") and self.action not in ("hop", "roll", "land", "purr"):
             to = math.atan2(hz, hx)
             to += .42 * wrap(PI / 2 - to) * ramp(-.5, .2, math.sin(to))   # keep the face from turning away from the viewer
-            look = clamp(wrap(to - self.yaw_h.x), -1.15, 1.15) * ramp(1, 9, dist)
+            look = wrap(to - self.yaw_h.x)
+            if abs(look) > 2.3 and look * self.gaze.x < 0:       # right behind it: keeps looking over the same shoulder
+                look = -look
+            look = clamp(look, -1.15, 1.15) * ramp(1, 9, dist)
             nod = -clamp(.42 * math.atan2(34, dist), .06, .3)
         elif self.lock is None and self.mode == "dizzy":
             look = clamp(wrap(PI / 2 - yaw), -.8, .8)
         self.look_y.to(nod, 16, dt)
         self.gaze.to(look, 18, dt)
-        self.yaw_h.to(self.head_to, 21.0, dt)
+        self.yaw_h.to(self.head_to, 18.0, dt)
         slow = self.planted and self.lock is None     # turning in place: head first, then chest, hips last
-        self.yaw_c.to(self.head_to, 10.0 if slow else 16.0, dt)
-        self.yaw_r.to(lerp(self.head_to, self.yaw_c.x, .35), 8.0 if slow else 12.5, dt)
+        self.yaw_c.to(self.head_to, 10.0 if slow else 13.0, dt)
+        self.yaw_r.to(lerp(self.head_to, self.yaw_c.x, .35), 8.0 if slow else 10.5, dt)
 
     def _pose(self, dt, gait, ax, vx):
         t, m, a = self.t, self.mode, self.action
@@ -644,14 +753,14 @@ class Cat:
         self.spin_h = self.spin_c = self.spin_r = 0.0
 
         # gait: feet don't slide, the phase follows distance travelled
-        turn = abs(self.yaw_c.v)
+        turn = self.turn.to(abs(self.yaw_c.v), 20, dt)
         ground = m in ("walk", "run", "stand") and a not in ("roll", "hop", "startle", "stretch", "yawn", "land") and not (a == "pounce" and self.at < self.touch)
         wk = self.walk.to(max(ramp(10, 80, gait), ramp(1.2, 4, turn) * .8) if ground else 0, 20, dt)
         rn = self.run.to(ramp(280, 620, gait) if ground else 0, 15, dt)
         stride, duty = lerp(7.5, 16, rn), lerp(.62, .42, rn)
         back = -1 if vx * math.cos(self.yaw_c.x) < -20 and gait < 200 else 1     # small steps backward
         self.phase += back * min((gait + turn * 7) * duty / (2 * stride), lerp(3.4, 5.4, rn)) * dt
-        depth = abs(math.sin(self.yaw_c.x)) ** 2         # 1 when seen from the front or from behind
+        depth = self.depth.to(math.sin(self.yaw_c.x) ** 2, 8, dt)         # 1 when seen from the front or from behind
         for i, k in enumerate(paws):
             u = (self.phase + lerp(WALK_OFF[i], lerp(RUN_OFF[i], TROT_OFF[i], depth), rn)) % 1
             if u < duty:
@@ -733,7 +842,7 @@ class Cat:
             self.slip_t = 0.0
             self.swing_v += 1.5 if self.slip_paw == "f1" else -1.5
         sq_ = self.slip_t / .95
-        slip = ease(sq_ / .2) * (1 - ease((sq_ - .62) / .38)) if m == "carry" and sq_ < 1 else 0.0
+        slip = ease(sq_ / .2) * (1 - ease((sq_ - .62) / .38)) if sq_ < 1 else 0.0
         if slip:
             k = self.slip_paw
             paws[k][0] += slip * (3 + 3 * math.sin(t * 17))
@@ -751,8 +860,7 @@ class Cat:
         if a in ("swipe", "poke"):
             # the paw lifts and comes down right on the cursor
             k, soft = self.paw, a == "poke"
-            fwd = clamp(self.toy[0], 17, 42) - 2.8
-            lat = clamp(self.toy[1], -11, 11)
+            fwd, lat = clamp(self.fwd.x, 17, 42) - 2.8, clamp(self.lat.x, -11, 11)
             up = ease(q / .34) * (1 - ease((q - .34) / .2))
             on = ease(q / .3) * (1 - ease((q - .68) / .32))
             high = 17 if soft else 34
@@ -769,7 +877,7 @@ class Cat:
             up = ease(q / .34) * (1 - ease((q - .34) / .2))
             on = ease(q / .3) * (1 - ease((q - .68) / .32))
             hit = ease((q - .3) / .2) * (1 - ease((q - .7) / .3))
-            fwd = clamp(self.toy[0], 17, 38) - 2.8
+            fwd = clamp(self.fwd.x, 17, 38) - 2.8
             for k in ("f1", "f2"):
                 paws[k][0] += (lerp(fwd, fwd - 6, up) - self.s[k + "x"].x) * on
                 paws[k][1] += 36 * up
@@ -779,12 +887,12 @@ class Cat:
             add["hy"] += 7 * up - 4 * hit
             target["wide"], rate = .7, max(rate, 14)
         elif a == "dizzy":                       # whirls around, then flops onto its belly with all paws spread
-            whirl, down = ease(self.at / .85), ease((self.at - .8) / .3) * (1 - ease((self.at - 2.75) / .4))
+            whirl, down = ease(self.at / 1.2), ease((self.at - 1.1) / .3) * (1 - ease((self.at - 3.05) / .4))
             self.spin_h = self.spin_c = self.spin_r = 2 * TAU * whirl
-            if self.at < 2.8:
-                target, rate = dict(POSES["flop" if self.at > .8 else "stand"]), 13.0
+            if self.at < 3.1:
+                target, rate = dict(POSES["flop" if self.at > 1.1 else "stand"]), 13.0
             target.update(eye=1, happy=0, wide=.6, ear=-.5)
-            if self.at - dt < 1.02 <= self.at:   # belly meets floor
+            if self.at - dt < 1.32 <= self.at:   # belly meets floor
                 self.sq_v -= 2.4
                 for f in (-1, 1):
                     self.emit("dust", 16 * f, -2, 30 * f, -8, .45, 4)
@@ -959,20 +1067,38 @@ class Cat:
         self.sq = clamp(self.sq, -.2, .2)
 
     def _bridge(self, dt):
-        """Keeps the offset from the frame where the state changes and eases it to zero: no transition jumps."""
+        """Whenever the plan changes abruptly, goes on from the shown value at the shown speed and eases over to the plan."""
         p, angles = self.p, ("barrel", "flip", "spin_h", "spin_c", "spin_r")
         now = {k: v for k, v in p.items() if k not in ("eye", "bell")}
-        now["lift"] = self.lift
+        now["lift"], now["pivot"] = self.lift, self.pivot
+        turns = {}
         now.update((k, getattr(self, k)) for k in angles)
-        sig = (self.mode, self.action, self.at < dt * 1.5)
-        if self.sig is not None and sig != self.sig:
-            for k, v in now.items():
-                d = self.last[k] - v
-                if k in angles:
-                    d = wrap(d)
-                if abs(d) > 1e-3:
-                    self.res.setdefault(k, Spring()).x = d
-        self.sig = sig
+        sig = (self.mode, self.serial, self.action is None, self.paw, self.slip_paw)
+        event, fresh = self.sig is not None and sig != self.sig, self.fresh
+        self.sig, self.fresh = sig, event
+        step = max(dt * 60, .15)
+        for k, v in now.items():
+            was = self.raw.get(k, v)
+            d = v - was
+            if k in angles:
+                d = wrap(d)
+            speed = d / dt
+            before = self.raw_v.get(k, speed)
+            loose = 9.0 if k[0] in "fb" and k[-1] in "xyz" else .3 if k in angles or k in ROUND else 3.0
+            broke = event or abs(d - before * dt) > loose * step          # the second is a safety net for whatever has no name
+            if broke and self.raw:
+                gap = self.out[k] + clamp(self.out_v.get(k, 0.0), -600, 600) * dt - v
+                if k in angles:                  # head, chest and hips unwind the same way round
+                    group = k[:4]
+                    turns.setdefault(group, wrap(gap) - gap)
+                    gap += turns[group]
+                if abs(gap) > 1e-4 or k in self.res:
+                    r = self.res.setdefault(k, Spring())
+                    r.x, r.v = gap, 0.0
+                speed = 0.0 if event else before
+            elif fresh and k in self.res:                                 # now the speed of the new plan is known
+                self.res[k].v = clamp(self.out_v.get(k, 0.0), -600, 600) - speed
+            self.raw[k], self.raw_v[k] = v, speed
         for k in list(self.res):
             r = self.res[k]
             now[k] += r.x
@@ -980,11 +1106,13 @@ class Cat:
             if abs(r.x) < 1e-3 and abs(r.v) < 1e-2:
                 del self.res[k]
         for k, v in now.items():
-            if k in angles or k == "lift":
+            d = v - self.out.get(k, v)
+            self.out_v[k] = (wrap(d) if k in angles else d) / dt
+            if k in angles or k in ("lift", "pivot"):
                 setattr(self, k, max(v, 0.0) if k == "lift" else v)     # landing must not sink into the ground
             else:
-                p[k] = v
-        self.last = now
+                p[k] = max(v, 0.0) if k[-1] == "y" and k[0] in "fb" else v
+        self.out = now
 
     # -- tail: each segment follows the previous one with a lag ----------------
     def _tail(self, dt, vx, vy):
@@ -1006,8 +1134,11 @@ class Cat:
                 for j, g in enumerate((tx, ty, tz)):
                     v[j] += ((g - d[j]) * k - v[j] * damp) * h
                     d[j] += v[j] * h
-            ln = math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) or 1
-            d[0], d[1], d[2] = d[0] / ln, d[1] / ln, d[2] / ln
+                ln = math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) or 1
+                d[0], d[1], d[2] = d[0] / ln, d[1] / ln, d[2] / ln
+                out = v[0] * d[0] + v[1] * d[1] + v[2] * d[2]      # a tail swings around, it never shrinks through its root
+                for j in range(3):
+                    v[j] -= out * d[j]
 
     def _fx(self, dt, gait, vx):
         if self.mode == "run" and self.lift < 2:

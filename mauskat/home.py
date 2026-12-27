@@ -32,7 +32,7 @@ def layers(cat):
     h = cat.home
     if h and h.shown.x > .02:
         return ["back", "cat", "front", "bowl", "yarn"] if h.behind else ["back", "front", "bowl", "yarn", "cat"]
-    return ["cat", "yarn"] if cat.yarn and cat.yarn.y > cat.y else ["yarn", "cat"]
+    return ["cat", "yarn"] if cat.near_ball and not h else ["yarn", "cat"]
 
 
 class Home:
@@ -49,10 +49,13 @@ class Home:
         self.indoors = False                # this nap happens in the house
         self.door = ""                      # "in" or "out" while it goes through the doorway
         self.depth = 0.0                    # how far inside it is
-        self.shift = 0.0                    # the house was moved by this much: takes a cat inside along
+        self.place = [left, right, floor, bowl, house]       # where everything is gliding to
+        self.sliding = [Spring() for _ in range(5)]
         self.calling = False                # called back while inside: comes out of the door first
         self.leaving = False                # called back: everything is packed away, the cat is free again
         self.yarn = Yarn(house + (150 if bowl < house else -150), floor, [left, floor, right, floor])
+        self.riding = False                 # goes along with its house while that is being moved
+        self.around = False                 # walking around the ball
         self.hits = 0                       # how often it still wants to bat the ball
 
     @property
@@ -61,13 +64,36 @@ class Home:
         return self.depth > 1.5
 
     def fit(self, left, right, floor, bowl, house):
-        """The taskbar moved or the screen changed."""
-        if self.goal:
-            self.goal = (clamp(self.goal[0], left, right), self.goal[1] + floor - self.floor)
-        elif self.toy and self.there and not left < self.toy[0] < right:
+        """The taskbar moved or the screen changed: everything glides over there."""
+        self.place = [left, right, floor, bowl, house]
+
+    def _glide(self, cat, dt):
+        now = [self.left, self.right, self.floor, self.bowl, self.house]
+        if now == self.place:
+            self.riding = False
+            return
+        if self.plan == "come":                 # nobody has seen it yet
+            new = list(self.place)
+        else:
+            for spring, at, to in zip(self.sliding, now, self.place):
+                spring.x = at
+                if abs(to - spring.to(to, 7, dt)) < .05 and abs(spring.v) < 1:
+                    spring.x, spring.v = to, 0.0
+            new = [spring.x for spring in self.sliding]
+        dy, dx = new[2] - now[2], new[4] - now[4]
+        self.left, self.right, self.floor, self.bowl, self.house = new
+        self.yarn.y += dy
+        if self.goal:                           # what it is heading for is moving too
+            along = new[3] - now[3] if self.plan == "eat" else dx if self.indoors else 0.0
+            self.goal = (clamp(self.goal[0] + along, new[0], new[1]), self.goal[1] + dy)
+        elif self.plan == "eat" and self.there and abs(new[3] - self.place[3]) > 4 * cat.scale:
+            self.stay = 0.0                     # the bowl slides away
+        elif self.toy and self.there and not new[0] < self.toy[0] < new[1]:
             self.stay = 0.0                     # its spot is gone, move on
-        self.shift += house - self.house
-        self.left, self.right, self.floor, self.bowl, self.house = left, right, floor, bowl, house
+        if self.plan != "come":
+            self.riding = self.riding or self.behind or bool(self.door)
+            cat.carry_along(dx if self.riding else 0.0, dy)          # stands on the taskbar, or in the house
+            self.toy = [self.toy[0] + (dx if self.riding else 0.0), self.toy[1] + dy]
 
     def _go(self, cat, x, pace):
         s = cat.scale
@@ -178,6 +204,9 @@ class Home:
         if not self.left + 40 * s < y.x - side * 32 * s < self.right - 40 * s:
             side = -side                         # no room on this side
         spot = y.x - side * (32 - BESIDE) * s
+        self.around = (y.x - side * (44 if self.around else 20) * s - cat.x) * side < 0
+        if self.around:                          # it is on the wrong side of the ball: walks past it, then turns
+            spot = y.x - side * 80 * s
         d = spot - self.toy[0]
         step = clamp(y.speed / s, 170, 420) * s * dt
         self.toy = [spot if abs(d) < step else self.toy[0] + math.copysign(step, d), self.floor + LOW * s]
@@ -192,7 +221,7 @@ class Home:
             self.beat = .7
             cat.act("swipe")
         self.stay -= dt
-        if (self.hits <= 0 or self.stay <= 0) and cat.planted and not cat.action:
+        if (self.hits <= 0 or self.stay <= 0) and (cat.planted or self.stay < -5) and not cat.action:
             self._next(cat)
         return (self.toy[0], self.toy[1])
 
@@ -207,12 +236,8 @@ class Home:
             x = self._free(x, s)
             self.goal = (x, self.floor + LOW * s)
             self.pace = clamp(math.hypot(x - cat.x, self.floor - cat.y) / s / 2.6, 230, 760)
-        if self.shift:
-            if self.behind or self.door:             # the house was moved with the cat in it
-                cat.carry_along(self.shift)
-                self.toy[0] += self.shift
-            self.shift = 0.0
-        self.shown.to(0.0 if self.plan == "come" else 1.0, 9, dt)
+        self._glide(cat, dt)
+        self.shown.to(0.0 if self.plan == "come" or cat.yarn else 1.0, 9, dt)
         cat.gentle = True
         cat.next_fidget = 9.0
         if self.plan != "nap":
@@ -259,7 +284,13 @@ class Home:
                 cat.planted = cat.turning = False            # one more step
                 return (self.toy[0], self.toy[1])
             if self.indoors:
-                self.door = "in"
+                if [self.left, self.right, self.floor, self.bowl, self.house] == self.place:
+                    if abs(cat.x - self.house) < 8 * s:
+                        self.door = "in"
+                    else:                        # the house has moved meanwhile
+                        side = 1 if cat.x < self.house else -1
+                        self.goal = (self.house + side * BESIDE * s, self.floor + LOW * s)
+                        cat.planted = cat.turning = False
                 return (self.toy[0], self.toy[1])
             self.there = True
             if self.plan == "nap":

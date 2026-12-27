@@ -20,6 +20,7 @@ class Yarn:
         self.wait = 0.0                 # until its next go
         self.still = 9.0                # seconds since it last rolled
         self.hunting = False
+        self.leaving = False            # shrinks away, then it is gone
 
     @property
     def speed(self):
@@ -65,12 +66,11 @@ class Yarn:
     def drive(self, cat, dt, hand):
         """Returns what the cat should follow now: the ball while it is exciting, otherwise the cursor."""
         s = cat.scale
-        self.shown.to(1.0, 11, dt)
+        self.shown.to(0.0 if self.leaving else 1.0, 11, dt)
         if self.shove(dt, hand, s):
             self.fun = 4
         self.roll(dt, s)
-        was = self.hunting
-        self.hunting = self.fun > 0 and cat.mode != "carry" and not cat.home and not cat.buttons
+        self.hunting = self.fun > 0 and not self.leaving and cat.mode != "carry" and not cat.home and not cat.buttons
         if self.hunting:
             cat.pace = max(cat.pace, 430 * s)
             dx, dy = self.x - cat.x, (self.y - cat.y) / TILT
@@ -84,7 +84,4 @@ class Yarn:
             elif self.wait <= 0 and not cat.action:
                 self.wait = .8
                 cat.act("swipe")
-        now = (self.x, self.y) if self.hunting else hand
-        if was != self.hunting:
-            cat.last_cursor = now               # a change of mind is not a jerk of the cursor
-        return now
+        return (self.x, self.y) if self.hunting else hand
