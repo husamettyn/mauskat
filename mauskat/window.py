@@ -10,6 +10,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QFrame, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout,
                                QLabel, QPushButton, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
+from . import pointer
 from .draw import INK
 from .engine import Cat
 from .home import Home, furnish
@@ -42,6 +43,11 @@ QPushButton#main {{ background:#17807e; color:white; font-weight:600; }}
 QPushButton#main:hover {{ background:#1b908d; }}
 QPushButton#main:focus {{ border-color:{amber}; }}
 QPushButton#main:disabled {{ background:{btn}; color:{dim}; }}
+QFrame#segs {{ background:{btn}; border-radius:10px; }}
+QPushButton#seg {{ background:transparent; border-radius:8px; min-height:26px; padding:0 16px; }}
+QPushButton#seg:hover {{ background:{hov}; }}
+QPushButton#seg:checked {{ background:#17807e; color:white; font-weight:600; }}
+QPushButton#seg:focus {{ border-color:{amber}; }}
 QSlider {{ background:transparent; }}
 QSlider::groove:horizontal {{ height:6px; background:{line}; border-radius:3px; }}
 QSlider::sub-page:horizontal {{ background:{teal}; border-radius:3px; }}
@@ -56,6 +62,8 @@ QSlider::handle:focus {{ background:#ffc182; }}
 MIXER = (("volume", "Everything"), ("paws", "Paws"), ("voice", "Voice"), ("purr", "Purring"), ("food", "Eating"))
 TRICKS = (("Swat", "swipe"), ("Both paws", "pat"), ("Roll", "roll"), ("Flip", "hop"), ("Pounce", "pounce"),
           ("Meow", "meow"), ("Purr", "purr"), ("Stretch", "stretch"), ("Nap", "yawn"), ("Get dizzy", "dizzy"))
+SHAPES = (("default", "Pointing"), ("pointer", "Over a link"), ("text", "Over text"), ("ew-resize", "On an edge"),
+          ("grabbing", "Dragging"), ("not-allowed", "Not allowed"), ("wait", "Busy"))
 HANDS = (("Click", "swats at it"), ("Double click", "both paws"), ("Hold", "pins it down"), ("Hold and drag", "hangs on"),
          ("Right click", "rolls over"), ("Middle click", "does a flip"), ("Wiggle it", "purrs"), ("Shake it hard", "falls over"))
 
@@ -381,6 +389,13 @@ class SettingsWindow(QWidget):
 
     def _mouse(self):
         page, col = self._page("Mouse")
+        title = col.takeAt(0).widget()             # the cursor choice shares the title line, so the page grows no taller
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        head.addWidget(title)
+        head.addStretch()
+        self._pointer(head)
+        col.insertLayout(0, head)
         card = self._card(col)
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)
@@ -403,6 +418,60 @@ class SettingsWindow(QWidget):
         col.addLayout(grid)
         col.addStretch()
         return page
+
+    def _pointer(self, line):
+        """Dot or system cursor as two segments, with the dot's shapes beside them."""
+        self.strip = QWidget()
+        shapes = QHBoxLayout(self.strip)
+        shapes.setContentsMargins(0, 0, 0, 0)
+        shapes.setSpacing(0)
+        for shape, text in SHAPES:
+            pic = QLabel()
+            pic.setFixedSize(26, 26)
+            pic.setAlignment(Qt.AlignCenter)
+            pic.setPixmap(self._shape(shape))
+            pic.setToolTip(text)
+            pic.setAccessibleName(text)
+            shapes.addWidget(pic)
+        self.strip_fade = QGraphicsOpacityEffect(self.strip)
+        self.strip.setGraphicsEffect(self.strip_fade)
+        line.addWidget(self.strip)
+        self.pointer_note = label("", "note")
+        line.addWidget(self.pointer_note)
+        line.addSpacing(6)
+        line.addWidget(label("Cursor"))
+        segs = QFrame()
+        segs.setObjectName("segs")
+        row = QHBoxLayout(segs)
+        row.setContentsMargins(2, 2, 2, 2)
+        row.setSpacing(2)
+        self.pointers = QButtonGroup(self)
+        for value, text, tip in (("dot", "Dot", "Mauskat's dot: changes shape like a normal cursor. Your own cursor is "
+                                                "back while paused and when Mauskat is closed."),
+                                 ("system", "System", "Your own cursor, as always")):
+            b = QPushButton(text)
+            b.setObjectName("seg")
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setToolTip(tip)
+            b.setAccessibleName(f"{text} cursor")
+            b.setProperty("value", value)
+            b.clicked.connect(lambda _=False, v=value: self.set("pointer", v))
+            self.pointers.addButton(b)
+            row.addWidget(b)
+        self.pointers.buttons()[0].setEnabled(self.host.can_pointer)
+        line.addWidget(segs)
+
+    def _shape(self, shape):
+        ratio = self.devicePixelRatioF()
+        img, _ = pointer.render(shape, 1.0, round(21 * ratio))
+        pic = QPixmap.fromImage(img)
+        pic.setDevicePixelRatio(ratio)
+        return pic
+
+    def pointer_failed(self, failed):
+        self.failed = failed
+        self.refresh("pointer")
 
     def _sound(self):
         page, col = self._page("Sound")
@@ -470,11 +539,6 @@ class SettingsWindow(QWidget):
         a.toggled.connect(self.host.set_autostart)
         self.switches["autostart"] = a
         card.addWidget(a)
-        s = self._switch(card, "hide_cursor", "Hide the system cursor")
-        card.addWidget(label("A dot marks where you click while it is hidden." if self.host.can_hide
-                             else "This desktop does not allow hiding the cursor.", "note"))
-        s.setEnabled(self.host.can_hide)
-        card.addSpacing(6)
         col.addStretch()
         return page
 
@@ -536,8 +600,20 @@ class SettingsWindow(QWidget):
             self.home.setIcon(icon("mouse-pointer-2" if st["home"] else "house", "#ffffff"))
             self.home.setToolTip(self.host.shortcut or "")
             self.home.setEnabled(not st["paused"])
-        if key in (None, "sound", "hide_cursor", "yarn"):
-            for name in ("sound", "hide_cursor", "yarn"):
+        if key in (None, "pointer", "paused"):
+            for b in self.pointers.buttons():
+                b.setChecked(b.property("value") == st["pointer"])
+            note = ""
+            if not self.host.can_pointer:
+                note = "This system lets no app replace the cursor."
+            elif getattr(self, "failed", False) and st["pointer"] == "dot":
+                note = "Could not be switched on here."
+            self.pointer_note.setText(note)
+            self.pointer_note.setVisible(bool(note))
+            self.strip.setVisible(not note)
+            self.strip_fade.setOpacity(1.0 if st["pointer"] == "dot" else .4)
+        if key in (None, "sound", "yarn"):
+            for name in ("sound", "yarn"):
                 self.switches[name].setChecked(st[name])
             for s, test in self.sliders.values():
                 s.setEnabled(st["sound"])

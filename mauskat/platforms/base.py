@@ -19,7 +19,7 @@ class Base(QObject):
 
     qpa = None                       # required Qt platform plugin
     overlay = "overlay.qml"
-    can_hide = True                  # can it hide the system cursor
+    can_pointer = True               # can it put the dot cursor in place of the system cursor
     warn = ""                        # warning shown in the settings window
 
     def __init__(self):
@@ -69,10 +69,13 @@ class Base(QObject):
         """Called after the overlay window is shown."""
 
     # -- cursor -----------------------------------------------------------
-    def hide_cursor(self):
+    def use_dot(self):
+        """Puts Mauskat's dot cursor in place of the system cursor. True on success."""
         return False
 
-    def restore_cursor(self):
+    def use_system(self, force=False):
+        """Brings the user's own cursor back, also after an earlier run that crashed.
+        force: also when another Mauskat still runs (the manual --restore-cursor)."""
         return True
 
     # -- start at login -----------------------------------------------------
@@ -123,6 +126,33 @@ class Polling(Base):
             if busy != self.was_waiting:
                 self.was_waiting = busy
                 self.waiting.emit(busy)
+
+
+class ThemePointer:
+    """Linux desktops: the dot cursor is an Xcursor theme the desktop itself draws, so it never lags."""
+    stores = ()                      # where this desktop keeps its cursor theme, see cursor.STORES
+    x11 = True                       # also swap the cursors of running X clients (X11 session or Xwayland)
+    guard = None
+
+    def use_dot(self):
+        from .. import cursor, pointer
+        if self.guard and self.guard.poll() is None:
+            return True
+        theme = pointer.theme_name()
+        try:
+            folder = pointer.build_theme(cursor.ICONS(), theme)
+        except OSError:
+            return False
+        self.guard = cursor.apply(theme, list(self.stores), self.x11, folder)
+        return self.guard is not None
+
+    def use_system(self, force=False):
+        from .. import cursor
+        ok = cursor.stop(self.guard)
+        if force:
+            ok = cursor.restore(force=True) and ok
+        self.guard = None
+        return ok
 
 
 class LinuxAutostart:

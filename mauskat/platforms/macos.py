@@ -29,11 +29,12 @@ class ObjC:
 
 
 class MacOS(Polling):
+    can_pointer = False              # macOS lets no app replace the system cursor everywhere
+
     def __init__(self):
         super().__init__()
         self.oc = ObjC()
         self.event = self.oc.cls("NSEvent")
-        self.cg = None
         app = self.oc.send(self.oc.cls("NSApplication"), "sharedApplication")
         self.oc.send(app, "setActivationPolicy:", 1, ret=C.c_bool, types=(C.c_long,))     # no Dock icon
 
@@ -79,38 +80,6 @@ class MacOS(Polling):
         self.oc.send(win, "setCollectionBehavior:", SPACES, ret=None, types=(C.c_ulong,))
         for sel, v in (("setIgnoresMouseEvents:", True), ("setHidesOnDeactivate:", False), ("setHasShadow:", False)):
             self.oc.send(win, sel, v, ret=None, types=(C.c_bool,))
-
-    # Hiding the cursor while the app is not in front needs an undocumented connection property.
-    # When the process exits, the window server brings the cursor back by itself.
-    def _cursor(self, name):
-        try:
-            if self.cg is None:
-                cf = C.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
-                cg = C.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
-                cf.CFStringCreateWithCString.restype = C.c_void_p
-                cf.CFStringCreateWithCString.argtypes = [C.c_void_p, C.c_char_p, C.c_uint32]
-                key = cf.CFStringCreateWithCString(None, b"SetsCursorInBackground", 0x08000100)
-                cg._CGSDefaultConnection.restype = C.c_int
-                cg.CGSSetConnectionProperty.argtypes = [C.c_int, C.c_int, C.c_void_p, C.c_void_p]
-                cid = cg._CGSDefaultConnection()
-                cg.CGSSetConnectionProperty(cid, cid, key, C.c_void_p.in_dll(cf, "kCFBooleanTrue"))
-                cg.CGMainDisplayID.restype = C.c_uint32
-                self.cg = cg
-            fn = getattr(self.cg, name)
-            fn.argtypes, fn.restype = [C.c_uint32], C.c_int32
-            return fn(self.cg.CGMainDisplayID()) == 0
-        except (OSError, AttributeError, ValueError):
-            return False
-
-    def hide_cursor(self):
-        self.hiding = self._cursor("CGDisplayHideCursor")
-        return self.hiding
-
-    def restore_cursor(self):
-        if getattr(self, "hiding", False):
-            self.hiding = False
-            return self._cursor("CGDisplayShowCursor")
-        return True
 
     @staticmethod
     def _agent():

@@ -6,20 +6,21 @@ from PySide6.QtCore import Qt
 from PySide6.QtDBus import QDBusInterface, QDBusMessage
 from PySide6.QtWidgets import QWidget
 
-from .. import cursor
+from .base import ThemePointer
 from .dbus import DBusBackend
 from .dirs import ROOT
 
 SCRIPT = "mauskat-bridge"
 
 
-class KDE(DBusBackend):
+class KDE(ThemePointer, DBusBackend):
     qpa = "wayland"
     overlay = "overlay_kde.qml"
+    stores = ("kde",)
 
     def __init__(self):
         super().__init__()
-        self.helper = self.guard = None
+        self.helper = None
 
     def _call(self, path, iface, method, *args):
         r = QDBusInterface("org.kde.KWin", path, iface, self.bus).call(method, *args)
@@ -59,15 +60,3 @@ class KDE(DBusBackend):
                 pass
         if self.helper:
             self.helper.close()
-
-    def hide_cursor(self):
-        self.guard = cursor.hide()
-        return self.guard is not None
-
-    def restore_cursor(self):
-        ok = cursor.restore()
-        if self.guard:
-            self.guard.terminate()
-            self.guard.wait(20)
-            self.guard = None
-        return ok
