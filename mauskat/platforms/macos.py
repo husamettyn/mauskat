@@ -1,4 +1,5 @@
-"""macOS 12 and later. Needs no accessibility permission: only cursor position and button state are read."""
+"""macOS 12 and later. Needs no accessibility permission: only cursor position, button state and the fact that
+the wheel turned are read."""
 import ctypes as C
 import os
 import plistlib
@@ -10,6 +11,16 @@ ID, SEL = C.c_void_p, C.c_void_p
 SCREENSAVER_LEVEL = 1000
 # on all spaces | stationary | not in window cycling | above full-screen apps
 SPACES = 1 << 0 | 1 << 4 | 1 << 6 | 1 << 8
+
+
+class Block(C.Structure):
+    """A global Objective-C block: what AppKit takes as a callback."""
+    _fields_ = [("isa", C.c_void_p), ("flags", C.c_int), ("reserved", C.c_int), ("invoke", C.c_void_p),
+                ("descriptor", C.c_void_p)]
+
+
+class BlockDescriptor(C.Structure):
+    _fields_ = [("reserved", C.c_ulong), ("size", C.c_ulong)]
 
 
 class ObjC:
@@ -44,7 +55,31 @@ class MacOS(Polling):
             self._hotkey()
         except (OSError, AttributeError):
             self.shortcut = None
+        try:
+            self._scroll_monitor()
+        except (OSError, AttributeError, ValueError):
+            self.monitor = None
         return super().start()
+
+    def stop(self):
+        super().stop()
+        if getattr(self, "monitor", None):
+            self.oc.send(self.event, "removeMonitor:", self.monitor, ret=None, types=(ID,))
+            self.oc.send(self.monitor, "release", ret=None)
+            self.monitor = None
+
+    def _scroll_monitor(self):
+        """NSEvent global monitor for scroll wheel events. A monitor only gets copies: it cannot change, hold up or
+        swallow the scroll, which still goes to the window under the cursor. Called on the main thread."""
+        system = C.CDLL("/usr/lib/libSystem.B.dylib")
+        self.on_scroll = C.CFUNCTYPE(None, C.c_void_p, C.c_void_p)(lambda _block, _event: self.wheel())
+        self.block_info = BlockDescriptor(0, C.sizeof(Block))
+        self.block = Block(C.addressof(C.c_void_p.in_dll(system, "_NSConcreteGlobalBlock")), 1 << 28, 0,   # BLOCK_IS_GLOBAL
+                           C.cast(self.on_scroll, C.c_void_p), C.addressof(self.block_info))
+        self.monitor = self.oc.send(self.event, "addGlobalMonitorForEventsMatchingMask:handler:", 1 << 22,
+                                    C.addressof(self.block), types=(C.c_ulonglong, C.c_void_p))    # NSEventMaskScrollWheel
+        if self.monitor:
+            self.oc.send(self.monitor, "retain")
 
     def _hotkey(self):
         """Global shortcut through Carbon: the only way that needs no accessibility permission."""
