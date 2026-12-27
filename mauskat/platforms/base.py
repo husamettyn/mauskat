@@ -15,6 +15,7 @@ class Base(QObject):
     show_requested = Signal()
     home_requested = Signal()        # the global shortcut was pressed
     waiting = Signal(bool)           # the system shows its busy cursor (only where that can be asked)
+    scrolled = Signal()              # the wheel or the touchpad scrolled, any direction; at most ~10 per second
     shortcut = "Ctrl+Alt+H"
 
     qpa = None                       # required Qt platform plugin
@@ -25,6 +26,14 @@ class Base(QObject):
     def __init__(self):
         super().__init__()
         self.server = None
+        self.wheel_at = -1.0
+
+    def wheel(self):
+        """Called for every scroll event; passes on at most one per 0.1 s so a touchpad cannot flood the app."""
+        now = time.monotonic()
+        if now - self.wheel_at >= .1:
+            self.wheel_at = now
+            self.scrolled.emit()
 
     # -- single instance --------------------------------------------------
     def claim(self):
