@@ -131,7 +131,7 @@ class Polling(Base):
 class ThemePointer:
     """Linux desktops: the dot cursor is an Xcursor theme the desktop itself draws, so it never lags."""
     stores = ()                      # where this desktop keeps its cursor theme, see cursor.STORES
-    x11 = True                       # also swap the cursors of running X clients (X11 session or Xwayland)
+    x11 = False                      # also swap the cursors running X clients already loaded (X11 sessions)
     guard = None
 
     def use_dot(self):

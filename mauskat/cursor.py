@@ -20,6 +20,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 
 PREFIX = "mauskat-"                     # every theme Mauskat installs starts with this
 LEGACY = "mauskat-blank"                # the transparent theme of older versions
@@ -37,6 +38,9 @@ STATE = lambda: os.path.join(CONFIG(), "mauskat", "pointer.json")
 LOCK = lambda: os.path.join(CONFIG(), "mauskat", "pointer.lock")
 OLD_STATE = lambda: os.path.join(CONFIG(), "mauskat", "previous-cursor")
 RESCUE = lambda: os.path.join(CONFIG(), "autostart", "mauskat-cursor-rescue.desktop")
+KEEPER = lambda: os.path.join(CONFIG(), "mauskat", "x-keeper")
+X_KEYS = ("owner", "display", "folder", "x_theme", "x11")
+MARK = b"_MAUSKAT_CURSORS"              # root window property: which run swapped this X server's cursors
 
 
 def ours(theme):
@@ -351,11 +355,10 @@ def _apply(theme, stores, x11, folder):
 def stop(guard, wait=3.0):
     """Asks the guard to restore and waits for it; restores here too in case the guard is gone."""
     if guard and guard.poll() is None:
-        guard.terminate()
-        try:
-            guard.wait(wait)
-        except subprocess.TimeoutExpired:
-            pass
+        guard.terminate()                # it restores, and on X11 stays on as the keeper of the cursors
+        end = time.monotonic() + wait
+        while time.monotonic() < end and guard.poll() is None and os.path.exists(STATE()):
+            time.sleep(.02)
     return restore(owner=os.getpid())
 
 
@@ -382,10 +385,15 @@ def _restore(x, owner, force):
             if key == "kde" and "kde_file" in st:
                 store.put_back(st["kde_file"])
     if st.get("x11"):
-        try:
-            (x or XCursors(st)).restore()
-        except (OSError, RuntimeError):
-            pass                         # no X server any more: nothing to put back there
+        if x is not None:
+            try:
+                x.restore()
+            except (OSError, RuntimeError):
+                pass                     # no X server any more: nothing to put back there
+        else:                            # the cursors must outlive this process: a keeper puts them back
+            subprocess.Popen([python(), HERE, "keep", json.dumps({k: st.get(k) for k in X_KEYS})],
+                             start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
     # older versions: the transparent theme with the old state file
     kde = STORES["kde"]
     now = kde.read()[1]
@@ -472,6 +480,8 @@ class XCursors:
         xc.XcursorFilenameLoadImages.argtypes = [C.c_char_p, C.c_int]
         xc.XcursorImagesDestroy.argtypes = [C.POINTER(Images)]
         xc.XcursorImageLoadCursor.restype, xc.XcursorImageLoadCursor.argtypes = U, [P, C.POINTER(Image)]
+        xc.XcursorLibraryLoadImages.restype = C.POINTER(Images)
+        xc.XcursorLibraryLoadImages.argtypes = [C.c_char_p, C.c_char_p, C.c_int]
         xf.XFixesQueryExtension.argtypes = [P, C.POINTER(C.c_int), C.POINTER(C.c_int)]
         xf.XFixesSetCursorName.argtypes = [P, U, C.c_char_p]
         xf.XFixesChangeCursorByName.argtypes = [P, U, C.c_char_p]
@@ -490,8 +500,26 @@ class XCursors:
             raise RuntimeError("no XFixes")
         self.notify = base.value + 1             # XFixesCursorNotify
         self.root = x.XDefaultRootWindow(self.dpy)
-        self.mine, self.done = {}, set()
+        self.mine, self.done, self.moving, self.swept = {}, set(), [], 0.0
+        self.restored = False
         self.event = (C.c_long * 24)()
+        x.XChangeProperty.argtypes = [P, U, U, U, C.c_int, C.c_int, C.c_char_p, C.c_int]
+        x.XGetWindowProperty.argtypes = [P, U, U, C.c_long, C.c_long, C.c_int, U, C.POINTER(U), C.POINTER(C.c_int),
+                                         C.POINTER(C.c_ulong), C.POINTER(C.c_ulong), C.POINTER(C.c_void_p)]
+        x.XDeleteProperty.argtypes = [P, U, U]
+        x.XFree.argtypes = [P]
+        self.mark = x.XInternAtom(self.dpy, MARK, 0)
+
+    def marked(self):
+        """The run that swapped this X server's cursors, if any (an X server that restarted has no mark)."""
+        kind, fmt, n, left, data = C.c_ulong(), C.c_int(), C.c_ulong(), C.c_ulong(), C.c_void_p()
+        if self.x.XGetWindowProperty(self.dpy, self.root, self.mark, 0, 256, 0, 31, C.byref(kind), C.byref(fmt),
+                                     C.byref(n), C.byref(left), C.byref(data)) != 0 or not data.value:
+            return ""
+        try:
+            return C.string_at(data.value, n.value).decode(errors="replace")
+        finally:
+            self.x.XFree(data)
 
     def fd(self):
         return self.x.XConnectionNumber(self.dpy)
@@ -531,8 +559,25 @@ class XCursors:
             if c:
                 self.mine[name] = c
                 self.xf.XFixesChangeCursorByName(self.dpy, c, name.encode())
+        self.moving = [n for n in self.mine if self._animated(n)]
         self.xf.XFixesSelectCursorInput(self.dpy, self.root, 1)     # XFixesDisplayCursorNotifyMask
+        owner = (self.st.get("owner") or "?").encode()
+        self.x.XChangeProperty(self.dpy, self.root, self.mark, 31, 8, 0, owner, len(owner))   # XA_STRING, replace
         self.x.XSync(self.dpy, 0)
+
+    def _animated(self, name):
+        """Is this cursor animated in the old theme, or in ours? XFixes reports the frames of an animated
+        cursor without a name, so those names are swapped again whenever a nameless cursor shows up."""
+        if os.path.basename(os.path.realpath(os.path.join(self.st.get("folder", ""), "cursors", name))) in ("wait", "progress"):
+            return True
+        theme = self.st.get("x_theme") or None
+        imgs = self.xc.XcursorLibraryLoadImages(name.encode(), theme.encode() if theme else None,
+                                                self.xc.XcursorGetDefaultSize(self.dpy))
+        if not imgs:
+            return False
+        n = imgs.contents.nimage
+        self.xc.XcursorImagesDestroy(imgs)
+        return n > 1
 
     def pump(self):
         """A new cursor is on screen: if a client loaded it from the old theme, swap it by name.
@@ -544,7 +589,15 @@ class XCursors:
                 continue
             # XFixesCursorNotifyEvent: type, serial, send_event, display, window, subtype, cursor_serial, timestamp, name
             serial, atom = self.event[6] & 0xFFFFFFFF, self.event[8]
-            if serial in self.done or not atom:
+            if not atom:                  # a frame of an animated cursor: swap the animated names again
+                now = time.monotonic()
+                if now - self.swept > .3:
+                    self.swept = now
+                    for name in self.moving:
+                        self.xf.XFixesChangeCursorByName(self.dpy, self.mine[name], name.encode())
+                    x.XFlush(self.dpy)
+                continue
+            if serial in self.done:
                 continue
             self.done.add(serial)
             x.XGetAtomName.restype, x.XGetAtomName.argtypes = C.c_void_p, [C.c_void_p, C.c_ulong]
@@ -559,8 +612,12 @@ class XCursors:
                 x.XFlush(self.dpy)
 
     def restore(self):
-        """Every name back to the theme X clients used before, named again so the next swap finds it."""
+        """Every name back to the theme X clients used before, named again so the next swap finds it.
+        The X server drops a swapped-in cursor when the client that made it disconnects, even while other
+        clients use it, so the caller has to stay connected afterwards (see keep)."""
         self.xf.XFixesSelectCursorInput(self.dpy, self.root, 0)
+        if self.marked() != (self.st.get("owner") or "?"):
+            return                       # a restarted X server, or another run swapped since: nothing of ours
         theme = self.st.get("x_theme")
         if theme is not None:
             self.xc.XcursorSetTheme(self.dpy, theme.encode() if theme else None)
@@ -575,8 +632,12 @@ class XCursors:
             if c:
                 self.xf.XFixesSetCursorName(self.dpy, c, name.encode())
                 self.xf.XFixesChangeCursorByName(self.dpy, c, name.encode())
+                self.x.XFreeCursor(self.dpy, c)      # the clients hold it now
+        for c in self.mine.values():
+            self.x.XFreeCursor(self.dpy, c)
+        self.x.XDeleteProperty(self.dpy, self.root, self.mark)
         self.x.XSync(self.dpy, 0)
-        self.mine = {}
+        self.mine, self.restored = {}, True
 
     def close(self):
         if self.dpy:
@@ -605,6 +666,36 @@ def x_theme():
 
 
 # -- the guard process ----------------------------------------------------------------------------------------
+def retire():
+    """A keeper whose cursors are no longer used (they were all swapped again) may go."""
+    try:
+        with open(KEEPER()) as f:
+            owner = f.read().strip()
+    except OSError:
+        return
+    if alive(owner) and owner != token(os.getpid()):
+        try:
+            os.kill(int(owner.split(":")[1]), signal.SIGUSR1)
+        except (OSError, ValueError, IndexError):
+            pass
+
+
+def keep(x):
+    """Stays connected while X clients use the cursors this process put back, because the X server drops them
+    when their maker disconnects. Leaves when a newer run swaps them all again, or with the X server."""
+    signal.signal(signal.SIGUSR1, lambda *_: os._exit(0))
+    signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
+    retire()
+    os.makedirs(os.path.dirname(KEEPER()), exist_ok=True)
+    with open(KEEPER(), "w") as f:
+        f.write(token(os.getpid()))
+    gone = C.CFUNCTYPE(C.c_int, C.c_void_p)(lambda _: os._exit(0))
+    x.x.XSetIOErrorHandler(C.cast(gone, C.c_void_p))
+    while True:
+        select.select([x.fd()], [], [])
+        x.pump()
+
+
 def guard(pid):
     """Waits for the app; swaps the cursors of running X clients while it lives; restores everything after."""
     x = None
@@ -613,8 +704,11 @@ def guard(pid):
     def bail(*_):
         with Locked():
             st = load()
-            if not st or st.get("owner") in (me, None) or not alive(st.get("owner")):
+            mine = not st or st.get("owner") in (me, None) or not alive(st.get("owner"))
+            if mine:
                 _restore(x, None, True)
+        if x is not None and x.restored:
+            keep(x)                      # never returns
         os._exit(0)
     signal.signal(signal.SIGTERM, bail)
     signal.signal(signal.SIGINT, bail)
@@ -626,7 +720,7 @@ def guard(pid):
     st = load()
     if st.get("x11"):
         def lost(_dpy):
-            """The X server went away (Xwayland restarted): keep guarding without it. Never returns."""
+            """The X server went away: keep guarding the desktop settings without it. Never returns."""
             nonlocal x
             x = None
             select.select([fd], [], [])
@@ -636,6 +730,7 @@ def guard(pid):
             x = XCursors(st)
             x.x.XSetIOErrorHandler(C.cast(on_lost, C.c_void_p))
             x.apply()
+            retire()                     # every name now shows this run's cursors
         except (OSError, RuntimeError):
             x = None
     while True:
@@ -647,8 +742,22 @@ def guard(pid):
     bail()
 
 
+def keeper(args):
+    """Puts the X cursors back for a run whose guard is gone, then keeps them alive."""
+    st = json.loads(args)
+    try:
+        x = XCursors(st)
+        x.restore()
+    except (OSError, RuntimeError):
+        return
+    if x.restored:
+        keep(x)
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["restore"]:
         sys.exit(0 if restore(force="--force" in sys.argv) else 1)
     if sys.argv[1:2] == ["guard"]:
         guard(int(sys.argv[2]))
+    if sys.argv[1:2] == ["keep"]:
+        keeper(sys.argv[2])

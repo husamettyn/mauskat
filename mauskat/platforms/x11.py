@@ -16,6 +16,7 @@ class CursorImage(C.Structure):
 class X11(ThemePointer, LinuxAutostart, Polling):
     qpa = "xcb"
     stores = tuple(cursor.desktop_stores())    # running X clients are swapped by name in any case
+    x11 = True
 
     def __init__(self):
         super().__init__()
