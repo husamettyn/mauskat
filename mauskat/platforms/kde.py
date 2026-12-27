@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QWidget
 from .. import cursor
 from .dbus import DBusBackend
 from .dirs import ROOT
+from .evdev import Wheels
 
 SCRIPT = "mauskat-bridge"
 
@@ -43,6 +44,9 @@ class KDE(DBusBackend):
         self._call("/Scripting", s, "unloadScript", SCRIPT)
         n = self._call("/Scripting", s, "loadScript", os.path.join(ROOT, "kwin", "bridge.js"), SCRIPT)
         self._call(f"/Scripting/Script{n}", "org.kde.kwin.Script", "run")
+        # KWin shows scrolling to no script or effect; read the mice directly where the system allows it
+        self.wheels = Wheels(self.wheel, self)
+        self.wheels.start()
         e = "org.kde.kwin.Effects"
         self._call("/Effects", e, "unloadEffect", "mauskat")
         ok = bool(self._call("/Effects", e, "loadEffect", "mauskat"))
@@ -51,6 +55,8 @@ class KDE(DBusBackend):
         return ok
 
     def stop(self):
+        if getattr(self, "wheels", None):
+            self.wheels.stop()
         for path, iface, method, name in (("/Scripting", "org.kde.kwin.Scripting", "unloadScript", SCRIPT),
                                           ("/Effects", "org.kde.kwin.Effects", "unloadEffect", "mauskat")):
             try:
