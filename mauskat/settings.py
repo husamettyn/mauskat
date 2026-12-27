@@ -9,8 +9,9 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPen
 from PySide6.QtQuick import QQuickPaintedItem
 
 from .characters import DEFAULT, load_all
-from .draw import EXTENT, GROUND, INK, paint_bowl, paint_house, paint_particles, push
+from .draw import EXTENT, INK, paint_bowl, paint_house, paint_particles, push
 from .platforms.dirs import config_home
+from .rig import feet
 from .props import BOWL_BOX, HOUSE_BOX
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -77,7 +78,7 @@ class FxItem(QQuickPaintedItem):
 
     def paint(self, qp):
         w = self.width()
-        qp.translate(w / 2, w * GROUND)
+        qp.translate(w / 2, w * feet(self.cat))
         qp.save()
         qp.scale(self.cat.scale, self.cat.scale)
         paint_particles(qp, self.cat, CAST[self.st["coat"]])
@@ -145,7 +146,7 @@ class Furniture:
 def place(item, fx, cat, coat, x, y, dpr):
     """Puts the cat's feet at (x, y); the effects layer is drawn only when needed."""
     size = 2 * EXTENT * cat.scale
-    at = QPointF(x - size / 2, y - size * GROUND)
+    at = QPointF(x - size / 2, y - size * feet(cat))
     item.setSize(QSizeF(size, size))
     item.setPosition(at)
     push(item, cat, CAST[coat], size * dpr)

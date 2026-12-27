@@ -1,8 +1,8 @@
 /* The Mauskat site: the real engine (engine.js is transpiled from Python) and the real shader (WebGL 2). */
 (() => {
 'use strict';
-const {Cat, Home, furnish, clamp, lerp, ease, build} = Engine, {characters, limits, repo, shader} = DATA;
-const EXT = 78, GROUND = .64, PEN = 1.55, INK = '#3b2620', TAU = 2 * Math.PI;
+const {Cat, Home, furnish, clamp, lerp, ease, build, feet} = Engine, {characters, limits, repo, shader} = DATA;
+const EXT = 78, PEN = 1.55, INK = '#3b2620', TAU = 2 * Math.PI;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -54,7 +54,7 @@ class Painter {
     v4('neck', ...g.neck, 0); v4('axis', ...g.axis, 0); v4('shadow', ...g.shadow);
     v4('face', P.eye, P.mouth, P.happy, P.wide);
     v4('misc', cat.t % 1000, cat.dizzy.x, cat.run.x, PEN * clamp(170 / px, 1, 1.5));
-    gl.uniform1f(u.unit, 2 * EXT / px); gl.uniform1f(u.extent, EXT); gl.uniform1f(u.ground, GROUND);
+    gl.uniform1f(u.unit, 2 * EXT / px); gl.uniform1f(u.extent, EXT); gl.uniform1f(u.ground, feet(cat));
     for (const [n, k] of [['fur', 'fur'], ['shade', 'shade'], ['light', 'belly'], ['mark', 'mark'], ['collar', 'collar'], ['eyec', 'eyes']]) v4(n, ...rgb(r[k]), 1);
     v4('ink', ...rgb(INK), 1);
     v4('shape', b.head, b.ear_length, b.ear_width, b.tail_length); v4('pat', d.stripes, d.spots, d.mask, d.socks);
@@ -65,7 +65,7 @@ class Painter {
     ctx.clearRect(0, 0, W, H);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(c, 0, c.height - px, px, px, (W - s) / 2, (H - s) / 2, s, s);
-    ctx.save(); ctx.translate(W / 2, (H - s) / 2 + s * GROUND); ctx.scale(s / (2 * EXT), s / (2 * EXT));
+    ctx.save(); ctx.translate(W / 2, (H - s) / 2 + s * feet(cat)); ctx.scale(s / (2 * EXT), s / (2 * EXT));
     particles(ctx, cat, r.belly);
     ctx.restore();
     return true;
@@ -214,7 +214,7 @@ function live(t, dt) {
   const size = 2 * EXT * scale, dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(size * dpr);
   const wiped = Math.abs(canvas.width - W) > 1;
   if (wiped) { canvas.width = canvas.height = W; canvas.style.width = canvas.style.height = size + 'px'; }
-  canvas.style.transform = `translate(${cat.x - size / 2}px, ${cat.y - size * GROUND}px)`;
+  canvas.style.transform = `translate(${cat.x - size / 2}px, ${cat.y - size * feet(cat)}px)`;
   const there = cat.home && cat.home.shown.x > .02;
   for (const p of furniture) p.e.hidden = !there;
   if (there) {

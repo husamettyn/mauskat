@@ -255,7 +255,7 @@ def convert(*paths):
         with open(p, encoding="utf-8") as f:
             out.append(js.module(ast.parse(f.read())))
     return "(function (root) {\n\"use strict\";" + "\n".join(out) + \
-        "\nroot.Engine = {Cat, Home, furnish, build, ease, clamp, lerp, ramp, wrap, Spring};\n})(typeof window === 'undefined' ? globalThis : window);\n"
+        "\nroot.Engine = {Cat, Home, furnish, build, feet, ease, clamp, lerp, ramp, wrap, Spring};\n})(typeof window === 'undefined' ? globalThis : window);\n"
 
 
 def shader(path):

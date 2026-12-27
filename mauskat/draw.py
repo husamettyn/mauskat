@@ -9,11 +9,10 @@ from PySide6.QtGui import QColor, QFont, QMatrix4x4, QPainter, QPainterPath, QPe
 
 from . import props
 from .characters import uniforms
-from .rig import build
+from .rig import build, feet
 
 INK = QColor("#3b2620")
 EXTENT = 78      # half the side of the drawing square, in units
-GROUND = .64     # height of the feet within the square
 PEN = 1.55
 
 
@@ -39,6 +38,7 @@ def push(item, cat, who, pixels):
     # at small sizes the outline gets relatively thicker to stay readable
     pen = PEN * max(1.0, min(1.5, 170 / max(pixels, 1)))
     item.setProperty("misc", QVector4D(cat.t % 1000, cat.dizzy.x, cat.run.x, pen))
+    item.setProperty("ground", feet(cat))
     item.setProperty("unit", 2 * EXTENT / max(pixels, 1))
     if item.property("coatName") != who["slug"]:
         for key, col in (("fur", "fur"), ("shade", "shade"), ("light", "belly"), ("mark", "mark"), ("collar", "collar"), ("eyec", "eyes")):

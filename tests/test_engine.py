@@ -131,6 +131,24 @@ class T(unittest.TestCase):
             s.go(.6, (7, 0))
             self.assertLess(sin(s.c.yaw_c.x), .8)
 
+    def test_every_move_fits_the_drawing_square(self):
+        """The square reaches 78 units to each side; a tail sticking out of it would be cut off."""
+        from mauskat import engine
+        from mauskat.rig import build, feet
+        for act in engine.ACTIONS:
+            for look in (1.0, 1.36, -1.05):
+                c = Cat(3)
+                c.lock = look
+                c.update(1 / 60, (400, 400), 0)
+                c.act(act)
+                for _ in range(100):
+                    c.update(1 / 60, (400, 400), 0)
+                    for a, ra, b, rb in build(c)["prims"]:
+                        for p, r in ((a, ra), (b, rb)):
+                            self.assertLess(p[1] + r, 156 * feet(c), act)
+                            self.assertLess(r - p[1], 156 * (1 - feet(c)), act)
+                            self.assertLess(abs(p[0]) + r, 78, act)
+
     def test_hanging_legs_never_flicker(self):
         """The longer the program ran, the worse it was: a phase computed from the clock jumps when the pace changes."""
         math = __import__("math")

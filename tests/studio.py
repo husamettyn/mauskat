@@ -15,7 +15,7 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 
 from mauskat.characters import load_all
-from mauskat.draw import EXTENT, GROUND, paint_bowl, paint_house, paint_particles, push
+from mauskat.draw import EXTENT, paint_bowl, paint_house, paint_particles, push
 from mauskat.engine import Cat, ease
 from mauskat.home import Home, furnish
 
@@ -52,7 +52,7 @@ class Studio:
     def put(self, it, cat, coat, x, y, scale):
         size = 2 * EXTENT * scale
         it.setSize(QSize(size, size).toSizeF())
-        it.setPosition(QPointF(x - size / 2, y - size * GROUND))
+        it.setPosition(QPointF(x - size / 2, y - size * feet(cat)))
         push(it, cat, CAST[coat], size)
 
     def grab(self):
@@ -444,7 +444,7 @@ def flicker(folder, n=90, scale=2.6):
         if i >= 60:
             size = 2 * EXTENT * scale
             it.setSize(QSize(size, size).toSizeF())
-            it.setPosition(QPointF(210 - size / 2, 345 - size * GROUND))
+            it.setPosition(QPointF(210 - size / 2, 345 - size * feet(cat)))
             push(it, cat, CAST["apricot"], size)
             st.grab().save(os.path.join(folder, f"{i - 60:03d}.png"))
 

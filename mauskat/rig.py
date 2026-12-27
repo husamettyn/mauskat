@@ -21,6 +21,11 @@ def _cross(a, b):
 PLAIN = dict(head=1, body=1, ear_length=1, ear_width=1, ear_round=0, tail_length=1, tail_width=1, tail_fluff=0)
 
 
+def feet(cat):
+    """Height of the feet within the drawing square. In a high jump they move down so that the tail still fits on top."""
+    return .64 + .19 * ease(clamp(cat.lift / 34))
+
+
 def build(cat, b=PLAIN):
     """Returns (24 volumes, head frame, body frame, collar, shadow). All in viewer space, y up."""
     p = dict(cat.p)

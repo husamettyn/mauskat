@@ -14,7 +14,8 @@ import time
 
 from PySide6.QtCore import QRectF, QSizeF, QTimer
 
-from .draw import EXTENT, GROUND
+from .draw import EXTENT
+from .rig import feet
 from .settings import place
 
 LEVELS = ((4, 1.0), (2, 1.0), (1, 1.0), (1, .75), (1, .5))      # (samples per pixel, texture scale)
@@ -182,7 +183,7 @@ class Pacing:
         a, c = self.app, self.app.cat
         size = 2 * EXTENT * c.scale
         pad = 8 * c.scale
-        rect = QRectF(c.x - size / 2 - pad, c.y - size * GROUND - pad, size + 2 * pad, size + 2 * pad)
+        rect = QRectF(c.x - size / 2 - pad, c.y - size * feet(c) - pad, size + 2 * pad, size + 2 * pad)
         rest = self.resting()
         now = time.monotonic()
         gap, self.drawn = now - self.drawn, now
