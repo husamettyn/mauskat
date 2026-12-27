@@ -9,8 +9,8 @@ class Unsupported(RuntimeError):
 
 
 def pick():
-    """Picks the right backend. POUNCELING_PLATFORM forces one: windows, macos, kde, gnome, x11."""
-    want = os.environ.get("POUNCELING_PLATFORM", "")
+    """Picks the right backend. MAUSKAT_PLATFORM forces one: windows, macos, kde, gnome, x11."""
+    want = os.environ.get("MAUSKAT_PLATFORM", "")
     if not want:
         if sys.platform == "win32":
             want = "windows"

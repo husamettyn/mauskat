@@ -1,4 +1,4 @@
-// Follows the cursor while Pounceling runs; does nothing while it is closed.
+// Follows the cursor while Mauskat runs; does nothing while it is closed.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -6,9 +6,9 @@ import Shell from 'gi://Shell';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-const NAME = 'io.github.husamettyn.Pounceling';
+const NAME = 'io.github.husamettyn.Mauskat';
 
-export default class PouncelingExtension extends Extension {
+export default class MauskatExtension extends Extension {
     enable() {
         this._watch = Gio.bus_watch_name(Gio.BusType.SESSION, NAME, Gio.BusNameWatcherFlags.NONE,
             () => this._start(), () => this._stop());
@@ -21,7 +21,7 @@ export default class PouncelingExtension extends Extension {
     }
 
     _send(text) {
-        Gio.DBus.session.call(NAME, '/Pounceling', NAME, 'Event', new GLib.Variant('(s)', [text]),
+        Gio.DBus.session.call(NAME, '/Mauskat', NAME, 'Event', new GLib.Variant('(s)', [text]),
             null, Gio.DBusCallFlags.NO_AUTO_START, -1, null, null);
     }
 

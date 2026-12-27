@@ -10,7 +10,7 @@ from PySide6.QtGui import QGuiApplication
 from .dbus import DBusBackend
 from .dirs import ROOT
 
-UUID = "pounceling@husamettyn.github.io"
+UUID = "mauskat@husamettyn.github.io"
 
 
 class Gnome(DBusBackend):
@@ -55,5 +55,5 @@ class Gnome(DBusBackend):
 
     def _check(self):
         if not self.alive:
-            print("pounceling: no word from the GNOME extension; log out and back in, or try "
+            print("mauskat: no word from the GNOME extension; log out and back in, or try "
                   f"'gnome-extensions enable {UUID}'")

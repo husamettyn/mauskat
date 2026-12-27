@@ -4,8 +4,8 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pounceling.engine import LEFT, MIDDLE, RIGHT, Cat
-from pounceling.home import Home
+from mauskat.engine import LEFT, MIDDLE, RIGHT, Cat
+from mauskat.home import Home, furnish
 
 
 class Sim:
@@ -134,7 +134,7 @@ class T(unittest.TestCase):
     def test_hanging_legs_never_flicker(self):
         """The longer the program ran, the worse it was: a phase computed from the clock jumps when the pace changes."""
         math = __import__("math")
-        from pounceling.rig import build
+        from mauskat.rig import build
         s = Sim().go(.5)
         s.c.t = 5000.0
         s.go(.6, (5, 0), LEFT)
@@ -231,7 +231,7 @@ class T(unittest.TestCase):
     def test_grip_stays_on_cursor(self):
         """Even while swinging, the paws stay on the cursor."""
         import math
-        from pounceling.rig import build
+        from mauskat.rig import build
         s = Sim().go(.3).go(.5, (4, 0), LEFT)
         s.c.next_slip = 99
         for v in ((18, 0), (-18, 6), (0, 0), (0, -15)):
@@ -287,13 +287,13 @@ class T(unittest.TestCase):
         c.scale, c.nap_after = scale, 14
         for _ in range(60):
             c.update(1 / 60, start, 0)
-        c.send_home(Home(0, 1920, 1034, 1344))
+        c.send_home(Home(*furnish(0, 1920, 1034, .78, scale)))
         return c
 
     def test_home_life(self):
         """Walks to the taskbar, stays on it, and does everything it should within ten minutes."""
         for seed, scale in ((1, 1.0), (2, 1.6), (3, .6), (4, 2.2)):
-            c, modes, acts = self.at_home(seed, scale), set(), set()
+            c, modes, acts, inside, was = self.at_home(seed, scale), set(), set(), 0, None
             for i in range(60 * 600):
                 c.update(1 / 60, (50, 50), 0)
                 if i > 60 * 9:
@@ -301,10 +301,18 @@ class T(unittest.TestCase):
                     self.assertTrue(10 * scale < c.x < 1920 - 10 * scale, c.x)
                     modes.add(c.mode)
                     acts.add(c.action)
+                    if c.mode == "nap" and c.home.indoors:
+                        inside += 1
+                        self.assertTrue(c.home.behind)
+                        self.assertLess(abs(c.x - c.home.house), 14 * scale)
+                    if was is not None and was != c.home.behind:      # the wall may only change sides where nobody sees it
+                        self.assertGreater(abs(c.x - c.home.house), 85 * scale)
+                was = c.home.behind
                 if c.mode == "eat":
                     self.assertLess(abs(abs(c.x - c.home.bowl) - 24.4 * scale), 8 * scale)
             self.assertTrue({"walk", "sit", "eat", "nap", "groom"} <= modes, (seed, modes))
             self.assertTrue({"pounce", "stretch"} <= acts, (seed, acts))
+            self.assertGreater(inside, 600, seed)
 
     def test_petting(self):
         c = self.at_home()
@@ -332,12 +340,36 @@ class T(unittest.TestCase):
 
     def test_starts_on_turkish_systems(self):
         """PySide cannot resolve keyword arguments that start with an i there: QTimer(interval=5) raises."""
-        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pounceling")
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mauskat")
         for folder, _, files in os.walk(root):
             for f in files:
                 if f.endswith(".py"):
                     with open(os.path.join(folder, f), encoding="utf-8") as src:
                         self.assertNotIn("interval=", src.read(), f"{f}: use setInterval()")
+
+    def test_every_sound_has_takes_and_a_channel(self):
+        import re
+        from mauskat import engine
+        from mauskat.sounds import CHANNEL, takes
+        have = takes()
+        for kind in {v for v in engine.SOUND.values() if v} | {"chirp", "purr", "crunch"}:
+            self.assertIn(kind, CHANNEL)
+            self.assertGreaterEqual(len(have[kind]), 2, kind)
+            self.assertTrue(all(re.search(r"-\d+\.wav$", p) for p in have[kind]))
+
+    def test_sounds_vary_and_wear_out(self):
+        """Never the same take twice in a row; many clicks get quieter and sometimes silent; a pause restores them."""
+        import random
+        from mauskat.sounds import Chooser
+        c = Chooser({"swat": list("abcdef"), "purr": ["p", "q"]}, random.Random(4))
+        got = [c.pick("swat", i * .5) for i in range(60)]
+        heard = [g for g in got if g]
+        self.assertLess(len(heard), 50)
+        self.assertTrue(all(a[0] != b[0] for a, b in zip(heard, heard[1:])))
+        self.assertLess(max(g for _, g in heard[20:]), .5 * heard[0][1] + .2)
+        self.assertGreater(c.pick("swat", 500)[1], .55)
+        self.assertTrue(all(c.pick("swat", 600 + i * .2, False)[1] >= .6 for i in range(20)))
+        self.assertNotEqual(c.pick("purr", 0)[0], c.pick("purr", 0)[0])
 
     def test_sounds_drain(self):
         s = Sim().go(.1, b=LEFT)

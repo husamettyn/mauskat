@@ -1,9 +1,9 @@
 {
   "KPackageStructure": "KWin/Effect",
   "KPlugin": {
-    "Id": "pounceling",
-    "Name": "Pounceling mouse bridge",
-    "Description": "Passes mouse buttons to the Pounceling app",
+    "Id": "mauskat",
+    "Name": "Mauskat mouse bridge",
+    "Description": "Passes mouse buttons to the Mauskat app",
     "Category": "Accessibility",
     "EnabledByDefault": false,
     "License": "MIT"

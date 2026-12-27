@@ -4,7 +4,7 @@ from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
 
 from .base import Base, LinuxAutostart
 
-SERVICE, PATH = "io.github.husamettyn.Pounceling", "/Pounceling"
+SERVICE, PATH = "io.github.husamettyn.Mauskat", "/Mauskat"
 
 
 @ClassInfo({"D-Bus Interface": SERVICE})

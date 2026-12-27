@@ -147,7 +147,7 @@ class Windows(Polling):
         import winreg
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN) as k:
-                winreg.QueryValueEx(k, "Pounceling")
+                winreg.QueryValueEx(k, "Mauskat")
             return True
         except OSError:
             return False
@@ -159,12 +159,12 @@ class Windows(Polling):
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN) as k:
             if on:
-                winreg.SetValueEx(k, "Pounceling", 0, winreg.REG_SZ, subprocess.list2cmdline(dirs.command() + ["--quiet"]))
+                winreg.SetValueEx(k, "Mauskat", 0, winreg.REG_SZ, subprocess.list2cmdline(dirs.command() + ["--quiet"]))
             else:
                 try:
-                    winreg.DeleteValue(k, "Pounceling")
+                    winreg.DeleteValue(k, "Mauskat")
                 except OSError:
                     pass
 
 
-assert sys.platform == "win32" or os.environ.get("POUNCELING_PLATFORM") == "windows"
+assert sys.platform == "win32" or os.environ.get("MAUSKAT_PLATFORM") == "windows"

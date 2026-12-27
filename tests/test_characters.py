@@ -8,9 +8,9 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from pounceling.characters import DEFAULT, load, load_all, parse
-from pounceling.engine import Cat
-from pounceling.rig import build
+from mauskat.characters import DEFAULT, load, load_all, parse
+from mauskat.engine import Cat
+from mauskat.rig import build
 
 FILES = sorted(glob.glob(os.path.join(ROOT, "characters", "*")))
 

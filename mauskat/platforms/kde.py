@@ -10,7 +10,7 @@ from .. import cursor
 from .dbus import DBusBackend
 from .dirs import ROOT
 
-SCRIPT = "pounceling-bridge"
+SCRIPT = "mauskat-bridge"
 
 
 class KDE(DBusBackend):
@@ -30,13 +30,13 @@ class KDE(DBusBackend):
 
     def start(self):
         data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
-        shutil.copytree(os.path.join(ROOT, "kwin", "effect"), os.path.join(data, "kwin", "effects", "pounceling"),
+        shutil.copytree(os.path.join(ROOT, "kwin", "effect"), os.path.join(data, "kwin", "effects", "mauskat"),
                         dirs_exist_ok=True)
         self.helper = QWidget(None, Qt.FramelessWindowHint | Qt.WindowTransparentForInput
                               | Qt.WindowDoesNotAcceptFocus)
         self.helper.setAttribute(Qt.WA_TranslucentBackground)
         self.helper.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.helper.setWindowTitle("pounceling-helper")
+        self.helper.setWindowTitle("mauskat-helper")
         self.helper.setFixedSize(1, 1)
         self.helper.show()
         s = "org.kde.kwin.Scripting"
@@ -44,15 +44,15 @@ class KDE(DBusBackend):
         n = self._call("/Scripting", s, "loadScript", os.path.join(ROOT, "kwin", "bridge.js"), SCRIPT)
         self._call(f"/Scripting/Script{n}", "org.kde.kwin.Script", "run")
         e = "org.kde.kwin.Effects"
-        self._call("/Effects", e, "unloadEffect", "pounceling")
-        ok = bool(self._call("/Effects", e, "loadEffect", "pounceling"))
+        self._call("/Effects", e, "unloadEffect", "mauskat")
+        ok = bool(self._call("/Effects", e, "loadEffect", "mauskat"))
         if not ok:                   # KWin only scans newly installed effects at login
             self.warn = "Log out and back in once so the cat can see your clicks."
         return ok
 
     def stop(self):
         for path, iface, method, name in (("/Scripting", "org.kde.kwin.Scripting", "unloadScript", SCRIPT),
-                                          ("/Effects", "org.kde.kwin.Effects", "unloadEffect", "pounceling")):
+                                          ("/Effects", "org.kde.kwin.Effects", "unloadEffect", "mauskat")):
             try:
                 self._call(path, iface, method, name)
             except RuntimeError:

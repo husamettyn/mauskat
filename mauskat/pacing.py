@@ -34,7 +34,7 @@ class Quality:
         self.next = time.monotonic() + 3        # the first frames are slow anyway (shader compile)
         self.checked = False
         self.soft = 0                  # best level a software renderer may use
-        self.fixed = os.environ.get("POUNCELING_QUALITY", "")     # 0..4 pins a level (tests, bug reports)
+        self.fixed = os.environ.get("MAUSKAT_QUALITY", "")     # 0..4 pins a level (tests, bug reports)
         if self.fixed.isdigit():
             self.level = min(int(self.fixed), len(LEVELS) - 1)
 
@@ -190,7 +190,7 @@ class Pacing:
         for w, item, fx, bowl in a.wins:
             g = w.screen().geometry()
             if c.home or bowl.isVisible():     # repaints itself only when it changes
-                bowl.put(c.home, c.scale, (c.home.bowl if c.home else 0) - g.x(), (c.home.floor if c.home else 0) - g.y())
+                bowl.put(c.home, c.scale, g.x(), g.y())
             on = rect.intersects(QRectF(g))
             if on:
                 dpr = w.effectiveDevicePixelRatio()

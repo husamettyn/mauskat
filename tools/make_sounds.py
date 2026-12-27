@@ -1,4 +1,4 @@
-"""Synthesises every sound of the cat into pounceling/audio. No recordings are used. Needs numpy.
+"""Synthesises every sound of the cat into mauskat/audio. No recordings are used. Needs numpy.
 
 python3 tools/make_sounds.py
 """
@@ -8,7 +8,7 @@ import wave
 import numpy as np
 
 RATE = 32000
-OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pounceling", "audio")
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mauskat", "audio")
 
 
 def axis(sec):

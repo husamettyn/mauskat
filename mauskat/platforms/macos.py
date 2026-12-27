@@ -114,7 +114,7 @@ class MacOS(Polling):
 
     @staticmethod
     def _agent():
-        return os.path.expanduser("~/Library/LaunchAgents/io.github.husamettyn.Pounceling.plist")
+        return os.path.expanduser("~/Library/LaunchAgents/io.github.husamettyn.Mauskat.plist")
 
     def autostart(self):
         return os.path.exists(self._agent())
@@ -124,7 +124,7 @@ class MacOS(Polling):
         if on:
             os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, "wb") as f:
-                plistlib.dump({"Label": "io.github.husamettyn.Pounceling", "RunAtLoad": True,
+                plistlib.dump({"Label": "io.github.husamettyn.Mauskat", "RunAtLoad": True,
                                "ProgramArguments": dirs.command() + ["--quiet"]}, f)
         elif os.path.exists(p):
             os.remove(p)

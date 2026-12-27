@@ -1,7 +1,7 @@
 {
-  "uuid": "pounceling@husamettyn.github.io",
-  "name": "Pounceling",
-  "description": "Passes the cursor position and mouse buttons to Pounceling, only while it runs. Records nothing.",
+  "uuid": "mauskat@husamettyn.github.io",
+  "name": "Mauskat",
+  "description": "Passes the cursor position and mouse buttons to Mauskat, only while it runs. Records nothing.",
   "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
   "version": 1
 }

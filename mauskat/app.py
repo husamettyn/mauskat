@@ -1,4 +1,4 @@
-"""Pounceling: a desktop cat that follows your cursor (Windows, macOS, Linux)."""
+"""Mauskat: a desktop cat that follows your cursor (Windows, macOS, Linux)."""
 import os
 import signal
 import sys
@@ -11,10 +11,12 @@ from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from .engine import Cat
-from .home import Home
+from .home import Home, furnish
 from .pacing import Pacing
-from .platforms import Unsupported, dirs, pick
-from .settings import HERE, BowlItem, FxItem, Settings, SettingsWindow, app_icon
+from .platforms import Unsupported, pick
+from .settings import HERE, Furniture, FxItem, Settings, app_icon
+from .sounds import CHANNEL, CHANNELS, Player
+from .window import SettingsWindow
 
 
 class App:
@@ -28,7 +30,7 @@ class App:
         self.queue = []
         self.frames = 0
         self.hidden = False
-        self.player = None
+        self.player = Player()
         self.wins = []
         self.pace = Pacing(self)
         bridge.restore_cursor()          # fix anything left over from a previous run
@@ -39,16 +41,19 @@ class App:
         self.win = SettingsWindow(self.st, bridge)
         self.win.changed.connect(self.on_change)
         self.win.action.connect(self.cat.act)
+        self.win.sample.connect(self.sample)
         self.win.quit_requested.connect(qapp.quit)
         self.save_timer = QTimer(singleShot=True)
         self.save_timer.setInterval(300)
         self.save_timer.timeout.connect(self.st.save)
 
         self.tray = QSystemTrayIcon(app_icon(tray=True))
-        self.tray.setToolTip("Pounceling")
+        self.tray.setToolTip("Mauskat")
         self.menu = QMenu()
         self.a_home = self.menu.addAction("", self.toggle_home)
         self.a_pause = self.menu.addAction("Pause", lambda: self.win.set("paused", not self.st["paused"]))
+        self.a_sound = self.menu.addAction("Sounds", lambda: self.win.set("sound", not self.st["sound"]))
+        self.a_sound.setCheckable(True)
         self.menu.addAction("Settings", self.show)
         self.menu.addSeparator()
         self.menu.addAction("Quit", qapp.quit)
@@ -74,7 +79,7 @@ class App:
         self.timer.setInterval(33)
         self.timer.timeout.connect(self.nudge)
         if not bridge.start():
-            print("pounceling:", bridge.warn, file=sys.stderr)
+            print("mauskat:", bridge.warn, file=sys.stderr)
             self.win.warn.setText(bridge.warn)
             self.win.warn.show()
         self.comp = None
@@ -103,7 +108,7 @@ class App:
             fx = FxItem(w.contentItem(), self.cat, self.st, self.dot)
             w.setVisible(not self.st["paused"])
             self.bridge.prepare(w)
-            self.wins.append((w, cat, fx, BowlItem(w.contentItem(), self.st)))
+            self.wins.append((w, cat, fx, Furniture(w.contentItem(), self.st)))
         self.pace.built()
 
     # -- home mode: the cat lives on the taskbar instead of chasing the cursor --------
@@ -112,7 +117,7 @@ class App:
             self.win.set("home", not self.st["home"])
 
     def spot(self):
-        """Left, right and top edge of the taskbar on the cursor's screen, and where the bowl stands."""
+        """The taskbar on the cursor's screen, with house and bowl placed on it."""
         return self._room(*self.pos)
 
     def _room(self, x, y):
@@ -120,7 +125,7 @@ class App:
         scr = self.qapp.screenAt(QPoint(x, y)) or self.qapp.primaryScreen()
         if floor >= scr.geometry().y() + scr.geometry().height() - 1:
             floor -= 4 * self.cat.scale          # no taskbar here: keep the paws on the screen
-        return left, right, floor, left + (right - left) * .7
+        return furnish(left, right, floor, self.st["home_at"] / 100, self.cat.scale)
 
     def fit_home(self):
         if self.cat.home and not self.cat.home.leaving and self.cat.x is not None:
@@ -144,6 +149,11 @@ class App:
         self.win.raise_()
         self.win.activateWindow()
 
+    def sample(self, channel):
+        """Plays something from one mixer channel, at the loudness it would have right now."""
+        kind = CHANNELS.get(channel, CHANNELS["voice"])[-1 if channel == "purr" else 0]
+        self.player.play(kind, self.st.loudness(channel if channel in CHANNELS else "voice"), False)
+
     def on_move(self, x, y):
         self.pos = (x, y)
 
@@ -155,9 +165,10 @@ class App:
             self.cat.gap = st["gap"] / 100
         elif key == "nap":
             self.cat.nap_after = st["nap"]
-        elif key == "sound" and st["sound"] and not self.player:
-            from .sounds import Player
-            self.player = Player(dirs.cache_dir())
+        elif key == "sound":
+            self.a_sound.setChecked(st["sound"])
+        elif key == "home_at":
+            self.fit_home()
         elif key == "home":
             self.apply_home(st["home"])
         elif key == "paused":
@@ -214,8 +225,7 @@ class App:
         c = self.cat
         c.update(dt, self.pos, self.buttons)
         for s in c.drain_sounds():
-            if self.st["sound"] and self.player:
-                self.player.play(s, self.st["volume"] / 100)
+            self.player.play(s, self.st.loudness(CHANNEL[s]), self.st["hush"])
         self.pace.paint()
 
     def close(self):
@@ -245,7 +255,7 @@ def self_test(app, qapp, path):
         img.save(path)
         ok = fur > 60
         api = w.rendererInterface().graphicsApi().name
-        print(f"pounceling: {type(app.bridge).__name__} {api} cat={fur} frames={app.frames} {'OK' if ok else 'FAILED'}", flush=True)
+        print(f"mauskat: {type(app.bridge).__name__} {api} cat={fur} frames={app.frames} {'OK' if ok else 'FAILED'}", flush=True)
         qapp.exit(0 if ok and app.frames > 5 else 1)
     app.pos = (300, 300)
     app.bridge.moved.disconnect()
@@ -277,7 +287,7 @@ def main():
         host = pick()
     except Unsupported as e:
         qapp = QApplication(sys.argv[:1])
-        QMessageBox.warning(None, "Pounceling", str(e))
+        QMessageBox.warning(None, "Mauskat", str(e))
         return 1
     if host.qpa:
         os.environ["QT_QPA_PLATFORM"] = host.qpa
@@ -285,8 +295,8 @@ def main():
     qapp = QApplication(sys.argv[:1])
     if sys.platform == "win32" and not os.environ.get("QSG_RHI_BACKEND"):
         pick_graphics()
-    qapp.setApplicationName("Pounceling")
-    qapp.setDesktopFileName("pounceling")
+    qapp.setApplicationName("Mauskat")
+    qapp.setDesktopFileName("mauskat")
     qapp.setQuitOnLastWindowClosed(False)
     qapp.setWindowIcon(app_icon())
     bridge = host()

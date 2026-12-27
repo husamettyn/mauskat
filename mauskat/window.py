@@ -1,0 +1,537 @@
+"""The settings window: sections on the left, a live stage on top, the section's controls below it."""
+import os
+import time
+
+from PySide6.QtCore import QByteArray, QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QUrl, QVariantAnimation, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtQuick import QQuickItem
+from PySide6.QtQuickWidgets import QQuickWidget
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QFrame, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout,
+                               QLabel, QPushButton, QSlider, QStackedWidget, QVBoxLayout, QWidget)
+
+from .draw import INK
+from .engine import Cat
+from .home import Home, furnish
+from .settings import CAST, HERE, Furniture, FxItem, app_icon, place
+
+TEAL, AMBER = "#2f9c95", "#f2a65a"
+DARK = dict(bg="#16211f", rail="#111a18", card="#1d2a27", fg="#edf3ef", dim="#9aaba6", btn="#263531", hov="#2f403b", line="#33443f", sel="#263531")
+LIGHT = dict(bg="#f6f8f4", rail="#eaf0eb", card="#ffffff", fg="#22302d", dim="#5d6e68", btn="#e9efea", hov="#dde7e0", line="#d3ded7", sel="#ffffff")
+STYLE = """
+QWidget#root {{ background:{bg}; }}
+QWidget#rail {{ background:{rail}; }}
+QLabel {{ color:{fg}; font-size:14px; background:transparent; }}
+QLabel#brand {{ font-size:20px; font-weight:700; }}
+QLabel#title {{ font-size:22px; font-weight:700; }}
+QLabel#note {{ color:{dim}; font-size:13px; }}
+QLabel#warn {{ color:{warn}; font-size:13px; }}
+QLabel#value {{ color:{dim}; }}
+QFrame#card {{ background:{card}; border-radius:14px; }}
+QPushButton {{ color:{fg}; background:{btn}; border:2px solid transparent; border-radius:10px; padding:0 14px; min-height:36px; font-size:14px; }}
+QPushButton:hover {{ background:{hov}; }}
+QPushButton:pressed {{ background:{line}; }}
+QPushButton:focus {{ border-color:{teal}; }}
+QPushButton:disabled {{ color:{dim}; }}
+QPushButton#nav {{ background:transparent; text-align:left; padding:0 12px; min-height:40px; }}
+QPushButton#nav:hover {{ background:{btn}; }}
+QPushButton#nav:checked {{ background:{sel}; font-weight:600; }}
+QPushButton#icon {{ padding:0; min-width:40px; max-width:40px; }}
+QPushButton#main {{ background:#17807e; color:white; font-weight:600; }}
+QPushButton#main:hover {{ background:#1b908d; }}
+QPushButton#main:focus {{ border-color:{amber}; }}
+QPushButton#main:disabled {{ background:{btn}; color:{dim}; }}
+QSlider {{ background:transparent; }}
+QSlider::groove:horizontal {{ height:6px; background:{line}; border-radius:3px; }}
+QSlider::sub-page:horizontal {{ background:{teal}; border-radius:3px; }}
+QSlider::handle:horizontal {{ width:18px; height:18px; margin:-6px 0; border-radius:9px; background:{amber}; }}
+QSlider::groove:vertical {{ width:6px; background:{line}; border-radius:3px; }}
+QSlider::add-page:vertical {{ background:{teal}; border-radius:3px; }}
+QSlider::handle:vertical {{ height:18px; width:18px; margin:0 -6px; border-radius:9px; background:{amber}; }}
+QSlider::sub-page:disabled, QSlider::add-page:vertical:disabled {{ background:{line}; }}
+QSlider::handle:disabled {{ background:{dim}; }}
+QSlider::handle:focus {{ background:#ffc182; }}
+"""
+MIXER = (("volume", "Everything"), ("paws", "Paws"), ("voice", "Voice"), ("purr", "Purring"), ("food", "Eating"))
+TRICKS = (("Swat", "swipe"), ("Roll", "roll"), ("Flip", "hop"), ("Pounce", "pounce"),
+          ("Meow", "meow"), ("Stretch", "stretch"), ("Nap", "yawn"), ("Get dizzy", "dizzy"))
+HANDS = (("Left click", "swats at the cursor"), ("Right click", "rolls over"), ("Middle click", "does a flip"),
+         ("Hold and drag", "hangs on and swings"), ("Yank it away", "pounces, then runs"), ("Shake it", "gets dizzy"))
+
+
+def icon(name, colour):
+    with open(os.path.join(HERE, "icons", "ui", name + ".svg"), encoding="utf-8") as f:
+        svg = QSvgRenderer(QByteArray(f.read().replace("currentColor", colour).encode()))
+    pic = QPixmap(60, 60)
+    pic.fill(Qt.transparent)
+    qp = QPainter(pic)
+    svg.render(qp)
+    qp.end()
+    return QIcon(pic)
+
+
+def label(text, name=None, wrap=False):
+    out = QLabel(text)
+    if name:
+        out.setObjectName(name)
+    out.setWordWrap(wrap)
+    return out
+
+
+class Stage(QQuickWidget):
+    """A live cat that follows the mouse inside the window. In the home section it shows its life on the taskbar."""
+    BAR = 34
+
+    def __init__(self, st):
+        super().__init__()
+        self.st = st
+        self.setFixedHeight(264)
+        self.setMouseTracking(True)
+        self.setResizeMode(QQuickWidget.SizeRootObjectToView)
+        self.setSource(QUrl.fromLocalFile(os.path.join(HERE, "Preview.qml")))
+        self.setAccessibleName("Preview")
+        self.cat = Cat()
+        self.cat.scale = 1.75
+        self.item = self.rootObject().findChild(QQuickItem, "cat")
+        self.fx = FxItem(self.rootObject(), self.cat, st)
+        self.room = Furniture(self.rootObject(), st)
+        self.at_home = False
+        self.buttons, self.cur, self.last = 0, None, time.monotonic()
+        self.timer = QTimer(self, timerType=Qt.PreciseTimer)
+        self.timer.setInterval(16)
+        self.timer.timeout.connect(self.tick)
+
+    def show_home(self, on):
+        if on != self.at_home:
+            self.at_home = on
+            self.rootObject().setProperty("desk", on)
+            if not on:
+                self.cat.call()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.last = time.monotonic()
+        self.timer.start()
+
+    def hideEvent(self, e):
+        self.timer.stop()
+        super().hideEvent(e)
+
+    def tick(self):
+        now = time.monotonic()
+        dt, self.last = now - self.last, now
+        c = self.cat
+        c.nap_after = self.st["nap"]
+        want = 1.0 if self.at_home else 1.75 * (self.st["size"] / 100) ** .35
+        c.scale += (want - c.scale) * min(1.0, dt * 7)
+        if self.at_home and c.x is not None and self.width() > 300:
+            spots = furnish(0, self.width(), self.height() - self.BAR, self.st["home_at"] / 100, c.scale)
+            if c.home is None or c.home.leaving:
+                c.send_home(Home(*spots))
+            else:
+                c.home.fit(*spots)
+        rest = (self.width() / 2 + 40, self.height() * .8)
+        c.update(dt, self.cur or rest, self.buttons)
+        c.sounds = []
+        place(self.item, self.fx, c, self.st["coat"], c.x, c.y, self.devicePixelRatioF())
+        self.room.put(c.home, c.scale)
+
+    def mouseMoveEvent(self, e):
+        self.cur = (e.position().x(), e.position().y())
+
+    def leaveEvent(self, e):
+        self.cur, self.buttons = None, 0
+
+    def mousePressEvent(self, e):
+        self.buttons = e.buttons().value
+
+    mouseReleaseEvent = mousePressEvent
+    mouseDoubleClickEvent = mousePressEvent
+
+
+class Swatch(QAbstractButton):
+    def __init__(self, name):
+        super().__init__(checkable=True, autoExclusive=True)
+        self.name = name
+        self.setFixedSize(46, 46)
+        self.setToolTip(CAST[name]["name"])
+        self.setAccessibleName(CAST[name]["name"])
+        self.setCursor(Qt.PointingHandCursor)
+
+    def paintEvent(self, e):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        c = CAST[self.name]["colors"]
+        if self.isChecked() or self.hasFocus() or self.underMouse():
+            qp.setPen(QPen(QColor(TEAL if self.isChecked() or self.hasFocus() else "#7f918b"), 3 if self.isChecked() else 1.5))
+            qp.drawEllipse(QPointF(23, 23), 20.5, 20.5)
+        disc = QPainterPath()
+        disc.addEllipse(QPointF(23, 23), 15, 15)
+        qp.setClipPath(disc)
+        qp.fillRect(self.rect(), QColor(c["fur"]))
+        qp.fillRect(QRectF(0, 27, 46, 5), QColor(c["collar"]))
+        qp.setClipping(False)
+        qp.setPen(QPen(INK, 1.4))
+        qp.drawPath(disc)
+
+
+class Switch(QCheckBox):
+    """A checkbox that looks like a switch; the whole row can be clicked."""
+
+    def __init__(self, text, on):
+        super().__init__(text)
+        self.setChecked(on)
+        self.setMinimumHeight(40)
+        self.setCursor(Qt.PointingHandCursor)
+        self.at = float(on)
+        self.colours = DARK
+        self.anim = QVariantAnimation(self)
+        self.anim.setDuration(140)
+        self.anim.setEasingCurve(QEasingCurve.OutCubic)
+        self.anim.valueChanged.connect(self._slide)
+        self.toggled.connect(self._flip)
+
+    def _flip(self, on):
+        self.anim.stop()
+        self.anim.setStartValue(self.at)
+        self.anim.setEndValue(float(on))
+        self.anim.start()
+
+    def _slide(self, v):
+        self.at = v
+        self.update()
+
+    def hitButton(self, pos):
+        return self.rect().contains(pos)
+
+    def sizeHint(self):
+        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + 70, 40)
+
+    def paintEvent(self, e):
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.Antialiasing)
+        qp.setOpacity(1 if self.isEnabled() else .5)
+        c, y, x = self.colours, self.height() / 2, self.width() - 44
+        qp.setPen(QColor(c["fg"]))
+        f = self.font()
+        f.setPixelSize(14)
+        qp.setFont(f)
+        qp.drawText(self.rect(), Qt.AlignVCenter | Qt.AlignLeft, self.text())
+        a, b = QColor(c["line"]), QColor(TEAL)
+        track = QColor.fromRgbF(*(p + (q - p) * self.at for p, q in zip(a.getRgbF()[:3], b.getRgbF()[:3])))
+        qp.setPen(QPen(QColor(AMBER), 2) if self.hasFocus() else Qt.NoPen)
+        qp.setBrush(track)
+        qp.drawRoundedRect(QRectF(x, y - 12, 42, 24), 12, 12)
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(QColor("#ffffff"))
+        qp.drawEllipse(QPointF(x + 12 + 18 * self.at, y), 8.5, 8.5)
+
+
+class SettingsWindow(QWidget):
+    changed = Signal(str)
+    action = Signal(str)
+    sample = Signal(str)
+    quit_requested = Signal()
+
+    def __init__(self, st, host):
+        super().__init__()
+        self.st, self.host = st, host
+        self.setObjectName("root")
+        self.setAttribute(Qt.WA_StyledBackground)
+        self.setWindowTitle("Mauskat")
+        self.setMinimumSize(820, 620)
+        self.icons, self.switches, self.sliders = [], {}, {}
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        row.addWidget(self._rail())
+        main = QVBoxLayout()
+        main.setContentsMargins(20, 20, 20, 20)
+        main.setSpacing(16)
+        self.stage = Stage(st)
+        main.addWidget(self.stage)
+        self.warn = label("", "warn", True)
+        self.warn.hide()
+        main.addWidget(self.warn)
+        self.pages = QStackedWidget()
+        for page in (self._cat(), self._mouse(), self._sound(), self._home(), self._general()):
+            self.pages.addWidget(page)
+        main.addWidget(self.pages, 1)
+        row.addLayout(main, 1)
+        self.open(0)
+        self.refresh()
+        self.setFocus()                          # no ring around the first section until Tab is used
+
+    # -- the frame -----------------------------------------------------------------
+    def _rail(self):
+        rail = QWidget()
+        rail.setObjectName("rail")
+        rail.setAttribute(Qt.WA_StyledBackground)
+        rail.setFixedWidth(196)
+        col = QVBoxLayout(rail)
+        col.setContentsMargins(14, 20, 14, 16)
+        col.setSpacing(4)
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        logo = QLabel()
+        logo.setPixmap(app_icon().pixmap(QSize(34, 34)))
+        head.addWidget(logo)
+        head.addWidget(label("Mauskat", "brand"), 1)
+        col.addLayout(head)
+        col.addSpacing(16)
+        self.nav = QButtonGroup(self)
+        for i, (text, pic) in enumerate((("Cat", "paw-print"), ("Mouse", "mouse-pointer-2"), ("Sound", "volume-2"), ("Home", "house"),
+                                         ("General", "settings"))):
+            b = QPushButton("  " + text)
+            b.setObjectName("nav")
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            self.icons.append((b, lambda pic=pic: pic))
+            self.nav.addButton(b, i)
+            col.addWidget(b)
+        self.nav.idClicked.connect(self.open)
+        col.addStretch()
+        self.home = QPushButton()
+        self.home.setObjectName("main")
+        self.home.clicked.connect(lambda: self.set("home", not self.st["home"]))
+        col.addWidget(self.home)
+        col.addSpacing(8)
+        foot = QHBoxLayout()
+        foot.setSpacing(6)
+        for tip, pic, do in ((lambda: "Resume" if self.st["paused"] else "Pause", lambda: "play" if self.st["paused"] else "pause",
+                              lambda: self.set("paused", not self.st["paused"])),
+                             (lambda: "Light theme" if self.st["dark"] else "Dark theme", lambda: "sun" if self.st["dark"] else "moon",
+                              lambda: self.set("dark", not self.st["dark"])),
+                             (lambda: "Quit Mauskat", lambda: "power", self.quit_requested.emit)):
+            b = QPushButton()
+            b.setObjectName("icon")
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, do=do: do())
+            self.icons.append((b, pic, tip))
+            foot.addWidget(b)
+        foot.addStretch()
+        col.addLayout(foot)
+        return rail
+
+    def open(self, i):
+        self.nav.button(i).setChecked(True)
+        self.stage.show_home(i == 3)
+        if i == self.pages.currentIndex():
+            return
+        self.pages.setCurrentIndex(i)
+        page = self.pages.currentWidget()
+        veil = QGraphicsOpacityEffect(page)
+        page.setGraphicsEffect(veil)
+        fade = QVariantAnimation(page)
+        fade.setDuration(150)
+        fade.setStartValue(0.0)
+        fade.setEndValue(1.0)
+        fade.valueChanged.connect(veil.setOpacity)
+        fade.finished.connect(lambda: page.setGraphicsEffect(None))
+        fade.start(QVariantAnimation.DeleteWhenStopped)
+
+    def _page(self, title, note=""):
+        page = QWidget()
+        col = QVBoxLayout(page)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(10)
+        col.addWidget(label(title, "title"))
+        if note:
+            col.addWidget(label(note, "note", True))
+        return page, col
+
+    def _card(self, col):
+        card = QFrame()
+        card.setObjectName("card")
+        inner = QVBoxLayout(card)
+        inner.setContentsMargins(18, 10, 18, 10)
+        inner.setSpacing(2)
+        col.addWidget(card)
+        return inner
+
+    # -- sections ------------------------------------------------------------------
+    def _cat(self):
+        page, col = self._page("Cat")
+        card = self._card(col)
+        line = QHBoxLayout()
+        line.setSpacing(4)
+        for name in CAST:
+            s = Swatch(name)
+            s.setChecked(name == self.st["coat"])
+            s.clicked.connect(lambda _=False, n=name: self.set("coat", n))
+            line.addWidget(s)
+        line.addStretch()
+        card.addLayout(line)
+        self.who = label("", "note")
+        card.addWidget(self.who)
+        card = self._card(col)
+        self._slider(card, "size", "Size", 50, 220, "%")
+        self._slider(card, "gap", "Distance to the cursor", 0, 250, "%")
+        self._slider(card, "nap", "Falls asleep after", 4, 90, " s")
+        col.addStretch()
+        return page
+
+    def _mouse(self):
+        page, col = self._page("Mouse")
+        card = self._card(col)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(6)
+        for i, (what, then) in enumerate(HANDS):
+            grid.addWidget(label(what), i % 3, i // 3 * 2)
+            grid.addWidget(label(then, "note"), i % 3, i // 3 * 2 + 1)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(3, 1)
+        card.addSpacing(4)
+        card.addLayout(grid)
+        card.addSpacing(4)
+        col.addWidget(label("Or ask for a trick:", "note"))
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        for i, (text, name) in enumerate(TRICKS):
+            b = QPushButton(text)
+            b.clicked.connect(lambda _=False, n=name: (self.stage.cat.act(n), self.action.emit(n)))
+            grid.addWidget(b, i // 4, i % 4)
+        col.addLayout(grid)
+        col.addStretch()
+        return page
+
+    def _sound(self):
+        page, col = self._page("Sound")
+        card = self._card(col)
+        desk = QHBoxLayout()
+        desk.setSpacing(6)
+        for key, text in MIXER:
+            strip = QVBoxLayout()
+            strip.setSpacing(4)
+            value = label(f"{self.st[key]}%", "value")
+            s = QSlider(Qt.Vertical)
+            s.setRange(0, 100)
+            s.setValue(self.st[key])
+            s.setMinimumHeight(74)
+            s.setMinimumWidth(44)
+            s.setAccessibleName(text)
+            s.valueChanged.connect(lambda n, k=key, v=value: (v.setText(f"{n}%"), self.set(k, n)))
+            test = QPushButton()
+            test.setObjectName("icon")
+            test.setToolTip("Play " + text.lower())
+            test.setAccessibleName("Play " + text.lower())
+            test.clicked.connect(lambda _=False, k=key: self._try(k))
+            s.sliderReleased.connect(lambda k=key: self._try(k))
+            self.icons.append((test, lambda: "play"))
+            self.sliders[key] = (s, test)
+            for thing in (value, s, label(text), test):
+                strip.addWidget(thing, 1 if thing is s else 0, Qt.AlignHCenter)
+            desk.addLayout(strip, 1)
+            if key == "volume":
+                bar = QFrame()
+                bar.setFixedWidth(1)
+                bar.setObjectName("bar")
+                self.bar = bar
+                desk.addWidget(bar)
+        card.addLayout(desk)
+        card = self._card(col)
+        self._switch(card, "sound", "Sounds")
+        self._switch(card, "hush", "Get quieter while I click a lot")
+        return page
+
+    def _try(self, key):
+        self.sample.emit(key)
+        self.stage.cat.act({"voice": "meow", "purr": "stretch"}.get(key, "swipe")) if key != "food" else None
+
+    def _home(self):
+        page, col = self._page("Home", "Off duty, the cat leaves your cursor alone and lives on the taskbar: it eats, plays, washes, "
+                                       "and sleeps in its house. Stroke it with the cursor and it purrs.")
+        card = self._card(col)
+        self._slider(card, "home_at", "Where the house stands", 0, 100, "%")
+        if self.host.shortcut:
+            line = QHBoxLayout()
+            line.addWidget(label("Send it home or call it back"))
+            line.addStretch()
+            line.addWidget(label(self.host.shortcut, "value"))
+            card.addSpacing(8)
+            card.addLayout(line)
+            card.addSpacing(8)
+        col.addStretch()
+        return page
+
+    def _general(self):
+        page, col = self._page("General")
+        card = self._card(col)
+        a = Switch("Start at login", self.host.autostart())
+        a.toggled.connect(self.host.set_autostart)
+        self.switches["autostart"] = a
+        card.addWidget(a)
+        s = self._switch(card, "hide_cursor", "Hide the system cursor")
+        card.addWidget(label("A dot marks where you click while it is hidden." if self.host.can_hide
+                             else "This desktop does not allow hiding the cursor.", "note"))
+        s.setEnabled(self.host.can_hide)
+        card.addSpacing(6)
+        col.addStretch()
+        return page
+
+    def _switch(self, col, key, text):
+        s = self.switches[key] = Switch(text, self.st[key])
+        s.toggled.connect(lambda v: self.set(key, v))
+        col.addWidget(s)
+        return s
+
+    def _slider(self, col, key, text, lo, hi, unit):
+        h = QHBoxLayout()
+        h.setSpacing(14)
+        name = label(text)
+        name.setFixedWidth(172)
+        s = QSlider(Qt.Horizontal)
+        s.setRange(lo, hi)
+        s.setValue(self.st[key])
+        s.setMinimumHeight(36)
+        s.setAccessibleName(text)
+        v = label(f"{self.st[key]}{unit}", "value")
+        v.setFixedWidth(48)
+        v.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        s.valueChanged.connect(lambda n: (v.setText(f"{n}{unit}"), self.set(key, n)))
+        for thing in (name, s, v):
+            h.addWidget(thing, 1 if thing is s else 0)
+        col.addLayout(h)
+
+    # -- state -----------------------------------------------------------------------
+    def set(self, key, value):
+        if self.st[key] == value:
+            return
+        self.st[key] = value
+        self.refresh(key)
+        self.changed.emit(key)
+
+    def refresh(self, key=None):
+        st = self.st
+        c = DARK if st["dark"] else LIGHT
+        if key in (None, "dark"):
+            self.setStyleSheet(STYLE.format(teal=TEAL, amber=AMBER, warn="#e9975a" if st["dark"] else "#a34f12", **c))
+            self.bar.setStyleSheet(f"background:{c['line']};")
+            self.stage.rootObject().setProperty("dark", st["dark"])
+            self.stage.setClearColor(QColor(c["bg"]))
+            for s in self.switches.values():
+                s.colours = c
+                s.update()
+        if key in (None, "dark", "paused"):
+            for b, pic, *tip in self.icons:
+                b.setIcon(icon(pic(), c["fg"]))
+                b.setIconSize(QSize(18, 18))
+                if tip:
+                    b.setToolTip(tip[0]())
+                    b.setAccessibleName(tip[0]())
+        if key in (None, "coat"):
+            who = CAST[st["coat"]]
+            self.who.setText(f"<b>{who['name']}</b>&nbsp; {who['motto']}")
+        if key in (None, "home", "paused"):
+            self.home.setText("Call it back" if st["home"] else "Send it home")
+            self.home.setIcon(icon("mouse-pointer-2" if st["home"] else "house", "#ffffff"))
+            self.home.setToolTip(self.host.shortcut or "")
+            self.home.setEnabled(not st["paused"])
+        if key in (None, "sound", "hide_cursor"):
+            for name in ("sound", "hide_cursor"):
+                self.switches[name].setChecked(st[name])
+            for s, test in self.sliders.values():
+                s.setEnabled(st["sound"])
+                test.setEnabled(st["sound"])
+            self.switches["hush"].setEnabled(st["sound"])

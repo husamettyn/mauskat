@@ -2,9 +2,9 @@
 <!-- Paste this into SignPath > Project > Artifact configuration. Only our own program is signed, never the Qt or Python libraries. -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
-    <directory path="Pounceling">
-      <pe-file path="Pounceling.exe" product-name="Pounceling">
-        <authenticode-sign description="Pounceling" description-url="https://github.com/husamettyn/pounceling" />
+    <directory path="Mauskat">
+      <pe-file path="Mauskat.exe" product-name="Mauskat">
+        <authenticode-sign description="Mauskat" description-url="https://github.com/husamettyn/mauskat" />
       </pe-file>
     </directory>
   </zip-file>

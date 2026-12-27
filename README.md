@@ -1,4 +1,4 @@
-<p align="center"><a href="https://husamettyn.github.io/pounceling/"><img src="media/cover.png" alt="Pounceling: a cat for your cursor" width="100%"></a></p>
+<p align="center"><a href="https://husamettyn.github.io/mauskat/"><img src="media/cover.png" alt="Mauskat: a cat for your cursor" width="100%"></a></p>
 
 <p align="center">
   <b>A small cat that thinks your cursor is a toy.</b><br>
@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://husamettyn.github.io/pounceling/"><b>Play with it in your browser</b></a> ·
+  <a href="https://husamettyn.github.io/mauskat/"><b>Play with it in your browser</b></a> ·
   <a href="#install">Install</a> ·
   <a href="CONTRIBUTING.md">Add your own cat</a>
 </p>
@@ -45,18 +45,18 @@ Every cat is one small file in `characters/`. The next one could be yours.
 <!-- cast:start -->
 <table>
 <tr>
-<td align="center" width="20%"><img src="pounceling/icons/apricot.png" width="104" alt="Apricot"><br><b>Apricot</b><br><sub>Thinks everything on the floor is a toy.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="pounceling/icons/chestnut.png" width="104" alt="Chestnut"><br><b>Chestnut</b><br><sub>Hugs, never lets go.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="pounceling/icons/cocoa.png" width="104" alt="Cocoa"><br><b>Cocoa</b><br><sub>Sleeps on warm laptops.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="pounceling/icons/cotton.png" width="104" alt="Cotton"><br><b>Cotton</b><br><sub>Ears get the news first.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="pounceling/icons/ember.png" width="104" alt="Ember"><br><b>Ember</b><br><sub>The tail turns first.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/apricot.png" width="104" alt="Apricot"><br><b>Apricot</b><br><sub>Thinks everything on the floor is a toy.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/chestnut.png" width="104" alt="Chestnut"><br><b>Chestnut</b><br><sub>Hugs, never lets go.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/cocoa.png" width="104" alt="Cocoa"><br><b>Cocoa</b><br><sub>Sleeps on warm laptops.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/cotton.png" width="104" alt="Cotton"><br><b>Cotton</b><br><sub>Ears get the news first.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/ember.png" width="104" alt="Ember"><br><b>Ember</b><br><sub>The tail turns first.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 </tr>
 <tr>
-<td align="center" width="20%"><img src="pounceling/icons/lavender.png" width="104" alt="Lavender"><br><b>Lavender</b><br><sub>Rehearses naps all day.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="pounceling/icons/milk.png" width="104" alt="Milk"><br><b>Milk</b><br><sub>Spills before the bowl does.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="pounceling/icons/pistachio.png" width="104" alt="Pistachio"><br><b>Pistachio</b><br><sub>Has no idea he is green.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="pounceling/icons/sesame.png" width="104" alt="Sesame"><br><b>Sesame</b><br><sub>Part pastry, mostly cat.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="pounceling/icons/smoke.png" width="104" alt="Smoke"><br><b>Smoke</b><br><sub>You never hear her arrive.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/lavender.png" width="104" alt="Lavender"><br><b>Lavender</b><br><sub>Rehearses naps all day.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/milk.png" width="104" alt="Milk"><br><b>Milk</b><br><sub>Spills before the bowl does.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/pistachio.png" width="104" alt="Pistachio"><br><b>Pistachio</b><br><sub>Has no idea he is green.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/sesame.png" width="104" alt="Sesame"><br><b>Sesame</b><br><sub>Part pastry, mostly cat.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/smoke.png" width="104" alt="Smoke"><br><b>Smoke</b><br><sub>You never hear her arrive.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 </tr>
 </table>
 <!-- cast:end -->
@@ -65,7 +65,7 @@ Every cat is one small file in `characters/`. The next one could be yours.
 
 No code and no git needed.
 
-1. Pick colours, ears, tail and pattern in the [studio](https://husamettyn.github.io/pounceling/#studio).
+1. Pick colours, ears, tail and pattern in the [studio](https://husamettyn.github.io/mauskat/#studio).
 2. Press **Send it on GitHub**. The file opens already filled in.
 3. A check draws your cat and tests the file. Once merged it ships with your name under it.
 
@@ -77,14 +77,14 @@ All fields and the rules: **[CONTRIBUTING.md](CONTRIBUTING.md)**
 
 | System | How | Tested |
 |---|---|---|
-| Linux: KDE Plasma 6, GNOME, X11 | `git clone https://github.com/husamettyn/pounceling && cd pounceling && ./install.sh` | Yes |
-| Windows 10 and 11 | Unzip the [latest release](https://github.com/husamettyn/pounceling/releases/latest), run `Pounceling.exe` | Only under Wine so far |
-| macOS 12 or later | Unzip the [latest release](https://github.com/husamettyn/pounceling/releases/latest) or run `packaging/macos.sh` | Not yet |
+| Linux: KDE Plasma 6, GNOME, X11 | `git clone https://github.com/husamettyn/mauskat && cd mauskat && ./install.sh` | Yes |
+| Windows 10 and 11 | Unzip the [latest release](https://github.com/husamettyn/mauskat/releases/latest), run `Mauskat.exe` | Only under Wine so far |
+| macOS 12 or later | Unzip the [latest release](https://github.com/husamettyn/mauskat/releases/latest) or run `packaging/macos.sh` | Not yet |
 
 - To remove it on Linux: `./install.sh uninstall`. After the first install on KDE or GNOME, log out and back in once so the cat can see your clicks.
 - Downloads are not signed yet, so Windows and macOS ask before the first start. [How to verify a download](docs/CODE_SIGNING.md)
 - Sway, Hyprland and other Wayland desktops do not share the cursor position, so it cannot run there.
-- If your cursor ever stays invisible: `./pounceling.sh --restore-cursor`
+- If your cursor ever stays invisible: `./mauskat.sh --restore-cursor`
 
 It reads the cursor position and mouse buttons, and stores neither. [Privacy](docs/PRIVACY.md)
 
@@ -94,11 +94,11 @@ There are no drawn frames. The cat is 24 soft volumes melted into one body and d
 
 | Path | What |
 |---|---|
-| `pounceling/engine.py` | Behaviour and physics |
-| `pounceling/home.py` | Life on the taskbar |
-| `pounceling/rig.py` | Skeleton and proportions |
+| `mauskat/engine.py` | Behaviour and physics |
+| `mauskat/home.py` | Life on the taskbar |
+| `mauskat/rig.py` | Skeleton and proportions |
 | `shader/cat.frag` | Body, ink line, pattern, face |
-| `pounceling/platforms/` | Everything specific to one system |
+| `mauskat/platforms/` | Everything specific to one system |
 | `characters/` | The cats |
 | `site/` | Website and the Python to JavaScript converter |
 

@@ -1,0 +1,49 @@
+"""The cat's furniture, as plain vector data shared by the desktop app and the website.
+
+Every shape is (fill, outline width, path). Units and ink are the cat's own; (0, 0) is the middle of the foot line, y grows
+downward. Paths use absolute M, L, C and Z only. Colours are names from the character: "collar+" is lighter, "collar-" darker.
+"""
+
+
+def oval(x, y, a, b):
+    k = .5523
+    return (f"M{x - a} {y} C{x - a} {y - b * k} {x - a * k} {y - b} {x} {y - b} C{x + a * k} {y - b} {x + a} {y - b * k} {x + a} {y} "
+            f"C{x + a} {y + b * k} {x + a * k} {y + b} {x} {y + b} C{x - a * k} {y + b} {x - a} {y + b * k} {x - a} {y} Z")
+
+
+def paw(x, y, s, fill="belly"):
+    return [(fill, 0, " ".join(oval(round(x + a * s, 3), round(y + b * s, 3), round(p * s, 3), round(q * s, 3)) for a, b, p, q in
+                               ((0, 1.4, 2.3, 1.7), (-3, -.5, .95, 1.25), (-1, -1.7, .95, 1.25), (1, -1.7, .95, 1.25), (3, -.5, .95, 1.25))))]
+
+
+def inked(fill, path, pen=1.6, drop=.8):
+    """A filled shape with the cat's line: thin above, heavier below."""
+    return [("ink", 2 * pen, path, drop), (fill, 0, path, 0)]
+
+
+BOWL_BOX = (26, 30, 4)           # half width, height above and depth below the foot line
+SIDE = "M-15.5 -11.5 C-15.5 -5 -19 -2.5 -18.5 -0.8 C-18 2 18 2 18.5 -0.8 C19 -2.5 15.5 -5 15.5 -11.5 Z"
+LIP = ("M-15.5 -11.5 C-15.5 -9.2 -8.6 -7.4 0 -7.4 C8.6 -7.4 15.5 -9.2 15.5 -11.5 L13 -11.5 C13 -10 7.2 -8.8 0 -8.8 C-7.2 -8.8 -13 -10 -13 -11.5 Z")
+KIBBLE = ((-9, .9), (-3, .2), (4, .7), (10, .1), (-6, -1.2), (1, -1.6), (7, -1), (-1.5, -3), (4, -2.8))
+BOWL = dict(
+    under=[("shadow", 0, oval(1, 0, 21, 3.2), 0), *inked("collar", SIDE), *inked("collar+", oval(0, -11.5, 15.5, 4.1)),
+           ("collar", 0, SIDE, 0), ("collar+", 0, oval(0, -11.5, 15.5, 4.1), 0), ("collar-", 0, oval(0, -11.6, 13, 2.8), 0)],
+    food=[("kibble" if i % 2 else "kibble+", .8, oval(x, round(-11.4 + y, 2), 3.1, 2.3), 0) for i, (x, y) in enumerate(KIBBLE)],
+    over=[("collar+", 0, LIP, 0)] + [(*p, 0) for p in paw(0, -3.9, 1)])
+
+HOUSE_BOX = (68, 104, 6)
+WALL = "M-47 -56 L47 -56 C49 -36 50 -16 50 -4 C50 0 48 1 44 1 L-44 1 C-48 1 -50 0 -50 -4 C-50 -16 -49 -36 -47 -56 Z"
+DOOR = "M-35 1 L-35 -21 C-35 -39 -20 -48 0 -48 C20 -48 35 -39 35 -21 L35 1 Z"
+ROOF = ("M-61 -50 C-58 -60 -50 -70 -43 -77 C-44 -85 -43 -93 -39 -99 C-37 -101 -35 -101 -33 -99 C-28 -95 -24 -91 -20 -87 "
+        "C-8 -89.5 8 -89.5 20 -87 C24 -91 28 -95 33 -99 C35 -101 37 -101 39 -99 C43 -93 44 -85 43 -77 C50 -70 58 -60 61 -50 "
+        "C63 -45 59 -42 54 -43 C36 -47 20 -48.5 0 -48.5 C-20 -48.5 -36 -47 -54 -43 C-59 -42 -63 -45 -61 -50 Z")
+EARS = ("M-38 -93 C-39.5 -88 -39.5 -83 -38.5 -79 C-35 -82 -31 -84.5 -26.5 -86 C-30 -89 -34 -92 -38 -93 Z "
+        "M38 -93 C39.5 -88 39.5 -83 38.5 -79 C35 -82 31 -84.5 26.5 -86 C30 -89 34 -92 38 -93 Z")
+HOUSE = dict(
+    back=[("shadow", 0, oval(2, 0, 58, 5), 0), ("room", 0, WALL, 0),
+          *inked("mark", "M-31 -1 C-34 -6 -30 -10 -24 -9 C-10 -7 10 -7 24 -9 C30 -10 34 -6 31 -1 Z", 1.1, .4)],
+    front=[("ink", 3.4, WALL, .9, DOOR), ("belly", 0, WALL, 0, DOOR), ("ink", 0, "M-35 1 L-35 -21 C-35 -39 -20 -48 0 -48 C20 -48 35 -39 35 -21 L35 1 "
+           "L32.6 1 L32.6 -20.5 C32.6 -36.5 18.5 -45.4 0 -45.4 C-18.5 -45.4 -32.6 -36.5 -32.6 -20.5 L-32.6 1 Z", 0),
+           *inked("collar", ROOF), ("collar-", 0, EARS, 0),
+           ("collar+", 0, "M-52 -57 C-47 -65 -42 -71 -36 -76 C-34 -77.5 -31.5 -75 -33 -73 C-39 -67 -44 -61 -48 -54.5 C-49.5 -52.5 -53 -54.5 -52 -57 Z", 0),
+           *[(*p, 0) for p in paw(0, -66, 2.5)]])

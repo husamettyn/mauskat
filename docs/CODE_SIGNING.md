@@ -5,7 +5,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 > Status: not active yet. Until the application is accepted, Windows downloads from GitHub are unsigned.
 
 - **Who:** author, reviewer and approver is [@husamettyn](https://github.com/husamettyn). Everyone else contributes through pull requests, and each one is reviewed before it is merged.
-- **What:** only `Pounceling.exe`, built by [`package.yml`](../.github/workflows/package.yml) from a tagged commit of this repository. Qt and Python libraries inside the package keep the signatures of their own publishers.
+- **What:** only `Mauskat.exe`, built by [`package.yml`](../.github/workflows/package.yml) from a tagged commit of this repository. Qt and Python libraries inside the package keep the signatures of their own publishers.
 - **When:** every signing request is approved by hand.
 - **Privacy:** this program does not transfer any information to other systems. See [PRIVACY.md](PRIVACY.md).
 
@@ -14,7 +14,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 Every release lists `SHA256SUMS.txt` and carries a signed statement of the commit and workflow that built it:
 
 ```bash
-gh attestation verify Pounceling-Windows-x64.zip --repo husamettyn/pounceling
+gh attestation verify Mauskat-Windows-x64.zip --repo husamettyn/mauskat
 ```
 
 ## Switching signing on (maintainer)
@@ -29,6 +29,6 @@ The workflow already contains every step. Each one starts as soon as its values 
 
 **Microsoft Store.** Register at [storedeveloper.microsoft.com](https://storedeveloper.microsoft.com) as an individual (ID card and a selfie), reserve the name, copy the three values, run the `package` workflow and upload the `store-package` artifact. Microsoft signs it after certification.
 
-**SignPath.** Needs a public repository with a first unsigned release and two-factor login on GitHub. Apply at [signpath.org](https://signpath.org). After acceptance create the project `pounceling` with the policy `release-signing`, paste [`.signpath/artifact-configuration.xml`](../.signpath/artifact-configuration.xml), and remove the status note above. New certificates can still show a SmartScreen warning until enough people have downloaded the file.
+**SignPath.** Needs a public repository with a first unsigned release and two-factor login on GitHub. Apply at [signpath.org](https://signpath.org). After acceptance create the project `mauskat` with the policy `release-signing`, paste [`.signpath/artifact-configuration.xml`](../.signpath/artifact-configuration.xml), and remove the status note above. New certificates can still show a SmartScreen warning until enough people have downloaded the file.
 
 **Apple.** Export the *Developer ID Application* certificate as `.p12`. Without it the app is signed ad hoc: it runs, but macOS asks for confirmation in System Settings > Privacy & Security the first time.

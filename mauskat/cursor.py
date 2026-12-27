@@ -11,7 +11,7 @@ import struct
 import subprocess
 import sys
 
-BLANK = "pounceling-blank"
+BLANK = "mauskat-blank"
 HERE = os.path.abspath(__file__)
 
 
@@ -21,8 +21,8 @@ def _dir(env, default):
 
 CONFIG = lambda: _dir("XDG_CONFIG_HOME", "~/.config")
 DATA = lambda: _dir("XDG_DATA_HOME", "~/.local/share")
-STATE = lambda: os.path.join(CONFIG(), "pounceling", "previous-cursor")
-RESCUE = lambda: os.path.join(CONFIG(), "autostart", "pounceling-cursor-rescue.desktop")
+STATE = lambda: os.path.join(CONFIG(), "mauskat", "previous-cursor")
+RESCUE = lambda: os.path.join(CONFIG(), "autostart", "mauskat-cursor-rescue.desktop")
 
 SHAPES = """default left_ptr arrow top_left_arrow pointer hand1 hand2 pointing_hand text xterm ibeam vertical-text
 wait watch progress left_ptr_watch half-busy help question_arrow whats_this crosshair cross tcross cell
@@ -39,7 +39,7 @@ def install_blank():
     cur = os.path.join(root, "cursors")
     os.makedirs(cur, exist_ok=True)
     with open(os.path.join(root, "index.theme"), "w") as f:
-        f.write("[Icon Theme]\nName=Pounceling (transparent)\nComment=Used while Pounceling is running\n")
+        f.write("[Icon Theme]\nName=Mauskat (transparent)\nComment=Used while Mauskat is running\n")
     size, n = 24, 24
     head = struct.pack("<4sIII", b"Xcur", 16, 0x10000, 1) + struct.pack("<III", 0xFFFD0002, size, 28)
     img = struct.pack("<IIIIIIIII", 36, 0xFFFD0002, size, 1, n, n, 0, 0, 50) + bytes(n * n * 4)
@@ -89,10 +89,10 @@ def _forget():
             out.append(ln)
         while out and out[-1].strip() in ("", "[Mouse]"):
             out.pop()
-        with open(path + ".pounceling", "w") as f:
+        with open(path + ".mauskat", "w") as f:
             f.write("\n".join(out) + ("\n" if out else ""))
-        os.chmod(path + ".pounceling", os.stat(path).st_mode & 0o777)
-        os.replace(path + ".pounceling", path)
+        os.chmod(path + ".mauskat", os.stat(path).st_mode & 0o777)
+        os.replace(path + ".mauskat", path)
     except OSError:
         return False
     return True
@@ -127,7 +127,7 @@ def hide():
     install_blank()
     os.makedirs(os.path.dirname(RESCUE()), exist_ok=True)
     with open(RESCUE(), "w") as f:
-        f.write("[Desktop Entry]\nType=Application\nName=Pounceling cursor rescue\nNoDisplay=true\n"
+        f.write("[Desktop Entry]\nType=Application\nName=Mauskat cursor rescue\nNoDisplay=true\n"
                 f'Exec=/usr/bin/python3 "{HERE}" restore\n')
     guard = subprocess.Popen(["/usr/bin/python3", HERE, "guard", str(os.getpid())], start_new_session=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

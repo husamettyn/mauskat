@@ -1,10 +1,13 @@
 """Hands the skeleton to the shader; draws particles with QPainter."""
+import functools
+import itertools
 import math
-import os
+import re
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QFont, QMatrix4x4, QPainter, QPainterPath, QPen, QTransform, QVector4D
 
+from . import props
 from .characters import uniforms
 from .rig import build
 
@@ -87,54 +90,66 @@ def paint_particles(qp: QPainter, cat, who):
         qp.setOpacity(1)
 
 
-BOWL_W, BOWL_H = 52, 34          # drawing area of the bowl in units, feet line 4 above the bottom
-KIBBLE = ((-9, .9), (-3, .2), (4, .7), (10, .1), (-6, -1.2), (1, -1.6), (7, -1), (-1.5, -3), (4, -2.8))
+TINTS = {"room": "#4a3029", "kibble": "#b0713d", "kibble+": "#c98a50"}
 
 
-def paint_bowl(qp: QPainter, who, level, shown):
-    """The food bowl, standing on (0, 0). level: how full, shown: 0..1 while it pops in or out."""
-    c = who["colors"]
-    dish = QColor(c["collar"])
+def tone(who, name):
+    """A colour from props.py: ink, one of the character's own, lighter (+) or darker (-)."""
+    if name == "ink":
+        return INK
+    if name == "shadow":
+        return QColor(30, 18, 14, 46)
+    if name in TINTS:
+        return QColor(TINTS[name])
+    c = QColor(who["colors"][name.rstrip("+-")])
+    return c.lighter(122) if name.endswith("+") else c.darker(150) if name.endswith("-") else c
+
+
+@functools.cache
+def outline(path):
+    """QPainterPath from an SVG path with absolute M, L, C and Z."""
+    out = QPainterPath()
+    out.setFillRule(Qt.WindingFill)
+    for cmd, args in re.findall(r"([MLCZ])([^MLCZ]*)", path):
+        p = [QPointF(*xy) for xy in itertools.batched(map(float, args.split()), 2)]
+        if cmd == "M":
+            out.moveTo(p[0])
+        elif cmd == "L":
+            out.lineTo(p[0])
+        elif cmd == "C":
+            out.cubicTo(*p)
+        else:
+            out.closeSubpath()
+    return out
+
+
+def paint_prop(qp, who, shapes):
     qp.setRenderHint(QPainter.Antialiasing)
-    k = shown * (1 + .5 * (1 - shown))
+    for fill, pen, path, drop, *hole in shapes:
+        path = outline(path)
+        if hole:                                  # keep the doorway open
+            path = path.subtracted(outline(hole[0]))
+        c = tone(who, fill)
+        if pen < 1:
+            qp.setPen(QPen(INK, pen) if pen else Qt.NoPen)
+        else:
+            qp.setPen(QPen(c, pen, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        qp.setBrush(c)
+        qp.drawPath(path.translated(0, drop) if drop else path)
+
+
+def pop(qp, shown):
+    k = max(.001, shown * (1 + .5 * (1 - shown)))
     qp.scale(k, k)
-    qp.setPen(Qt.NoPen)
-    qp.setBrush(QColor(30, 18, 14, 46))
-    qp.drawEllipse(QPointF(1, 0), 21, 3.2)
-    side = QPainterPath(QPointF(-15.5, -11.5))
-    side.cubicTo(QPointF(-15.5, -5), QPointF(-19, -2.5), QPointF(-18.5, -.8))
-    side.cubicTo(QPointF(-18, 2), QPointF(18, 2), QPointF(18.5, -.8))
-    side.cubicTo(QPointF(19, -2.5), QPointF(15.5, -5), QPointF(15.5, -11.5))
-    side.closeSubpath()
-    rim = QRectF(-15.5, -15.6, 31, 8.2)
-    qp.setPen(QPen(INK, 3.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-    qp.setBrush(INK)
-    qp.drawPath(side.translated(.2, .7))          # heavier line below, like the cat's
-    qp.drawEllipse(rim)
-    qp.setPen(Qt.NoPen)
-    qp.setBrush(dish)
-    qp.drawPath(side)
-    qp.setBrush(dish.lighter(122))
-    qp.drawEllipse(rim)
-    qp.setBrush(dish.darker(165))
-    inner = QRectF(-13, -14.4, 26, 5.6)
-    qp.drawEllipse(inner)
-    if level > .03:
-        qp.setPen(QPen(INK, .8))
-        for i, (x, y) in enumerate(KIBBLE):
-            if i < math.ceil(level * len(KIBBLE)):
-                qp.setBrush(QColor("#b0713d" if i % 2 else "#c98a50"))
-                qp.drawEllipse(QPointF(x, -11.4 + y), 3.1, 2.3)
-        front = QPainterPath()                    # the front lip covers the food again
-        front.addRect(QRectF(-20, -11.5, 40, 12))
-        hole = QPainterPath()
-        hole.addEllipse(inner)
-        lip = QPainterPath()
-        lip.addEllipse(rim)
-        qp.setPen(Qt.NoPen)
-        qp.setBrush(dish.lighter(122))
-        qp.drawPath(lip.intersected(front).subtracted(hole))
-    qp.setPen(Qt.NoPen)                           # a small paw print
-    qp.setBrush(QColor(c["belly"]))
-    for x, y, a, b in ((0, -2.5, 2.3, 1.7), (-3, -4.4, .95, 1.25), (-1, -5.6, .95, 1.25), (1, -5.6, .95, 1.25), (3, -4.4, .95, 1.25)):
-        qp.drawEllipse(QPointF(x, y), a, b)
+
+
+def paint_bowl(qp, who, level, shown):
+    """The food bowl, standing on (0, 0). level: how full, shown: 0..1 while it pops in or out."""
+    pop(qp, shown)
+    paint_prop(qp, who, props.BOWL["under"] + props.BOWL["food"][:math.ceil(level * len(props.BOWL["food"]))] + props.BOWL["over"])
+
+
+def paint_house(qp, who, part, shown):
+    """part: "back" goes behind the cat, "front" in front of it while it is inside."""
+    pop(qp, shown)
+    paint_prop(qp, who, props.HOUSE[part])

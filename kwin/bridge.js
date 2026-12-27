@@ -1,5 +1,5 @@
-// Passes the cursor position and button state to Pounceling. Records nothing.
-function send(s) { callDBus("io.github.husamettyn.Pounceling", "/Pounceling", "io.github.husamettyn.Pounceling", "Event", s); }
+// Passes the cursor position and button state to Mauskat. Records nothing.
+function send(s) { callDBus("io.github.husamettyn.Mauskat", "/Mauskat", "io.github.husamettyn.Mauskat", "Event", s); }
 
 var timer = new QTimer();
 timer.singleShot = true;
@@ -15,7 +15,7 @@ workspace.cursorPosChanged.connect(function () { if (timer.active) dirty = true;
 
 // Button state is read from the x position of the 1-pixel helper window that the effect moves.
 function hook(w) {
-    if (w.caption !== "pounceling-helper") return;
+    if (w.caption !== "mauskat-helper") return;
     w.skipTaskbar = true;
     w.skipPager = true;
     w.skipSwitcher = true;
@@ -64,4 +64,4 @@ slow.interval = 2000;
 slow.timeout.connect(areas);
 slow.start();
 
-registerShortcut("PouncelingHome", "Pounceling: send the cat home or call it back", "Ctrl+Alt+H", function () { send("h"); });
+registerShortcut("MauskatHome", "Mauskat: send the cat home or call it back", "Ctrl+Alt+H", function () { send("h"); });

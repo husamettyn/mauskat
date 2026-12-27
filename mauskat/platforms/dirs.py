@@ -15,10 +15,10 @@ def config_home():
 
 def cache_dir():
     if sys.platform == "win32":
-        return os.path.join(os.environ.get("LOCALAPPDATA") or config_home(), "pounceling", "cache")
+        return os.path.join(os.environ.get("LOCALAPPDATA") or config_home(), "mauskat", "cache")
     if sys.platform == "darwin":
-        return os.path.expanduser("~/Library/Caches/pounceling")
-    return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "pounceling")
+        return os.path.expanduser("~/Library/Caches/mauskat")
+    return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "mauskat")
 
 
 def command():
@@ -26,9 +26,9 @@ def command():
     if getattr(sys, "frozen", False):
         return [sys.executable]
     if sys.platform.startswith("linux"):
-        return [os.path.join(ROOT, "pounceling.sh")]
+        return [os.path.join(ROOT, "mauskat.sh")]
     exe = sys.executable
     if sys.platform == "win32":
         quiet = os.path.join(os.path.dirname(exe), "pythonw.exe")
         exe = quiet if os.path.exists(quiet) else exe
-    return [exe, os.path.join(ROOT, "pounceling_main.py")]
+    return [exe, os.path.join(ROOT, "mauskat_main.py")]

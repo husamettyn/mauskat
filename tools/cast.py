@@ -1,10 +1,10 @@
-"""Refreshes the cast table in README from characters/. Icons: python3 tests/studio.py icons pounceling/icons"""
+"""Refreshes the cast table in README from characters/. Icons: python3 tests/studio.py icons mauskat/icons"""
 import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from pounceling.characters import load_all
+from mauskat.characters import load_all
 
 A, B, COLS = "<!-- cast:start -->", "<!-- cast:end -->", 5
 
@@ -12,7 +12,7 @@ A, B, COLS = "<!-- cast:start -->", "<!-- cast:end -->", 5
 def table():
     cells = []
     for s, c in load_all().items():
-        icon = f"pounceling/icons/{s}.png"
+        icon = f"mauskat/icons/{s}.png"
         img = f'<img src="{icon}" width="104" alt="{c["name"]}"><br>' if os.path.exists(os.path.join(ROOT, icon)) else ""
         cells.append(f'<td align="center" width="20%">{img}<b>{c["name"]}</b><br><sub>{c["motto"]}<br>'
                      f'<a href="https://github.com/{c["author"]}">@{c["author"]}</a></sub></td>')

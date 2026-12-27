@@ -1,14 +1,14 @@
 #!/bin/bash
-# Linux install: adds Pounceling to the app menu. No root needed. To remove it: ./install.sh uninstall
+# Linux install: adds Mauskat to the app menu. No root needed. To remove it: ./install.sh uninstall
 set -e
 D="$(dirname "$(readlink -f "$0")")"
 S="${XDG_DATA_HOME:-$HOME/.local/share}"
-APP="$S/applications/pounceling.desktop"; ICON="$S/icons/hicolor/256x256/apps/pounceling.png"
+APP="$S/applications/mauskat.desktop"; ICON="$S/icons/hicolor/256x256/apps/mauskat.png"
 if [ "$1" = uninstall ]; then
-    "$D/pounceling.sh" --restore-cursor || true
-    rm -f "$APP" "$ICON" "$S/icons/hicolor/128x128/apps/pounceling.png" "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/pounceling.desktop"
-    command -v gnome-extensions >/dev/null && gnome-extensions disable pounceling@husamettyn.github.io 2>/dev/null || true
-    echo "Menu entry removed. Can be deleted by hand: $S/kwin/effects/pounceling, $S/gnome-shell/extensions/pounceling@husamettyn.github.io, $S/pounceling, $D"
+    "$D/mauskat.sh" --restore-cursor || true
+    rm -f "$APP" "$ICON" "$S/icons/hicolor/128x128/apps/mauskat.png" "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/mauskat.desktop"
+    command -v gnome-extensions >/dev/null && gnome-extensions disable mauskat@husamettyn.github.io 2>/dev/null || true
+    echo "Menu entry removed. Can be deleted by hand: $S/kwin/effects/mauskat, $S/gnome-shell/extensions/mauskat@husamettyn.github.io, $S/mauskat, $D"
     exit 0
 fi
 kde_wayland=
@@ -20,25 +20,25 @@ if ! /usr/bin/python3 -c 'import PySide6.QtQuickWidgets, PySide6.QtMultimedia' 2
         echo "  Arch:    sudo pacman -S pyside6 layer-shell-qt"
         exit 1
     fi
-    echo "Installing PySide6 into a folder of its own for Pounceling..."
-    /usr/bin/python3 -m venv "$S/pounceling/venv"
-    "$S/pounceling/venv/bin/pip" install -q -r "$D/requirements.txt"
+    echo "Installing PySide6 into a folder of its own for Mauskat..."
+    /usr/bin/python3 -m venv "$S/mauskat/venv"
+    "$S/mauskat/venv/bin/pip" install -q -r "$D/requirements.txt"
 fi
 if [ -n "$kde_wayland" ]; then
     ls -d /usr/lib*/qt6/qml/org/kde/layershell /usr/lib/*/qt6/qml/org/kde/layershell 2>/dev/null | grep -q . \
         || { echo "Missing: layer-shell-qt"; exit 1; }
-    mkdir -p "$S/kwin/effects/pounceling"
-    cp -r "$D/kwin/effect/." "$S/kwin/effects/pounceling/"
+    mkdir -p "$S/kwin/effects/mauskat"
+    cp -r "$D/kwin/effect/." "$S/kwin/effects/mauskat/"
 fi
 mkdir -p "$(dirname "$APP")" "$(dirname "$ICON")"
-cp "$D/pounceling/icons/app-256.png" "$ICON"
+cp "$D/mauskat/icons/app-256.png" "$ICON"
 cat > "$APP" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Pounceling
+Name=Mauskat
 Comment=A cat that hunts your cursor
-Exec="$D/pounceling.sh"
-Icon=pounceling
+Exec="$D/mauskat.sh"
+Icon=mauskat
 Categories=Utility;Amusement;
 EOF
-echo "Installed. Open Pounceling from the menu. On KDE and GNOME, log out and back in once after the first install."
+echo "Installed. Open Mauskat from the menu. On KDE and GNOME, log out and back in once after the first install."

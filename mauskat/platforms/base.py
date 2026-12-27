@@ -26,7 +26,7 @@ class Base(QObject):
 
     # -- single instance --------------------------------------------------
     def claim(self):
-        name = "pounceling-" + "".join(c for c in os.path.basename(os.path.expanduser("~")) if c.isalnum())
+        name = "mauskat-" + "".join(c for c in os.path.basename(os.path.expanduser("~")) if c.isalnum())
         s = QLocalSocket()
         s.connectToServer(name)
         if s.waitForConnected(300):
@@ -119,7 +119,7 @@ class LinuxAutostart:
 
     @staticmethod
     def _path():
-        return os.path.join(dirs.config_home(), "autostart", "pounceling.desktop")
+        return os.path.join(dirs.config_home(), "autostart", "mauskat.desktop")
 
     def autostart(self):
         return os.path.exists(self._path())
@@ -130,6 +130,6 @@ class LinuxAutostart:
             os.makedirs(os.path.dirname(p), exist_ok=True)
             cmd = " ".join(f'"{c}"' for c in dirs.command())
             with open(p, "w", encoding="utf-8") as f:
-                f.write(f"[Desktop Entry]\nType=Application\nName=Pounceling\nExec={cmd} --quiet\nIcon=pounceling\n")
+                f.write(f"[Desktop Entry]\nType=Application\nName=Mauskat\nExec={cmd} --quiet\nIcon=mauskat\n")
         elif os.path.exists(p):
             os.remove(p)

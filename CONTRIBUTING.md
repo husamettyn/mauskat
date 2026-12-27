@@ -1,4 +1,4 @@
-# Contributing to Pounceling
+# Contributing to Mauskat
 
 The easiest contribution is the one we want most: **your own cat**. One small file, no code.
 
@@ -6,7 +6,7 @@ The easiest contribution is the one we want most: **your own cat**. One small fi
 
 ### In the browser, without git
 
-1. Design it in the [studio](https://husamettyn.github.io/pounceling/#studio).
+1. Design it in the [studio](https://husamettyn.github.io/mauskat/#studio).
 2. Press **Send it on GitHub**. The file opens already filled in, and GitHub makes your copy of the project.
 3. Press **Propose new file**, then **Create pull request**.
 
@@ -15,8 +15,8 @@ A check runs within a few minutes. It tests the fields and attaches a picture of
 ### On your computer
 
 ```bash
-git clone https://github.com/YOUR-NAME/pounceling               # fork the project first
-cd pounceling
+git clone https://github.com/YOUR-NAME/mauskat               # fork the project first
+cd mauskat
 git checkout -b character/clementine
 cp characters/apricot.json characters/clementine.json           # edit it
 python3 tests/test_characters.py characters/clementine.json     # check it
@@ -25,7 +25,7 @@ git commit -m "Character: Clementine"
 git push -u origin character/clementine
 ```
 
-Then open the pull request from the link GitHub prints. To try your cat first, put the file into `~/.config/pounceling/characters/` on Linux, `%APPDATA%\pounceling\characters\` on Windows or `~/Library/Application Support/pounceling/characters/` on macOS and restart Pounceling. It shows up in the settings.
+Then open the pull request from the link GitHub prints. To try your cat first, put the file into `~/.config/mauskat/characters/` on Linux, `%APPDATA%\mauskat\characters\` on Windows or `~/Library/Application Support/mauskat/characters/` on macOS and restart Mauskat. It shows up in the settings.
 
 ### Inside the file
 
@@ -88,10 +88,10 @@ python3 site/build.py --serve       # the site at http://localhost:8123
 
 | To change | Edit |
 |---|---|
-| Behaviour, gait, timing | `pounceling/engine.py`, on the taskbar `pounceling/home.py` |
-| Skeleton, proportions | `pounceling/rig.py` |
+| Behaviour, gait, timing | `mauskat/engine.py`, on the taskbar `mauskat/home.py` |
+| Skeleton, proportions | `mauskat/rig.py` |
 | Surface, line, pattern, face | `shader/cat.frag`, then run `shader/build.sh` |
-| A new system or desktop | `pounceling/platforms/` |
+| A new system or desktop | `mauskat/platforms/` |
 | Website | `site/` (`engine.js` is generated, never edited) |
 
 - `engine.py`, `home.py` and `rig.py` also run on the website. If you use Python that `site/transpile.py` does not know, the build stops and names the line.

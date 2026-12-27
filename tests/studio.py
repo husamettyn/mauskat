@@ -14,10 +14,10 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPen, QPoly
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 
-from pounceling.characters import load_all
-from pounceling.draw import EXTENT, GROUND, paint_bowl, paint_particles, push
-from pounceling.engine import Cat, ease
-from pounceling.home import Home
+from mauskat.characters import load_all
+from mauskat.draw import EXTENT, GROUND, paint_bowl, paint_house, paint_particles, push
+from mauskat.engine import Cat, ease
+from mauskat.home import Home, furnish
 
 DT = 1 / 60
 CAST = load_all()
@@ -34,7 +34,7 @@ class Studio:
         self.win.setMaximumSize(QSize(w, h))
         self.win.resize(w, h)
         self.engine = QQmlEngine()
-        self.comp = QQmlComponent(self.engine, QUrl.fromLocalFile(os.path.join(ROOT, "pounceling", "CatView.qml")))
+        self.comp = QQmlComponent(self.engine, QUrl.fromLocalFile(os.path.join(ROOT, "mauskat", "CatView.qml")))
         if self.comp.isError():
             raise RuntimeError(self.comp.errorString())
         self.items = []
@@ -102,6 +102,11 @@ def sheet(path, cells, cols=6, cell=250, scale=2.0, coats=("apricot",)):
         qp.scale(scale, scale)
         paint_particles(qp, cat, CAST["apricot"])
         if cat.home:
+            if cat.home.behind:
+                qp.save()
+                qp.translate((cat.home.house - cat.x) / cat.scale, (cat.home.floor - cat.y) / cat.scale)
+                paint_house(qp, CAST["apricot"], "front", cat.home.shown.x)
+                qp.restore()
             qp.save()
             qp.translate((cat.home.bowl - cat.x) / cat.scale, (cat.home.floor - cat.y) / cat.scale)
             paint_bowl(qp, CAST["apricot"], cat.home.level, cat.home.shown.x)
@@ -190,7 +195,7 @@ def cast():
 
 def preview(path, files):
     """PR preview: draws the given character files on their own stage colour in six poses."""
-    from pounceling.characters import load
+    from mauskat.characters import load
     cell, scale, rows = 260, 2.0, []
     for f in files:
         c, errors = load(f)
@@ -320,11 +325,31 @@ def pivot_film(path, w=960, h=540, scale=3.0):
     print("film", ff.wait())
 
 
+def props(path):
+    """House and bowl for every character."""
+    img = QImage(5 * 300, 2 * 260, QImage.Format_RGB32)
+    img.fill(QColor("#cfe6df"))
+    qp = QPainter(img)
+    for i, c in enumerate(CAST.values()):
+        qp.save()
+        qp.translate(170 + i % 5 * 300, 235 + i // 5 * 260)
+        qp.scale(1.9, 1.9)
+        for part in ("back", "front"):
+            qp.save()
+            paint_house(qp, c, part, 1)
+            qp.restore()
+        qp.translate(-68, 3)
+        paint_bowl(qp, c, i / 9, 1)
+        qp.restore()
+    qp.end()
+    img.save(path)
+
+
 def home():
     """Home mode: one frame from every kind of thing it does."""
     import copy
     c, out, seen = run(1, None, (3, 0)), [], {}
-    c.send_home(Home(0, 1200, 900, 800))
+    c.send_home(Home(*furnish(0, 1200, 900, .75, 1)))
     for i in range(60 * 400):
         x, y = (c.x + 16 * (1 if i // 9 % 2 else -1), c.y - 40) if 9000 < i < 9400 else (0, 0)
         c.update(DT, (x, y), 0)
@@ -343,7 +368,7 @@ def home_film(path, w=1280, h=420, scale=2.2, seconds=75, seed=5):
     cat.scale, floor = scale, h - 58
     for _ in range(40):
         cat.update(DT, (160, 150), 0)
-    cat.send_home(Home(0, w, floor, w * .68))
+    cat.send_home(Home(*furnish(0, w, floor, .8, scale)))
     ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}",
                            "-r", "60", "-i", "-", "-pix_fmt", "yuv420p", "-crf", "17", path], stdin=subprocess.PIPE)
     script = [("eat", 6.5), ("play", 4), ("look", 9), ("wash", 3), ("nap", 14), ("look", 5)]
@@ -579,6 +604,8 @@ if __name__ == "__main__":
         flicker(dst)
     elif kind == "down":
         sheet(dst, down())
+    elif kind == "props":
+        props(dst)
     elif kind == "home":
         sheet(dst, home())
     elif kind == "homefilm":

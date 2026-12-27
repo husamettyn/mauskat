@@ -17,7 +17,7 @@ jobs:
       - run: python tests/test_engine.py
       - name: The tag matches the version in the code
         if: startsWith(github.ref, 'refs/tags/v')
-        run: test "$GITHUB_REF_NAME" = "v$(python -c 'from pounceling import __version__ as v; print(v)')"
+        run: test "$GITHUB_REF_NAME" = "v$(python -c 'from mauskat import __version__ as v; print(v)')"
 
   windows:
     needs: test
@@ -27,15 +27,15 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.13"}
       - run: pip install -r requirements.txt pyinstaller pillow
-      - run: pyinstaller --noconfirm packaging/pounceling.spec
+      - run: pyinstaller --noconfirm packaging/mauskat.spec
       - name: Does the package really draw a cat?
         shell: pwsh
         run: |
-          $p = Start-Process dist/Pounceling/Pounceling.exe -ArgumentList '--self-test','self-test.png' -PassThru
-          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Pounceling did not answer' }
+          $p = Start-Process dist/Mauskat/Mauskat.exe -ArgumentList '--self-test','self-test.png' -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Mauskat did not answer' }
           if ($p.ExitCode -ne 0) { throw "Self-test failed: $($p.ExitCode)" }
           New-Item -ItemType Directory -Force unsigned, out | Out-Null
-          Copy-Item -Recurse dist/Pounceling unsigned/Pounceling
+          Copy-Item -Recurse dist/Mauskat unsigned/Mauskat
       - uses: actions/upload-artifact@v4
         id: unsigned
         with: {name: windows-unsigned, path: unsigned}
@@ -46,7 +46,7 @@ jobs:
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: pounceling
+          project-slug: mauskat
           signing-policy-slug: release-signing
           github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
           wait-for-completion: true
@@ -54,12 +54,12 @@ jobs:
       - name: Zip
         shell: pwsh
         run: |
-          $from = if (Test-Path signed/Pounceling) { 'signed/Pounceling' } else { 'dist/Pounceling' }
+          $from = if (Test-Path signed/Mauskat) { 'signed/Mauskat' } else { 'dist/Mauskat' }
           if ($from -like 'signed*') {
-            $s = Get-AuthenticodeSignature "$from/Pounceling.exe"
+            $s = Get-AuthenticodeSignature "$from/Mauskat.exe"
             if ($s.Status -ne 'Valid') { throw "Bad signature: $($s.Status)" }
           }
-          Compress-Archive $from out/Pounceling-Windows-x64.zip
+          Compress-Archive $from out/Mauskat-Windows-x64.zip
       - name: Package for the Microsoft Store
         if: vars.STORE_NAME != ''
         shell: pwsh
@@ -70,11 +70,11 @@ jobs:
         run: |
           python packaging/msix.py
           $tool = Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/*/x64/makeappx.exe' | Sort-Object FullName | Select-Object -Last 1
-          & $tool.FullName pack /d dist/msix /p Pounceling-Store.msix
+          & $tool.FullName pack /d dist/msix /p Mauskat-Store.msix
           if ($LASTEXITCODE) { throw 'makeappx failed' }
       - uses: actions/upload-artifact@v4
         if: vars.STORE_NAME != ''
-        with: {name: store-package, path: Pounceling-Store.msix}
+        with: {name: store-package, path: Mauskat-Store.msix}
       - uses: actions/upload-artifact@v4
         with: {name: release-windows, path: out/*.zip}
       - uses: actions/upload-artifact@v4
@@ -87,8 +87,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-14, name: Pounceling-macOS-AppleSilicon}
-          - {os: macos-15-intel, name: Pounceling-macOS-Intel}
+          - {os: macos-14, name: Mauskat-macOS-AppleSilicon}
+          - {os: macos-15-intel, name: Mauskat-macOS-Intel}
     runs-on: ${{ matrix.os }}
     env:
       MAC_SIGN_IDENTITY: ${{ vars.MAC_SIGN_IDENTITY }}
@@ -111,9 +111,9 @@ jobs:
           security import "$RUNNER_TEMP/id.p12" -k "$K" -P "$PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -k "$P" "$K" > /dev/null
           security list-keychains -d user -s "$K" login.keychain
-      - run: pyinstaller --noconfirm packaging/pounceling.spec
+      - run: pyinstaller --noconfirm packaging/mauskat.spec
       - name: Does the package really draw a cat?
-        run: dist/Pounceling.app/Contents/MacOS/Pounceling --self-test self-test.png
+        run: dist/Mauskat.app/Contents/MacOS/Mauskat --self-test self-test.png
       - name: Notarize
         if: env.MAC_SIGN_IDENTITY != ''
         env:
@@ -121,7 +121,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: packaging/macos-notarize.sh
-      - run: mkdir -p out && ditto -c -k --keepParent dist/Pounceling.app "out/${{ matrix.name }}.zip"
+      - run: mkdir -p out && ditto -c -k --keepParent dist/Mauskat.app "out/${{ matrix.name }}.zip"
       - uses: actions/upload-artifact@v4
         with: {name: "release-${{ matrix.os }}", path: out/*.zip}
       - uses: actions/upload-artifact@v4
@@ -141,4 +141,4 @@ jobs:
         uses: actions/attest-build-provenance@v3
         with: {subject-path: "files/*.zip"}
       - env: {GH_TOKEN: "${{ github.token }}"}
-        run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Pounceling $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Mauskat $GITHUB_REF_NAME" --generate-notes

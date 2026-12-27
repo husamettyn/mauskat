@@ -7,15 +7,25 @@ import math
 
 from .engine import REACH, REST, TILT, Spring, clamp, ease
 
+HALF = 95                              # beyond this distance the cat no longer overlaps its house
 LOW = REACH * math.sin(REST) * TILT    # the toy lies this far below the feet
 BESIDE = REACH * math.cos(REST)        # and this far in front of them
 # plan: (chance, shortest, longest) stay in seconds
 PLANS = {"look": (3, 4, 9), "wash": (2, 3, 4), "eat": (2, 5, 8), "nap": (1.4, 25, 60), "play": (1.4, 3, 5)}
 
 
+def furnish(left, right, floor, at, s):
+    """Where everything stands. at: 0..1 along the taskbar. Returns left, right, floor, bowl, house."""
+    house = clamp(left + (right - left) * at, left + 72 * s, right - 72 * s)
+    bowl = house - 130 * s if house - left > 230 * s else house + 130 * s
+    return [left, right, floor, bowl, house]
+
+
 class Home:
-    def __init__(self, left, right, floor, bowl):
-        self.left, self.right, self.floor, self.bowl = left, right, floor, bowl
+    def __init__(self, left, right, floor, bowl, house):
+        self.left, self.right, self.floor, self.bowl, self.house = left, right, floor, bowl, house
+        self.behind = False                 # the cat is behind the front wall of its house
+        self.indoors = False                # this nap happens in the house
         self.toy = None
         self.goal, self.pace = None, 0.0
         self.plan, self.there, self.stay = "come", False, 0.0
@@ -25,19 +35,30 @@ class Home:
         self.hand, self.stroke, self.love = None, 0.0, 0.0
         self.leaving = False                # called back: the bowl is packed away, the cat is free again
 
-    def fit(self, left, right, floor, bowl):
+    def fit(self, left, right, floor, bowl, house):
         """The taskbar moved or the screen changed."""
         if self.goal:
             self.goal = (clamp(self.goal[0], left, right), self.goal[1] + floor - self.floor)
         elif self.toy and self.there and not left < self.toy[0] < right:
             self.stay = 0.0                     # its spot is gone, move on
-        self.left, self.right, self.floor, self.bowl = left, right, floor, bowl
+        self.left, self.right, self.floor, self.bowl, self.house = left, right, floor, bowl, house
 
     def _go(self, cat, x, pace):
         s = cat.scale
         x = clamp(x, self.left + 62 * s, self.right - 62 * s)
         ahead = 1 if x > cat.x else -1
         self.goal, self.pace, self.there = (x + ahead * BESIDE * s, self.floor + LOW * s), pace, False
+
+    def _free(self, x, s):
+        """Moves a resting place away from the bowl and out of the doorway."""
+        way = 1 if self.bowl > self.house else -1           # the side the bowl is on
+        if abs(x - self.house) < HALF * s:
+            x = self.house - way * (HALF + 8) * s
+        if abs(x - self.bowl) < 66 * s:
+            x = self.bowl + way * 92 * s
+        if x < self.left + 62 * s or x > self.right - 62 * s:
+            x = (self.bowl + self.house) / 2 + way * 200 * s
+        return x
 
     def _next(self, cat):
         s, rng = cat.scale, cat.rng
@@ -50,16 +71,21 @@ class Home:
                 break
         low, high = PLANS[self.plan][1], PLANS[self.plan][2]
         self.stay, self.beat = rng.uniform(low, high), 0.0
+        self.indoors = self.plan == "nap" and rng.random() < .85
+        low = self.floor + LOW * s
         if self.plan == "eat":
             side = 1 if cat.x < self.bowl else -1
-            self.goal, self.pace, self.there = (self.bowl, self.floor + LOW * s), 125, False
+            self.goal, self.pace, self.there = (self.bowl, low), 125, False
             if abs(cat.x - self.bowl) < 20 * s:          # standing in its own bowl: step aside first
-                self.goal = (self.bowl - side * 90 * s, self.floor + LOW * s)
-        elif rng.random() < .75 or abs(cat.x - self.bowl) < 66 * s:
+                self.goal = (self.bowl - side * 90 * s, low)
+        elif self.indoors:
+            side = 1 if cat.x < self.house else -1
+            self.goal, self.pace, self.there = (self.house + side * BESIDE * s, low), 120, False
+            if not self.behind and abs(cat.x - self.house) < HALF * s:      # goes around to get in
+                self.goal = (self.house - side * (HALF + 30) * s, low)
+        elif rng.random() < .75 or self.behind or abs(self._free(cat.x, s) - cat.x) > 2 * s:
             x = self.bowl + rng.uniform(-420, 420) * s if rng.random() < .7 else rng.uniform(self.left, self.right)
-            if abs(x - self.bowl) < 66 * s:
-                x = self.bowl + (95 * s if x > self.bowl else -95 * s)
-            self._go(cat, x, rng.uniform(85, 150))
+            self._go(cat, self._free(x, s), rng.uniform(85, 150))
         else:
             self.there = False                   # stays where it is
 
@@ -87,8 +113,9 @@ class Home:
         if self.toy is None:
             self.toy = [cat.x + cat.facing * BESIDE * s, cat.y + LOW * s]
             x = clamp(cat.x, self.left + 60 * s, self.right - 60 * s)
-            if abs(self.bowl - cat.x) > 260 * s:     # moves in near its bowl
-                x = self.bowl + (170 * s if cat.x > self.bowl else -170 * s)
+            if abs(self.house - cat.x) > 300 * s:    # moves in next to its house
+                x = self.house + (150 * s if cat.x > self.house else -240 * s)
+                x = clamp(x, self.left + 62 * s, self.right - 62 * s)
             self.goal = (x, self.floor + LOW * s)
             self.pace = clamp(math.hypot(x - cat.x, self.floor - cat.y) / s / 2.6, 230, 760)
         self.shown.to(0.0 if self.plan == "come" else 1.0, 9, dt)
@@ -98,6 +125,9 @@ class Home:
             cat.idle = min(cat.idle, 2.0)
         cat.eat_to = 0.0
         self.level = min(1.0, self.level + dt / 90)          # somebody keeps refilling it
+        away = abs(cat.x - self.house) > HALF * s            # slips behind the wall only where nobody can see the switch
+        if away:
+            self.behind = self.indoors and self.plan == "nap"
         if self._pet(cat, dt, hand) and self.plan != "nap":
             self.stay = max(self.stay, 1.0)
             return (self.toy[0], self.toy[1])
@@ -115,6 +145,11 @@ class Home:
                 return (self.toy[0], self.toy[1])
             if self.plan == "eat" and abs(self.toy[0] - self.bowl) > s:
                 self.goal = (self.bowl, self.floor + LOW * s)
+                return (self.toy[0], self.toy[1])
+            if self.indoors and abs(cat.x - self.house) > 14 * s:
+                side = 1 if cat.x < self.house else -1
+                self.behind = True
+                self.goal, self.pace = (self.house + side * BESIDE * s, self.floor + LOW * s), 95
                 return (self.toy[0], self.toy[1])
             self.there = True
             if self.plan == "nap":
@@ -148,7 +183,7 @@ class Home:
             elif cat.x > self.right - 220 * s:
                 way = -1
             x = cat.x + way * rng.uniform(80, 130) * s
-            if x < self.left + 50 * s or x > self.right - 50 * s or abs(x - self.bowl) < 60 * s:
+            if x < self.left + 50 * s or x > self.right - 50 * s or abs(x - self.bowl) < 60 * s or abs(x - self.house) < HALF * s:
                 x = cat.x - way * 105 * s
             x = clamp(x, self.left + 70 * s, self.right - 70 * s)
             self.toy = [x, self.floor + LOW * s]

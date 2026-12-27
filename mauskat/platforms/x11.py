@@ -67,7 +67,7 @@ class X11(LinuxAutostart, Polling):
         if not self.composited():
             # without transparency the overlay paints the whole screen black; don't open it
             self.overlay = None
-            self.warn = "Desktop compositing is off. Turn it on (or run picom) and restart Pounceling."
+            self.warn = "Desktop compositing is off. Turn it on (or run picom) and restart Mauskat."
             return False
         return True
 

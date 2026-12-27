@@ -10,10 +10,10 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "site")]
 from transpile import convert
-from pounceling.characters import load_all
-from pounceling.engine import LEFT, MIDDLE, RIGHT, Cat
-from pounceling.home import Home
-from pounceling.rig import build
+from mauskat.characters import load_all
+from mauskat.engine import LEFT, MIDDLE, RIGHT, Cat
+from mauskat.home import Home, furnish
+from mauskat.rig import build
 
 # (frames, dx, dy, buttons)
 PLAN = [(40, 6, 0, 0), (90, 0, 0, 0), (8, -7, 0, 0), (60, 0, 0, 0), (50, -14, 3, 0), (30, 0, -8, 0), (80, 0, 0, 0), (6, 0, 0, LEFT),
@@ -52,14 +52,14 @@ class Parity(unittest.TestCase):
                 x, y = x + dx, y + dy
                 cat.update(1 / 60, (x, y), b)
             rows.append([cat.mode, numbers(cat, shape)])
-        cat.send_home(Home(0, 1600, 900, 1100))
-        for i in range(90):                                      # 90 s of home life with a stroke in the middle
+        cat.send_home(Home(*furnish(0, 1600, 900, .75, 1)))
+        for i in range(200):                                      # 200 s of home life with a stroke in the middle
             for j in range(60):
                 hand = (cat.x + 20 * ((j // 6) % 2), cat.y - 30) if 40 < i < 46 else (10, 10)
                 cat.update(1 / 60, hand, 0)
             rows.append([cat.mode, numbers(cat, shape)])
-        js = convert(*(os.path.join(ROOT, "pounceling", f) for f in ("engine.py", "home.py", "rig.py"))) + """
-const {plan, shape} = JSON.parse(require('fs').readFileSync(0, 'utf8')), {Cat, Home, build} = globalThis.Engine;
+        js = convert(*(os.path.join(ROOT, "mauskat", f) for f in ("engine.py", "home.py", "rig.py"))) + """
+const {plan, shape} = JSON.parse(require('fs').readFileSync(0, 'utf8')), {Cat, Home, furnish, build} = globalThis.Engine;
 const c = new Cat(); c.nap_after = 5; let n = 0, x = 400, y = 300;
 c.rng = {random() { n = (n * 73 + 41) % 101; return n / 101; }, uniform(a, b) { return a + (b - a) * this.random(); }};
 const out = [];
@@ -72,8 +72,8 @@ for (const [k, dx, dy, b] of plan) {
   for (let i = 0; i < k; i++) { x += dx; y += dy; c.update(1 / 60, [x, y], b); }
   snap();
 }
-c.send_home(new Home(0, 1600, 900, 1100));
-for (let i = 0; i < 90; i++) {
+c.send_home(new Home(...furnish(0, 1600, 900, .75, 1)));
+for (let i = 0; i < 200; i++) {
   for (let j = 0; j < 60; j++) c.update(1 / 60, 40 < i && i < 46 ? [c.x + 20 * (Math.floor(j / 6) % 2), c.y - 30] : [10, 10], 0);
   snap();
 }

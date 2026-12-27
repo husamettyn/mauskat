@@ -1,7 +1,7 @@
-/* The Pounceling site: the real engine (engine.js is transpiled from Python) and the real shader (WebGL 2). */
+/* The Mauskat site: the real engine (engine.js is transpiled from Python) and the real shader (WebGL 2). */
 (() => {
 'use strict';
-const {Cat, Home, clamp, lerp, ease, build} = Engine, {characters, limits, repo, shader} = DATA;
+const {Cat, Home, furnish, clamp, lerp, ease, build} = Engine, {characters, limits, repo, shader} = DATA;
 const EXT = 78, GROUND = .64, PEN = 1.55, INK = '#3b2620', TAU = 2 * Math.PI;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
@@ -92,26 +92,35 @@ function particles(x, cat, soft) {
     x.restore();
   }
 }
-/* The food bowl of home mode, same drawing as paint_bowl() in draw.py. */
+/* House and bowl of home mode: the shapes come from props.py, the desktop app draws the same ones. */
 const tint = (h, k) => 'rgb(' + rgb(h).map(v => Math.round(255 * clamp(k > 1 ? v + (1 - v) * (k - 1) * .55 : v * k))).join() + ')';
-function bowl(x, who, level, shown) {
-  const dish = who.colors.collar, k = shown * (1 + .5 * (1 - shown));
-  const oval = (cx, cy, a, b) => { x.beginPath(); x.ellipse(cx, cy, a, b, 0, 0, TAU); };
-  const side = dy => { x.beginPath(); x.moveTo(-15.5, -11.5 + dy); x.bezierCurveTo(-15.5, -5 + dy, -19, -2.5 + dy, -18.5, -.8 + dy); x.bezierCurveTo(-18, 2 + dy, 18, 2 + dy, 18.5, -.8 + dy); x.bezierCurveTo(19, -2.5 + dy, 15.5, -5 + dy, 15.5, -11.5 + dy); x.closePath(); };
-  x.scale(k, k); x.lineJoin = 'round';
-  x.fillStyle = '#1e120e2e'; oval(1, 0, 21, 3.2); x.fill();
-  x.strokeStyle = x.fillStyle = INK; x.lineWidth = 3.2; side(.7); x.fill(); x.stroke(); oval(0, -11.5, 15.5, 4.1); x.stroke();
-  x.fillStyle = dish; side(0); x.fill();
-  x.fillStyle = tint(dish, 1.35); oval(0, -11.5, 15.5, 4.1); x.fill();
-  x.fillStyle = tint(dish, .6); oval(0, -11.6, 13, 2.8); x.fill();
-  const food = [[-9, .9], [-3, .2], [4, .7], [10, .1], [-6, -1.2], [1, -1.6], [7, -1], [-1.5, -3], [4, -2.8]];
-  x.lineWidth = .8;
-  food.slice(0, Math.ceil(level * food.length)).forEach(([a, b], i) => { x.fillStyle = i % 2 ? '#b0713d' : '#c98a50'; oval(a, -11.4 + b, 3.1, 2.3); x.fill(); x.stroke(); });
-  x.save(); x.beginPath(); x.rect(-20, -11.5, 40, 12); x.clip(); x.fillStyle = tint(dish, 1.35);
-  x.beginPath(); x.ellipse(0, -11.5, 15.5, 4.1, 0, 0, TAU); x.ellipse(0, -11.6, 13, 2.8, 0, 0, TAU); x.fill('evenodd'); x.restore();
-  x.fillStyle = who.colors.belly;
-  for (const o of [[0, -2.5, 2.3, 1.7], [-3, -4.4, .95, 1.25], [-1, -5.6, .95, 1.25], [1, -5.6, .95, 1.25], [3, -4.4, .95, 1.25]]) { oval(...o); x.fill(); }
+const TINTS = {ink: INK, shadow: '#1e120e2e', room: '#4a3029', kibble: '#b0713d', 'kibble+': '#c98a50'};
+const tone = (who, n) => TINTS[n] || (n.endsWith('+') ? tint(who.colors[n.slice(0, -1)], 1.35) : n.endsWith('-') ? tint(who.colors[n.slice(0, -1)], .67) : who.colors[n]);
+function paint(x, who, shapes, shown) {
+  const k = shown * (1 + .5 * (1 - shown));
+  x.save(); x.scale(k, k); x.lineJoin = x.lineCap = 'round';
+  for (const [fill, pen, path, drop, hole] of shapes) {
+    x.save(); x.translate(0, drop);
+    if (hole) { const h = new Path2D(hole); h.rect(-200, -200, 400, 400); x.clip(h, 'evenodd'); }
+    const p = new Path2D(path); x.fillStyle = x.strokeStyle = tone(who, fill); x.fill(p);
+    if (pen) { if (pen < 1) x.strokeStyle = INK; x.lineWidth = pen; x.stroke(p); }
+    x.restore();
+  }
+  x.restore();
 }
+class Prop {
+  constructor(id, [half, up, down], shapes) { Object.assign(this, {e: $(id), half, up, down, shapes, was: ''}); this.x = this.e.getContext('2d'); }
+  put(left, top, scale, dpr, who, shown, food = 0) {
+    const {e, x, half, up, down} = this, k = scale * dpr, was = [k.toFixed(3), who.slug, shown.toFixed(2), food].join();
+    e.style.transform = `translate(${left - half * scale}px, ${top - up * scale}px)`;
+    if (was === this.was) return;
+    this.was = was;
+    e.width = 2 * half * k; e.height = (up + down) * k; e.style.width = 2 * half * scale + 'px';
+    x.setTransform(k, 0, 0, k, half * k, up * k);
+    paint(x, who, this.shapes(food), shown);
+  }
+}
+const {bowl: BOWL, house: HOUSE} = DATA.props;
 const painter = new Painter();
 
 /* -- the chosen cat colours the page ------------------------------------------------------ */
@@ -128,19 +137,20 @@ function choose(k) {
 function tell(k) { $('#who').replaceChildren(el('b', {textContent: k.name}), k.motto, el('small', {textContent: '@' + k.author})); }
 
 /* -- the live cat ------------------------------------------------------------------------- */
-const canvas = $('#cat'), ctx = canvas.getContext('2d'), arrow = $('#arrow'), dotless = $('#i');
-const dish = $('#bowl'), dctx = dish.getContext('2d');
+const canvas = $('#cat'), ctx = canvas.getContext('2d'), arrow = $('#arrow'), perch = $('#i');
+const back = new Prop('#back', HOUSE.box, () => HOUSE.back), front = new Prop('#front', HOUSE.box, () => HOUSE.front);
+const bowl = new Prop('#bowl', BOWL.box, n => [...BOWL.under, ...BOWL.food.slice(0, n), ...BOWL.over]), furniture = [back, front, bowl];
 const cat = new Cat();
 cat.nap_after = 9;
 let mouse = null, buttons = 0, queue = [], form = null, paused = false, show = null, slow = 0, scale = 2.4;
-const at = {x: -200, y: -200, s: 1};                     // the arrow that is the dot of the i
+const at = {x: -200, y: -200, s: 1};                     // the arrow resting between the letters
 
 const heroScale = () => clamp(innerWidth / 440, 1.35, 3.3);
 function nest() {
-  const r = dotless.getBoundingClientRect(), f = parseFloat(getComputedStyle(dotless).fontSize), s = f * .235 / 24;
-  return {x: r.left + r.width / 2 - 6 * s, y: r.top + r.height * .5 - f * .53, s};
+  const r = perch.getBoundingClientRect(), f = parseFloat(getComputedStyle(perch).fontSize), s = f * .2 / 24;
+  return {x: r.left + r.width * .5 - 6 * s, y: r.top - f * .055, s};
 }
-/* While nobody moves the mouse, the dot escapes and the cat chases it across the letters. */
+/* While nobody moves the mouse, the arrow escapes and the cat chases it across the letters. */
 let escape = 4;
 function dotPlace(t) {
   const y = nest();
@@ -169,7 +179,7 @@ $('#play').addEventListener('mousedown', e => { if (e.button === 1) e.preventDef
 addEventListener('dragstart', e => e.preventDefault());
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input, select, textarea')) goHome(); });
 
-const room = () => [0, innerWidth, innerHeight - 5 * scale, innerWidth * (innerWidth < 700 ? .62 : .72)];
+const room = () => furnish(0, innerWidth, innerHeight - 5 * scale, .78, scale);
 function goHome() {
   if (paused || cat.x === null) return;
   if (cat.home && !cat.home.leaving) cat.call();
@@ -205,13 +215,13 @@ function live(t, dt) {
   const wiped = Math.abs(canvas.width - W) > 1;
   if (wiped) { canvas.width = canvas.height = W; canvas.style.width = canvas.style.height = size + 'px'; }
   canvas.style.transform = `translate(${cat.x - size / 2}px, ${cat.y - size * GROUND}px)`;
-  dish.hidden = !(cat.home && cat.home.shown.x > .02);
-  if (!dish.hidden) {
-    const k = scale * dpr;
-    dish.width = 52 * k; dish.height = 34 * k; dish.style.width = 52 * scale + 'px';
-    dish.style.transform = `translate(${cat.home.bowl - 26 * scale}px, ${cat.home.floor - 30 * scale}px)`;
-    dctx.setTransform(k, 0, 0, k, 26 * k, 30 * k);
-    bowl(dctx, who, cat.home.level, cat.home.shown.x);
+  const there = cat.home && cat.home.shown.x > .02;
+  for (const p of furniture) p.e.hidden = !there;
+  if (there) {
+    const h = cat.home;
+    front.e.classList.toggle('over', h.behind);
+    back.put(h.house, h.floor, scale, dpr, who, h.shown.x); front.put(h.house, h.floor, scale, dpr, who, h.shown.x);
+    bowl.put(h.bowl, h.floor, scale, dpr, who, h.shown.x, Math.ceil(h.level * BOWL.food.length));
   }
   if (cat.y < -40 || cat.y - size > innerHeight) return;
   const resting = (cat.mode === 'sit' || cat.mode === 'nap') && !cat.action && cat.idle > 1 && !cat.particles.length;
@@ -354,7 +364,7 @@ $$('[data-repo]').forEach(a => a.href = `https://github.com/${repo}${a.dataset.r
 const ua = navigator.userAgent, os = /Windows/.test(ua) ? 'win' : /Mac/.test(ua) && !navigator.maxTouchPoints ? 'mac' : /Linux/.test(ua) && !/Android/.test(ua) ? 'linux' : '';
 if (os) { const a = $(`[data-os=${os}]`); a.classList.add('yours'); $('#get').textContent = 'Download for ' + a.querySelector('b').textContent; }
 const pauseButton = $('#pause');
-function pause(v) { paused = v; pauseButton.setAttribute('aria-pressed', v); pauseButton.textContent = v ? 'Call the cat' : 'Pause the cat'; canvas.style.visibility = dish.style.visibility = v ? 'hidden' : ''; }
+function pause(v) { paused = v; pauseButton.setAttribute('aria-pressed', v); pauseButton.textContent = v ? 'Call the cat' : 'Pause the cat'; for (const e of [canvas, ...furniture.map(p => p.e)]) e.style.visibility = v ? 'hidden' : ''; }
 pauseButton.addEventListener('click', () => pause(!paused));
 if (still) pause(true);
 if (matchMedia('(pointer: coarse)').matches) for (const [k, name] of Object.entries({swipe: 'Swat', roll: 'Roll', hop: 'Flip', carry: 'Hang on', dizzy: 'Get dizzy', nap: 'Nap', home: 'Go home'})) $(`[data-move=${k}]`).textContent = name;
@@ -383,5 +393,5 @@ function frame(ms) {
 choose(who); fill();
 document.fonts.ready.then(() => { at.x = -200; });
 requestAnimationFrame(frame);
-window.POUNCELING = {cat, painter, choose, characters, goHome, get state() { return {quality, done: [...done], ready: painter.ready, who: who.slug, home: !!cat.home, plan: cat.home && cat.home.plan, mode: cat.mode}; }};
+window.MAUSKAT = {cat, painter, choose, characters, goHome, get state() { return {quality, done: [...done], ready: painter.ready, who: who.slug, home: !!cat.home, plan: cat.home && cat.home.plan, mode: cat.mode}; }};
 })();
