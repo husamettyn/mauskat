@@ -30,13 +30,14 @@ class App:
         self.buttons = 0
         self.queue = []
         self.frames = 0
-        self.hidden = False
+        self.dotted = False              # Mauskat's dot cursor stands in for the system cursor
         self.player = Player()
         self.wins = []
         self.pace = Pacing(self)
-        bridge.restore_cursor()          # fix anything left over from a previous run
-        if not bridge.can_hide:
-            self.st["hide_cursor"] = False
+        if not bridge.can_pointer:
+            self.st["pointer"] = "system"
+        if not self.want_dot():
+            bridge.use_system()          # fix anything left over from a run that crashed
 
         self.engine = QQmlEngine()
         self.win = SettingsWindow(self.st, bridge)
@@ -94,7 +95,7 @@ class App:
                 raise RuntimeError(self.comp.errorString())
         self.build()
         self.cat.scale = self.st["size"] / 100
-        for k in ("size", "gap", "nap", "sound", "hide_cursor", "home", "yarn"):
+        for k in ("size", "gap", "nap", "sound", "pointer", "home", "yarn"):
             self.on_change(k, save=False)
         self.timer.start()
         if not quiet or not self.comp:
@@ -111,7 +112,7 @@ class App:
             w.setGeometry(self.bridge.geometry(scr))
             self.pace.attach(w)
             cat = w.findChild(QQuickItem, "cat")
-            fx = FxItem(w.contentItem(), self.cat, self.st, self.dot)
+            fx = FxItem(w.contentItem(), self.cat, self.st)
             w.setVisible(not self.st["paused"])
             self.bridge.prepare(w)
             self.wins.append((w, cat, fx, Furniture(w.contentItem(), self.st)))
@@ -212,27 +213,24 @@ class App:
                     self.bridge.prepare(w)
             self.last = time.monotonic()
             self.timer.stop() if st["paused"] else self.timer.start()
-        if key in ("hide_cursor", "paused", "home"):         # at home the cat no longer stands in for the cursor
-            self.apply_cursor(st["hide_cursor"] and not st["paused"] and not st["home"])
+        if key in ("pointer", "paused"):
+            self.apply_cursor(self.want_dot())
         if save:
             self.save_timer.start()
 
+    def want_dot(self):
+        """The dot cursor while Mauskat runs, home mode included; the system cursor while paused."""
+        return self.st["pointer"] == "dot" and not self.st["paused"] and self.bridge.can_pointer
+
     def apply_cursor(self, want):
-        if want == self.hidden:
+        if want == self.dotted:
             return
         if want:
-            self.hidden = self.bridge.hide_cursor()
-            if not self.hidden:
-                self.win.set("hide_cursor", False)
+            self.dotted = self.bridge.use_dot()
+            self.win.pointer_failed(not self.dotted)
         else:
-            self.bridge.restore_cursor()
-            self.hidden = False
-
-    def dot(self):
-        """Where the click is relative to the cat while the cursor is hidden."""
-        if self.cat.home:
-            return None
-        return (self.pos[0] - self.cat.x, self.pos[1] - self.cat.y) if self.hidden else None
+            self.bridge.use_system()
+            self.dotted = False
 
     def nudge(self):
         self.pace.nudge()
@@ -333,7 +331,7 @@ def main():
     qapp.setWindowIcon(app_icon())
     bridge = host()
     if "--restore-cursor" in args:
-        return 0 if bridge.restore_cursor() else 1
+        return 0 if bridge.use_system(force=True) else 1
     if not bridge.claim():
         return 0
     test = args[args.index("--self-test") + 1] if "--self-test" in args else None

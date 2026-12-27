@@ -7,15 +7,16 @@ import subprocess
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QGuiApplication
 
+from .base import ThemePointer
 from .dbus import DBusBackend
 from .dirs import ROOT
 
 UUID = "mauskat@husamettyn.github.io"
 
 
-class Gnome(DBusBackend):
+class Gnome(ThemePointer, DBusBackend):
     qpa = "xcb"
-    can_hide = False
+    stores = ("gnome",)              # org.gnome.desktop.interface cursor-theme: the Shell and GTK apply it live
     stage = None
 
     def scale(self, x, y):

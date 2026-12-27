@@ -14,7 +14,6 @@ GWL_EXSTYLE, HWND_TOPMOST = -20, -1
 EX = 0x80 | 0x20 | 0x80000 | 0x08000000          # TOOLWINDOW | TRANSPARENT | LAYERED | NOACTIVATE
 SWP = 0x1 | 0x2 | 0x10 | 0x200                   # NOSIZE | NOMOVE | NOACTIVATE | NOOWNERZORDER
 SPI_SETCURSORS = 0x57
-CURSORS = (32512, 32513, 32514, 32515, 32516, 32631, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650, 32651)
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
@@ -29,7 +28,7 @@ def _user32():
     u.SetWindowPos.argtypes = [P, P, C.c_int, C.c_int, C.c_int, C.c_int, C.c_uint]
     u.GetWindowLongPtrW.argtypes, u.GetWindowLongPtrW.restype = [P, C.c_int], C.c_ssize_t
     u.SetWindowLongPtrW.argtypes, u.SetWindowLongPtrW.restype = [P, C.c_int, C.c_ssize_t], C.c_ssize_t
-    u.CreateCursor.argtypes, u.CreateCursor.restype = [P, C.c_int, C.c_int, C.c_int, C.c_int, P, P], P
+    u.LoadCursorFromFileW.argtypes, u.LoadCursorFromFileW.restype = [C.c_wchar_p], P
     u.SetSystemCursor.argtypes = [P, C.c_uint]
     u.LoadCursorW.argtypes, u.LoadCursorW.restype = [P, P], P
     u.GetCursorInfo.argtypes = [P]
@@ -119,7 +118,8 @@ class Windows(Polling):
         super().__init__()
         self.u = _user32()
         self.windows, self.watch = [], None
-        self.hourglass = [self.u.LoadCursorW(None, C.c_void_p(n)) for n in (32514, 32650)]     # IDC_WAIT, IDC_APPSTARTING
+        self.hourglass = set()
+        self._busy_handles()
         self.top = QTimer(self)   # keep the taskbar and menus from covering it
         self.top.setInterval(1000)
         self.top.timeout.connect(self._raise)
@@ -146,6 +146,11 @@ class Windows(Polling):
             if self.u.GetAsyncKeyState(key) & 0x8000:
                 b |= bit
         return b
+
+    def _busy_handles(self):
+        """IDC_WAIT and IDC_APPSTARTING. SetSystemCursor keeps the shared handles and swaps what they show,
+        but the handles are read again after every swap in case a Windows version hands out new ones."""
+        self.hourglass |= {self.u.LoadCursorW(None, C.c_void_p(n)) for n in (32514, 32650)} - {None}
 
     def read_waiting(self):
         """The hourglass, or the arrow with the ring next to it."""
@@ -174,25 +179,33 @@ class Windows(Polling):
                 pass
         self.windows = alive
 
-    def hide_cursor(self):
+    def use_dot(self):
+        """Every system cursor becomes its dot shape. The swap lasts until restored or until logout, so a power
+        cut needs no repair; the guard process restores it if the app crashes."""
+        from .. import pointer
+        try:
+            files = pointer.build_windows(os.path.join(dirs.cache_dir(), "cursors"))
+        except OSError:
+            return False
         if self.watch is None or self.watch.poll() is not None:
             cmd = dirs.command() + ["--cursor-guard", str(os.getpid())]
             self.watch = subprocess.Popen(cmd, creationflags=0x00000008 | 0x00000200, close_fds=True)
             time.sleep(.05)
-        mask, ok = (C.c_ubyte * 128)(*[255] * 128), False
-        clear = (C.c_ubyte * 128)()
-        for cid in CURSORS:
-            c = self.u.CreateCursor(None, 0, 0, 32, 32, mask, clear)
-            ok = bool(self.u.SetSystemCursor(c, cid)) or ok
+        ok = False
+        for cid, path in files.items():
+            c = self.u.LoadCursorFromFileW(path)          # SetSystemCursor takes the handle over
+            ok = bool(c and self.u.SetSystemCursor(c, cid)) or ok
         if not ok:
-            self.restore_cursor()
+            self.use_system()
+        self._busy_handles()
         return ok
 
-    def restore_cursor(self):
+    def use_system(self, force=False):
         ok = restore_system_cursor()
         if self.watch and self.watch.poll() is None:
             self.watch.terminate()
         self.watch = None
+        self._busy_handles()
         return ok
 
     def autostart(self):

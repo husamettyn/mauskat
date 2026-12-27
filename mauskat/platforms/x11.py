@@ -1,7 +1,8 @@
 """X11 sessions: XFCE, Cinnamon, MATE, and the X11 sessions of KDE and GNOME."""
 import ctypes as C
 
-from .base import LinuxAutostart, Polling
+from .. import cursor
+from .base import LinuxAutostart, Polling, ThemePointer
 
 # X mask -> (1 left, 2 right, 4 middle)
 MASKS = ((1 << 8, 1), (1 << 10, 2), (1 << 9, 4))
@@ -29,8 +30,10 @@ class EventMask(C.Structure):
     _fields_ = [("deviceid", C.c_int), ("mask_len", C.c_int), ("mask", C.POINTER(C.c_ubyte))]
 
 
-class X11(LinuxAutostart, Polling):
+class X11(ThemePointer, LinuxAutostart, Polling):
     qpa = "xcb"
+    stores = tuple(cursor.desktop_stores())    # running X clients are swapped by name in any case
+    x11 = True
 
     def __init__(self):
         super().__init__()
@@ -132,7 +135,7 @@ class X11(LinuxAutostart, Polling):
         return sum(b for mask, b in MASKS if m.value & mask)
 
     def read_waiting(self):
-        """Cursor themes name their busy cursors watch, wait or progress."""
+        """Cursor themes name their busy cursors watch, wait or progress; the dot cursor keeps those names."""
         try:
             if self.fixes is None:
                 self.fixes = C.CDLL("libXfixes.so.3")
@@ -146,26 +149,3 @@ class X11(LinuxAutostart, Polling):
         name = got.contents.name or b""
         self.x.XFree(got)
         return any(w in name for w in (b"watch", b"wait", b"progress"))
-
-    # the server undoes an XFixes hide when the connection closes, no guard needed
-    def _fix(self, name):
-        try:
-            if self.fixes is None:
-                self.fixes = C.CDLL("libXfixes.so.3")
-            fn = getattr(self.fixes, name)
-        except (OSError, AttributeError):
-            return False
-        fn.argtypes = [C.c_void_p, C.c_ulong]
-        fn(self.dpy, self.root)
-        self.x.XFlush(self.dpy)
-        return True
-
-    def hide_cursor(self):
-        self.hiding = self._fix("XFixesHideCursor")
-        return self.hiding
-
-    def restore_cursor(self):
-        if getattr(self, "hiding", False):
-            self.hiding = False
-            return self._fix("XFixesShowCursor")
-        return True

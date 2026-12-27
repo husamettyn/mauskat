@@ -5,11 +5,11 @@ import os
 import sys
 
 from PySide6.QtCore import QPointF, QSizeF
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen
+from PySide6.QtGui import QIcon
 from PySide6.QtQuick import QQuickPaintedItem
 
 from .characters import DEFAULT, load_all
-from .draw import EXTENT, INK, paint_bowl, paint_house, paint_particles, paint_yarn, push
+from .draw import EXTENT, paint_bowl, paint_house, paint_particles, paint_yarn, push
 from .home import layers
 from .platforms.dirs import config_home
 from .rig import feet
@@ -17,8 +17,10 @@ from .props import BOWL_BOX, HOUSE_BOX, YARN_BOX
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-DEFAULTS = dict(coat=DEFAULT, size=100, gap=100, nap=14, hide_cursor=False, dark=True, paused=False, home=False, home_at=80,
+DEFAULTS = dict(coat=DEFAULT, size=100, gap=100, nap=14, pointer="dot", dark=True, paused=False, home=False, home_at=80,
                 yarn=False, sound=True, volume=70, paws=50, voice=75, purr=80, food=60, hush=True)
+
+POINTERS = ("dot", "system")          # Mauskat's dot cursor, or the system's own
 
 PERCENT = ("home_at", "volume", "paws", "voice", "purr", "food")
 
@@ -43,6 +45,8 @@ class Settings(dict):
             pass
         if self["coat"] not in CAST:
             self["coat"] = DEFAULT
+        if self["pointer"] not in POINTERS:
+            self["pointer"] = DEFAULTS["pointer"]
         for k, (lo, hi) in dict(size=(50, 220), gap=(0, 250), nap=(4, 90), **dict.fromkeys(PERCENT, (0, 100))).items():
             self[k] = max(lo, min(hi, self[k]))
 
@@ -69,13 +73,13 @@ def app_icon(tray=False):
 
 
 class FxItem(QQuickPaintedItem):
-    """Dust, z's and hearts over the cat, and the click dot while the cursor is hidden."""
+    """Dust, z's and hearts over the cat."""
 
-    def __init__(self, parent, cat, st, dot=lambda: None):
+    def __init__(self, parent, cat, st):
         super().__init__(parent)
         self.setParentItem(parent)
         self.setZ(9)
-        self.cat, self.st, self.dot = cat, st, dot
+        self.cat, self.st = cat, st
 
     def paint(self, qp):
         w = self.width()
@@ -84,12 +88,6 @@ class FxItem(QQuickPaintedItem):
         qp.scale(self.cat.scale, self.cat.scale)
         paint_particles(qp, self.cat, CAST[self.st["coat"]])
         qp.restore()
-        d = self.dot()
-        if d:
-            qp.setRenderHint(QPainter.Antialiasing)
-            qp.setPen(QPen(INK, 1.6))
-            qp.setBrush(QColor(CAST[self.st["coat"]]["colors"]["collar"]))
-            qp.drawEllipse(QPointF(*d), 3.6, 3.6)
 
 
 class PropItem(QQuickPaintedItem):
@@ -157,7 +155,7 @@ def place(item, fx, cat, coat, x, y, dpr):
     item.setSize(QSizeF(size, size))
     item.setPosition(at)
     push(item, cat, CAST[coat], size * dpr)
-    busy = bool(cat.particles) or cat.wait.x > .02 or fx.dot() is not None
+    busy = bool(cat.particles) or cat.wait.x > .02
     fx.setVisible(busy)
     if busy:
         fx.setSize(QSizeF(size, size))

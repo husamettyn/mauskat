@@ -36,6 +36,10 @@
 
 Turn on the ball of yarn in the tray menu. Push it with the cursor and the cat runs after it. While Windows or an X11 desktop shows its busy cursor, the cat sits down and waits with you.
 
+### A cursor of its own
+
+While Mauskat runs, your pointer is a small dot that changes shape like any cursor: a ring over links, a slim beam over text, arrows on window edges, a turning arc while something loads. The desktop draws it itself, so it never lags. Prefer your own cursor? Pick System on the Mouse page. Your own comes back whenever Mauskat is paused or closed, also after a crash or a power cut. On macOS the system cursor stays, because macOS lets no app replace it.
+
 ### Send it home
 
 Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd> and it stops following you. It walks to your taskbar and moves into its own little house: eats from its bowl, sleeps indoors, washes, chases something invisible. Stroke it with the cursor and it purrs. Press the keys again to call it back.
@@ -97,7 +101,7 @@ All fields and the rules: **[CONTRIBUTING.md](CONTRIBUTING.md)**
 - Downloads are not signed yet, so Windows and macOS ask before the first start. [How to verify a download](docs/CODE_SIGNING.md)
 - Sway, Hyprland and other Wayland desktops do not share the cursor position, so it cannot run there.
 - Scrolling: on KDE Plasma Wayland, KWin shows the wheel to no script or extension, so run `./install.sh wheel` once if the cat should roll over there. It asks for your password and lets your account read mice, not keyboards. Touchpads stay unseen. On GNOME it sees scrolling over the desktop and the top bar, not over app windows.
-- If your cursor ever stays invisible: `./mauskat.sh --restore-cursor`
+- To bring your own cursor back by hand: `./mauskat.sh --restore-cursor`
 
 It reads the cursor position, mouse buttons and whether you scrolled, and stores none of it. [Privacy](docs/PRIVACY.md)
 
