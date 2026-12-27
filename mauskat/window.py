@@ -255,7 +255,7 @@ class SettingsWindow(QWidget):
         self.setObjectName("root")
         self.setAttribute(Qt.WA_StyledBackground)
         self.setWindowTitle("Mauskat")
-        self.setMinimumSize(820, 620)
+        self.setMinimumWidth(820)                # the height follows the longest page
         self.icons, self.switches, self.sliders = [], {}, {}
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
@@ -276,6 +276,12 @@ class SettingsWindow(QWidget):
         row.addLayout(main, 1)
         self.open(0)
         self.refresh()
+        need = max(660, self.minimumSizeHint().height())
+        room = self.screen().availableGeometry().height() - 48
+        if need > room:                          # a short screen: the preview gives way, the controls stay readable
+            self.stage.setFixedHeight(max(140, self.stage.height() - (need - room)))
+            need = min(need, max(room, self.minimumSizeHint().height()))
+        self.resize(820, need)
         self.setFocus()                          # no ring around the first section until Tab is used
 
     # -- the frame -----------------------------------------------------------------

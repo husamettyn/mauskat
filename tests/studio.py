@@ -16,6 +16,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPen, QPoly
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 
+from mauskat import pointer
 from mauskat.characters import load_all
 from mauskat.draw import EXTENT, paint_bowl, paint_house, paint_particles, paint_yarn, push
 from mauskat.engine import Cat, ease
@@ -273,10 +274,7 @@ def leap_film(path, w=1120, h=630, scale=2.6):
         qp.scale(scale, scale)
         paint_particles(qp, cat, CAST["apricot"])
         qp.restore()
-        qp.translate(x, y)
-        qp.setPen(QPen(Qt.white, 1.6))
-        qp.setBrush(QColor("#1b1b1b"))
-        qp.drawPolygon(ARROW)
+        draw_dot(qp, x, y)
         qp.end()
         ff.stdin.write(bytes(img.constBits()))
     ff.stdin.close()
@@ -308,10 +306,7 @@ def pivot_film(path, w=960, h=540, scale=3.0):
         img = st.grab()
         qp = QPainter(img)
         qp.setRenderHint(QPainter.Antialiasing)
-        qp.translate(x, y)
-        qp.setPen(QPen(Qt.white, 1.6))
-        qp.setBrush(QColor("#1b1b1b"))
-        qp.drawPolygon(ARROW)
+        draw_dot(qp, x, y)
         qp.end()
         ff.stdin.write(bytes(img.constBits()))
     ff.stdin.close()
@@ -573,6 +568,12 @@ def reversal():
     return out
 
 
+def draw_dot(qp, x, y, size=56):
+    """Mauskat's own cursor, as large as it needs to be next to a cat this size."""
+    img, hot = pointer.render("default", 1.0, size)
+    qp.drawImage(QPointF(x - hot, y - hot), img)
+
+
 ARROW = QPolygonF([QPointF(*p) for p in ((0, 0), (0, 20), (5, 15.5), (8.5, 23), (12, 21.5), (8.6, 14.3), (15, 14))])
 
 
@@ -672,10 +673,7 @@ def film(path, w=1280, h=720, scale=3.0):
         qp.scale(scale, scale)
         paint_particles(qp, cat, CAST["apricot"])
         qp.restore()
-        qp.translate(x, y)
-        qp.setPen(QPen(Qt.white, 1.6))
-        qp.setBrush(QColor("#1b1b1b"))
-        qp.drawPolygon(ARROW)
+        draw_dot(qp, x, y)
         qp.end()
         ff.stdin.write(bytes(img.constBits()))
     ff.stdin.close()
