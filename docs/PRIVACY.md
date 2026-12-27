@@ -6,9 +6,12 @@ Mauskat has no account, no analytics and no network code. Nothing leaves your co
 |---|---|
 | Cursor position | The cat has to know where the toy is |
 | Mouse button state | Swatting, rolling and hanging on |
+| That the wheel or touchpad scrolled | The cat rolls over. Only the fact is passed on, at most ten times a second; not the direction, amount or window. The scroll is never held back or taken away |
 | Whether Ctrl+Alt+H was pressed | Sends the cat home and calls it back. The system reports this one shortcut; other keys are never seen |
 | Whether the busy cursor is showing (Windows, X11) | The cat waits with you |
 | Size of the usable screen area | The cat sits on top of the taskbar |
+
+How scrolling is seen: Windows sends a copy through Raw Input; macOS through an NSEvent global monitor (no accessibility permission); X11 through XInput2 raw events; on GNOME the Shell extension sees scrolling over the desktop and the top bar only. KWin on KDE Plasma Wayland shows scrolling to no script or effect, so there Mauskat opens mice in `/dev/input` read-only, and only if your account may already read them (group `input`); of those devices it looks only at wheel turns. It never asks for that access.
 
 Your settings are kept in one small file: `~/.config/mauskat` on Linux, `%APPDATA%\mauskat` on Windows, `~/Library/Application Support/mauskat` on macOS.
 

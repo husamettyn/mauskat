@@ -12,6 +12,23 @@ class CursorImage(C.Structure):
                 ("serial", C.c_ulong), ("pixels", C.c_void_p), ("atom", C.c_ulong), ("name", C.c_char_p)]
 
 
+class Cookie(C.Structure):
+    """XGenericEventCookie: how XInput2 events arrive."""
+    _fields_ = [("type", C.c_int), ("serial", C.c_ulong), ("send_event", C.c_int), ("display", C.c_void_p),
+                ("extension", C.c_int), ("evtype", C.c_int), ("cookie", C.c_uint), ("data", C.c_void_p)]
+
+
+class RawEvent(C.Structure):
+    """Start of XIRawEvent, up to the button number."""
+    _fields_ = [("type", C.c_int), ("serial", C.c_ulong), ("send_event", C.c_int), ("display", C.c_void_p),
+                ("extension", C.c_int), ("evtype", C.c_int), ("time", C.c_ulong), ("deviceid", C.c_int),
+                ("sourceid", C.c_int), ("detail", C.c_int)]
+
+
+class EventMask(C.Structure):
+    _fields_ = [("deviceid", C.c_int), ("mask_len", C.c_int), ("mask", C.POINTER(C.c_ubyte))]
+
+
 class X11(LinuxAutostart, Polling):
     qpa = "xcb"
 
@@ -35,6 +52,7 @@ class X11(LinuxAutostart, Polling):
         self.root = x.XDefaultRootWindow(self.dpy)
         self.fixes = None
         self._grab()
+        self.xi = self._raw_wheel()
 
     def _grab(self):
         """Global Ctrl+Alt+H. If another program already owns it, the shortcut is simply missing."""
@@ -56,12 +74,42 @@ class X11(LinuxAutostart, Polling):
             self.shortcut = None
         self.xevent = (C.c_long * 24)()
 
+    def _raw_wheel(self):
+        """Raw button presses 4 to 7 (wheel and touchpad scrolling) on the root window, through XInput2.
+        Raw events are copies: the window under the cursor still gets every scroll, nothing is grabbed."""
+        x, P, I = self.x, C.c_void_p, C.POINTER(C.c_int)
+        try:
+            xi = C.CDLL("libXi.so.6")
+        except OSError:
+            return None
+        x.XQueryExtension.argtypes = [P, C.c_char_p, I, I, I]
+        x.XGetEventData.argtypes = x.XFreeEventData.argtypes = [P, P]
+        xi.XIQueryVersion.argtypes = [P, I, I]
+        xi.XISelectEvents.argtypes = [P, C.c_ulong, C.POINTER(EventMask), C.c_int]
+        op, ev, err = C.c_int(), C.c_int(), C.c_int()
+        major, minor = C.c_int(2), C.c_int(2)
+        if not x.XQueryExtension(self.dpy, b"XInputExtension", op, ev, err) or xi.XIQueryVersion(self.dpy, major, minor):
+            return None
+        bits = (C.c_ubyte * 4)()
+        bits[15 >> 3] |= 1 << (15 & 7)                   # XI_RawButtonPress
+        mask = EventMask(1, 4, bits)                     # XIAllMasterDevices
+        xi.XISelectEvents(self.dpy, self.root, C.byref(mask), 1)
+        x.XFlush(self.dpy)
+        return op.value
+
     def poll(self):
         super().poll()
         while self.x.XPending(self.dpy):
             self.x.XNextEvent(self.dpy, self.xevent)
-            if self.xevent[0] & 0xFFFFFFFF == 2:         # KeyPress
+            kind = self.xevent[0] & 0xFFFFFFFF
+            if kind == 2:                                # KeyPress
                 self.home_requested.emit()
+            elif kind == 35 and self.xi is not None:     # GenericEvent
+                c = Cookie.from_buffer(self.xevent)
+                if c.extension == self.xi and self.x.XGetEventData(self.dpy, C.byref(c)):
+                    if c.evtype == 15 and c.data and 4 <= RawEvent.from_address(c.data).detail <= 7:
+                        self.wheel()
+                    self.x.XFreeEventData(self.dpy, C.byref(c))
 
     def composited(self):
         atom = self.x.XInternAtom(self.dpy, f"_NET_WM_CM_S{self.x.XDefaultScreen(self.dpy)}".encode(), 0)

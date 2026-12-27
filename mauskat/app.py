@@ -70,6 +70,7 @@ class App:
         bridge.show_requested.connect(self.show)
         bridge.home_requested.connect(self.toggle_home)
         bridge.waiting.connect(lambda on: setattr(self.cat, "waiting", on))
+        bridge.scrolled.connect(self.on_scroll)
         self.fitter = QTimer()       # the taskbar can move, hide or change height
         self.fitter.setInterval(1000)
         self.fitter.timeout.connect(self.fit_home)
@@ -177,6 +178,10 @@ class App:
 
     def on_move(self, x, y):
         self.pos = (x, y)
+
+    def on_scroll(self):
+        if not self.st["paused"]:
+            self.cat.scroll()
 
     def on_change(self, key, save=True):
         st = self.st
