@@ -22,7 +22,7 @@
 </tr>
 <tr>
 <td><img src="media/hang.gif" alt="The cat hangs from the cursor and swings" width="100%"><br><b>Hangs on.</b> Hold and drag: it grabs on with both paws, swings, and sometimes one paw slips.</td>
-<td><img src="media/play.gif" alt="The cat swats, rolls and flips" width="100%"><br><b>Plays.</b> Click and it swats, double click for both paws, right click rolls, middle click flips, scrolling rolls it over. Wiggle the cursor and it purrs, shake it hard and it falls over.</td>
+<td><img src="media/play.gif" alt="The cat swats, rolls and flips" width="100%"><br><b>Plays.</b> Left click, left paw. Right click, right paw. Middle click, both. Scroll and it rolls over. Wiggle the cursor and it purrs, shake it hard and it falls over.</td>
 </tr>
 <tr>
 <td><img src="media/turn-away.gif" alt="The cat turns its back" width="100%"><br><b>Looks away.</b> Move up and it walks off with its back to you, then sits down and stares.</td>
@@ -96,7 +96,7 @@ All fields and the rules: **[CONTRIBUTING.md](CONTRIBUTING.md)**
 - To remove it on Linux: `./install.sh uninstall`. After the first install on KDE or GNOME, log out and back in once so the cat can see your clicks.
 - Downloads are not signed yet, so Windows and macOS ask before the first start. [How to verify a download](docs/CODE_SIGNING.md)
 - Sway, Hyprland and other Wayland desktops do not share the cursor position, so it cannot run there.
-- Scrolling: on KDE Plasma Wayland, KWin shows the wheel to no script or extension, so the cat only sees it if you may read `/dev/input` (group `input`, which also exposes every key press to all your programs) and only for mouse wheels, not touchpads. On GNOME it sees scrolling over the desktop and the top bar, not over app windows.
+- Scrolling: on KDE Plasma Wayland, KWin shows the wheel to no script or extension, so run `./install.sh wheel` once if the cat should roll over there. It asks for your password and lets your account read mice, not keyboards. Touchpads stay unseen. On GNOME it sees scrolling over the desktop and the top bar, not over app windows.
 - If your cursor ever stays invisible: `./mauskat.sh --restore-cursor`
 
 It reads the cursor position, mouse buttons and whether you scrolled, and stores none of it. [Privacy](docs/PRIVACY.md)
