@@ -87,36 +87,77 @@ class T(unittest.TestCase):
         s.go(.1, (5, 0)).go(.5).go(.06, b=LEFT).go(1)
         self.assertGreater(s.c.x - x, 5)
 
-    def test_leaps_instead_of_standing_up(self):
-        """Pounces at a cursor that leaves its reach: higher when farther; arrives fast, then sits again."""
-        top = []
-        for v in ((8, 0), (20, 0), (-20, 0), (0, 14), (0, -14)):
-            s = Sim().go(.5, (6, 0)).go(1.5)
-            high, left, last, fast = 0, None, s.c.x, 0
-            for i in range(80):
-                s.go(1 / 59, v if i < 12 else (0, 0))
-                high = max(high, s.c.lift)
-                fast = max(fast, abs(s.c.x - last))
-                last = s.c.x
-                if left is None and s.c.lift < 1 and abs(s.c.x - s.pos[0]) < 45 and abs(s.c.y - s.pos[1]) < 45 and high > 5:
-                    left = i
-            self.assertIn("pounce", s.acts, v)
-            self.assertGreater(high, 9, v)
-            self.assertLess(left, 50, v)
-            self.assertEqual(s.go(1).c.mode, "sit")
-            self.assertTrue(s.c.planted)
-            top.append(high)
-        self.assertGreater(top[1], top[0])
+    def test_ordinary_moves_never_pounce(self):
+        """Walks after a slow cursor, runs after a fast one. Up and down it never pounces at all."""
+        for v, n in (((1, 0), 120), ((2, 1), 90), ((5, 0), 80), ((-8, 2), 80), ((0, 3), 80), ((0, 14), 50), ((1, 25), 40), ((0, -14), 50)):
+            s = Sim().go(.5, (3, 0)).go(1.5)
+            s.acts = set()
+            for _ in range(n):
+                s.go(1 / 59, v)
+            s.go(1.5)
+            self.assertNotIn("pounce", s.acts, v)
+            self.assertLess(abs(s.pos[0] - s.c.x), 67, v)
+        s = Sim().go(.5, (3, 0)).go(1.5)                        # fast, but built up gradually
+        for i in range(70):
+            s.go(1 / 59, (i * .4, 0))
+        self.assertNotIn("pounce", s.acts)
 
-    def test_big_turn_hops_in_place(self):
-        s = Sim().go(.5, (6, 0)).go(1.5)
-        x, high = s.c.x, 0
-        for i in range(50):
-            s.go(1 / 59, (-12, 0) if i < 4 else (0, 0))
-            high = max(high, s.c.lift)
-        self.assertGreater(high, 6)
-        self.assertLess(abs(s.c.x - x), 1)
-        self.assertEqual(s.c.facing, -1)
+    def test_yank_pounces_a_fixed_distance_then_runs(self):
+        for v, n in ((30, 8), (-60, 10), (190, 9), (-250, 9)):
+            s = Sim().go(.5, (6, 0)).go(1.5)
+            count, start, longest, was, ran = 0, 0, 0, None, 0
+            for i in range(150):
+                s.go(1 / 59, (v, 0) if i < n else (0, 0))
+                if s.c.action == "pounce":
+                    if was != "pounce":
+                        count, start = count + 1, s.c.x
+                    if s.c.at < s.c.touch:
+                        longest = max(longest, abs(s.c.x - start))
+                elif s.c.mode == "run":
+                    ran += 1
+                was = s.c.action
+            self.assertEqual(count, 1, v)
+            self.assertLess(longest, 185, v)
+            self.assertGreater(longest, 60, v)
+            if abs(v * n) > 500:
+                self.assertGreater(ran, 12, v)
+            self.assertLess(abs(s.pos[0] - s.c.x), 67, v)       # and it gets there
+
+    def test_comes_toward_the_viewer(self):
+        sin = __import__("math").sin
+        for v in (2, 8):
+            s = Sim().go(.5, (4, 0)).go(.8, (0, v))
+            self.assertGreater(sin(s.c.yaw_c.x), .93)
+            s.go(.6, (7, 0))
+            self.assertLess(sin(s.c.yaw_c.x), .8)
+
+    def test_hanging_legs_never_flicker(self):
+        """The longer the program ran, the worse it was: a phase computed from the clock jumps when the pace changes."""
+        math = __import__("math")
+        from pounceling.rig import build
+        s = Sim().go(.5)
+        s.c.t = 5000.0
+        s.go(.6, (5, 0), LEFT)
+        s.c.next_slip = 99
+        prev, before = None, None
+        for i in range(400):
+            s.go(1 / 59, (9 * math.sin(i / 22), -.8 * math.cos(i / 40)), LEFT)
+            now = [c for a, _, b, _ in build(s.c)["prims"][5:15] for c in (*a, *b)]
+            if before:
+                self.assertLess(max(abs(x - 2 * y + z) for x, y, z in zip(now, prev, before)), 2.2, i)
+            before, prev = prev, now
+
+    def test_big_turn_in_place(self):
+        """A cursor put behind the cat: turns on the spot when it was slow, with a hop when it was yanked there."""
+        for v, n, hops in ((-3, 16, False), (-24, 2, True)):
+            s = Sim().go(.5, (6, 0)).go(1.5)
+            x, high = s.c.x, 0
+            for i in range(60):
+                s.go(1 / 59, (v, 0) if i < n else (0, 0))
+                high = max(high, s.c.lift)
+            self.assertEqual(high > 6, hops, v)
+            self.assertLess(abs(s.c.x - x), 1)
+            self.assertEqual(s.c.facing, -1)
 
     def test_small_glances_do_not_leap(self):
         s = Sim().go(.5, (6, 0)).go(1.5)

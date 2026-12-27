@@ -393,6 +393,37 @@ def home_film(path, w=1280, h=420, scale=2.2, seconds=75, seed=5):
     print("film", ff.wait())
 
 
+def down():
+    """Walking and running straight toward and away from the viewer, frame by frame."""
+    import copy
+    out = []
+    for name, v in (("walk down", (0, 2)), ("run down", (0, 7)), ("walk up", (0, -2)), ("run up", (0, -7))):
+        c = run(1.2, run(.5, None, (2, 0)), v)
+        for i in range(6):
+            c = run(4 / 60, c, v)
+            out.append((f"{name} {(i + 1) * 67} ms", copy.deepcopy(c)))
+    return out
+
+
+def flicker(folder, n=90, scale=2.6):
+    """Consecutive 60 fps frames while hanging and swinging, for spotting flicker."""
+    os.makedirs(folder, exist_ok=True)
+    st = Studio(420, 420)
+    it, cat = st.item(), run(.5)
+    cat.t, cat.next_slip = 900.0, 99
+    x, y = cat.cur
+    for i in range(n + 60):
+        x, y = x + 9 * math.sin(i / 22), y - .8 * math.cos(i / 40)
+        cat.update(DT, (x, y), 1)
+        cat.next_slip = 99
+        if i >= 60:
+            size = 2 * EXTENT * scale
+            it.setSize(QSize(size, size).toSizeF())
+            it.setPosition(QPointF(210 - size / 2, 345 - size * GROUND))
+            push(it, cat, CAST["apricot"], size)
+            st.grab().save(os.path.join(folder, f"{i - 60:03d}.png"))
+
+
 def reversal():
     """Turning left while running right: consecutive frames."""
     c = run(1, None, (8, 0))
@@ -544,6 +575,10 @@ if __name__ == "__main__":
         sheet(dst, hang())
     elif kind == "rear":
         sheet(dst, rear())
+    elif kind == "flicker":
+        flicker(dst)
+    elif kind == "down":
+        sheet(dst, down())
     elif kind == "home":
         sheet(dst, home())
     elif kind == "homefilm":

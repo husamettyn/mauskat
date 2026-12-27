@@ -57,6 +57,7 @@ SOUND = {"swipe": "swat", "roll": "chirp", "hop": "chirp", "dizzy": "dizzy", "me
          "startle": "chirp", "yawn": "yawn", "spin": "chirp", "stretch": "yawn", "poke": None, "land": None, "pounce": None}
 WALK_OFF = (.25, .75, 0, .5)          # f1 f2 b1 b2
 RUN_OFF = (.5, .62, 0, .12)
+TROT_OFF = (.5, 1.0, 1.0, .5)         # head-on, left and right have to alternate or the run cannot be seen
 
 
 def lerp(a, b, t):
@@ -109,9 +110,12 @@ GRIP_X, GRIP_Y = 5.0, 66.0        # where the paws grip the cursor while hanging
 TILT = math.sin(.33)              # on-screen share of ground depth (same angle as rig.PITCH)
 REACH = 30.0                      # the cursor rests on the ground this far ahead of the body centre
 REAR, REAR_REACH = -1.05, 38.0    # back-turned stance: angle and cursor distance
+FRONT, FRONT_REACH = 1.36, 36.0   # the same for coming straight at the viewer
 STAY = 66.0                       # cursor within this radius: no walking, the cat turns in place
 PAW = 48.0                        # the paw reaches this far; to hit beyond it, the cat takes a step
 COIL = .1                         # time spent crouching and coiling before a pounce
+BURST = 560.0                     # sudden cursor acceleration (units/s) that makes the cat pounce; anything gentler is walked or run
+LEAP_NEAR, LEAP_FAR = 85.0, 150.0 # length of a pounce, by how hard the cursor was yanked; the rest of the way it runs
 REST = .62                        # resting angle, turned slightly from profile toward the viewer
 
 
@@ -131,6 +135,11 @@ class Cat:
         self.yaw_h, self.yaw_c, self.yaw_r = Spring(.6), Spring(.6), Spring(.6)
         self.lock = None                        # tests only: holds the body at a fixed angle
         self.cvx, self.cvy = Spring(), Spring() # smoothed cursor velocity
+        self.svx, self.svy = Spring(), Spring() # the same, much slower: the difference is how sudden a move is
+        self.surge = 0.0                        # strongest recent burst, quickly forgotten
+        self.leapt = -9.0                       # when it last pounced
+        self.mark = (0.0, 0.0)                  # where the pounce will land
+        self.kick = 0.0                         # phase of the hind legs while hanging
         self.planted = False                    # feet planted: only looks and turns
         self.anchor = (0.0, 0.0)
         self.turning = False
@@ -139,6 +148,8 @@ class Cat:
         self.under = 0.0                        # how long the cursor has been under the body
         self.away = False                       # cursor went up: the cat turns its back to us
         self.rear = Spring(0.0)
+        self.toward = False                     # cursor went down: the cat comes toward us
+        self.front = Spring(0.0)
         self.trail = [0.0, 0.0]                 # recent cursor path, slowly forgotten
         self.toy = (REACH, 0.0)                 # cursor position on the ground: (forward, side)
         self.walk, self.run = Spring(), Spring()
@@ -274,19 +285,31 @@ class Cat:
 
         # The cursor is an object on the ground: the cat moves so that it sits right in front of its paws.
         ux, uy = self.cvx.to(mx / dt, 30, dt), self.cvy.to(my / dt, 30, dt)
+        lx, ly = self.svx.to(mx / dt, 8, dt), self.svy.to(my / dt, 8, dt)
+        self.surge = max(self.surge * math.exp(-9 * dt), min(math.hypot(ux - lx, uy - ly), math.hypot(ux, uy)) / s)
         gap = .8 + .2 * self.gap
         fade = math.exp(-3.2 * dt)
         self.trail = [self.trail[0] * fade + mx / s, self.trail[1] * fade + my / s]
         wx, wy = self.trail
         self._plant(carrying, cx, cy, math.hypot(ux, uy), gap, dt)
+        if not carrying and not self.planted and self.surge > BURST and abs(ux) > .7 * abs(uy) \
+                and math.hypot(cx - self.x, cy - self.y) > 60 * s and math.hypot(self.px.v, self.py.v) < 330 * s:
+            self._leap(clamp((self.surge - BURST) / 1500))
         if math.hypot(wx, wy) > 22 and not self.planted:
             if wy < -.6 * abs(wx):
                 self.away = True
             elif wy > -.2 * abs(wx):
                 self.away = False
+            if wy > .8 * abs(wx):
+                self.toward = True
+            elif wy < .35 * abs(wx):
+                self.toward = False
+        if self.home and not self.home.leaving and (self.home.goal is None or self.home.plan != "come"):
+            self.toward = False                  # on the taskbar it always stands sideways
         rear = self.rear.to(1.0 if self.away else 0.0, 13, dt)
-        offx = lerp(REACH * math.cos(REST), REAR_REACH * math.cos(REAR), rear) * gap
-        offy = lerp(REACH * math.sin(REST), REAR_REACH * math.sin(REAR), rear) * gap * TILT
+        front = self.front.to(1.0 if self.toward and not self.away else 0.0, 9, dt)
+        offx = lerp(lerp(REACH * math.cos(REST), FRONT_REACH * math.cos(FRONT), front), REAR_REACH * math.cos(REAR), rear) * gap
+        offy = lerp(lerp(REACH * math.sin(REST), FRONT_REACH * math.sin(FRONT), front), REAR_REACH * math.sin(REAR), rear) * gap * TILT
         ahead = (cx - self.x) * self.facing / s
         if not carrying and not self.planted and (ahead < -4 or (ahead < 12 and ux * self.facing < -60 * s)):
             self.facing = -self.facing           # cursor passed underneath: turn in place
@@ -297,7 +320,7 @@ class Cat:
             ty = cy + (GRIP_Y * math.cos(.33) - GRIP_X * math.sin(yaw) * TILT) * s
             k = lerp(18.0, 42.0, ease(self.hold_t / .25))      # keep the paws on the cursor
             self.hold_t += dt
-            self.away = False
+            self.away = self.toward = False
             if abs(ux) > 220 * s:
                 self.facing = 1 if ux > 0 else -1
         else:
@@ -306,8 +329,6 @@ class Cat:
             ty = cy - offy * s + uy * lead
             k = lerp(10.0, 24.0, ease(self.at / .4)) if self.action == "land" else 24.0
             leaping = self.action == "pounce" and self.at < self.touch
-            if leaping:
-                k = 15.0                         # if the cursor escapes during an in-place hop, glide after it
             err = math.hypot(tx - self.x, ty - self.y)
             if self.planted or (leaping and self.at < COIL):
                 tx, ty = self.anchor
@@ -321,12 +342,27 @@ class Cat:
         if flying and self.at >= COIL and self.aimed:       # near-constant airspeed; corrects its path if the cursor moves
             u = clamp((self.at + dt - COIL) / (self.touch - COIL))
             u = lerp(u, u * u * (3 - 2 * u), .55)
-            for p, a, b in ((self.px, self.anchor[0], tx), (self.py, self.anchor[1], ty)):
+            if self.at - dt < COIL:
+                self.anchor = self.mark = (self.x, self.y)
+            far = math.hypot(tx - self.anchor[0], ty - self.anchor[1])
+            part = min(1.0, lerp(LEAP_NEAR, LEAP_FAR, self.leap) * s / max(far, 1.0))
+            w = 1.0 if self.at - dt < COIL else (1 - math.exp(-9 * dt)) * (1 - u)      # hardly steers once in the air
+            self.mark = (lerp(self.mark[0], lerp(self.anchor[0], tx, part), w), lerp(self.mark[1], lerp(self.anchor[1], ty, part), w))
+            for p, a, b in ((self.px, self.anchor[0], self.mark[0]), (self.py, self.anchor[1], self.mark[1])):
                 to = lerp(a, b, u)
                 p.v, p.x = (to - p.x) / dt, to
             self.x, self.y = self.px.x, self.py.x
         else:
+            ox, oy, ovy = self.x, self.y, self.py.v
             self.x, self.y = self.px.to(tx, k, dt), self.py.to(ty, k, dt)
+            if not carrying and self.action != "land":           # legs have a top speed and need time to reach it
+                v, was = math.hypot(self.px.v, self.py.v), math.hypot(ovx, ovy)
+                top = min(700 * s + 2.2 * math.hypot(tx - ox, ty - oy) + math.hypot(ux, uy), 3000.0 * max(s, .7))
+                top = min(top, was + 9000 * max(s, .7) * dt)
+                if v > top:
+                    self.px.v, self.py.v = self.px.v * top / v, self.py.v * top / v
+                    self.px.x, self.py.x = ox + self.px.v * dt, oy + self.py.v * dt
+                    self.x, self.y = self.px.x, self.py.x
         if carrying:                             # once gripped, the paws are locked to the cursor
             w = ease(self.hold_t / .2)
             self.px.x, self.py.x = lerp(self.x, tx, w), lerp(self.y, ty, w)
@@ -335,7 +371,7 @@ class Cat:
         vx, vy = self.px.v, self.py.v
         ax = (vx - ovx) / dt
 
-        gait = math.hypot(vx, vy) / max(s, .1)
+        gait = math.hypot(vx, 1.7 * vy) / max(s, .1)       # depth is foreshortened: moving up or down is a longer walk than it looks
         moving = gait > 28
         if moving and self.mode == "nap" and self.action != "startle":
             self.act("startle")
@@ -361,16 +397,12 @@ class Cat:
         gx, gy = (cx - self.x) / self.scale, (cy - self.y) / self.scale
         far = math.hypot(gx, gy / .6)
         if not self.planted:
-            if self.action == "pounce" and self.at < COIL:       # if the cursor moves away while coiling, leap farther
-                self.leap = max(self.leap, clamp((far - REACH) / 130))
             return
         r = math.hypot(gx, gy / .5)
         self.under = self.under + dt if r < 13 and speed < 90 * self.scale else 0.0
         reach = PAW if self.action in ("swipe", "poke") else STAY
         if carrying or far > reach * gap or self.under > .2:
-            self.planted = self.turning = False
-            if not carrying and self.mode != "nap":
-                self._leap(clamp((far - REACH) / 130))
+            self.planted = self.turning = False                  # simply gets up and goes; a burst turns it into a pounce
 
     @property
     def touch(self):
@@ -378,15 +410,17 @@ class Cat:
         return COIL + lerp(.25, .36, self.leap)
 
     def _leap(self, size):
-        """Coils and pounces instead of suddenly standing up."""
-        if self.gentle:
+        """Coils and pounces, at most every second and a half."""
+        if self.gentle or self.mode == "nap" or self.t - self.leapt < 1.5:
             return
         if self.action == "pounce" and self.at < self.touch:
             if self.at < COIL:
                 self.leap = max(self.leap, size)
         elif self.action in (None, "poke", "meow", "yawn", "stretch", "pounce"):
             self.act("pounce")
-            self.leap = size
+            self.leap, self.leapt = size, self.t
+            if not self.planted:
+                self.anchor = (self.x + self.px.v / 24, self.y + self.py.v / 24)
 
     def _shake(self, mx):
         d = 1 if mx > 14 else -1 if mx < -14 else 0
@@ -445,7 +479,7 @@ class Cat:
     def _heading(self, dt, vx, vy, gait, moving, carrying, cx, cy):
         s = max(self.scale, .1)
         gx, gy = (cx - self.x) / s, (cy - self.y) / s
-        rest = REAR if self.away else REST
+        rest = REAR if self.away else FRONT if self.toward else REST
         rest = rest if self.facing > 0 else PI - rest
         far = math.hypot(gx, gy)
         if self.lock is not None:
@@ -464,7 +498,7 @@ class Cat:
                     self.groom_left = 0.0
                     if abs(wrap(want - self.yaw_c.x)) > 1.5:
                         self.idle = 0.0          # a big turn is done in the air with a small hop
-                        if self.mode != "nap":
+                        if self.surge > .6 * BURST:
                             self._leap(0.0)
                 elif d < .05:
                     self.turning = False
@@ -474,6 +508,7 @@ class Cat:
             if abs(c) > .15:
                 self.facing = 1 if c > 0 else -1
             self.away = math.sin(self.head_to) < -.3
+            self.toward = math.sin(self.head_to) > .93
         else:
             # run toward a distant cursor, settle beside it when close
             chase = ramp(38, 95, far)
@@ -520,15 +555,16 @@ class Cat:
         stride, duty = lerp(7.5, 16, rn), lerp(.62, .42, rn)
         back = -1 if vx * math.cos(self.yaw_c.x) < -20 and gait < 200 else 1     # small steps backward
         self.phase += back * min((gait + turn * 7) * duty / (2 * stride), lerp(3.4, 5.4, rn)) * dt
+        depth = abs(math.sin(self.yaw_c.x)) ** 2         # 1 when seen from the front or from behind
         for i, k in enumerate(paws):
-            u = (self.phase + lerp(WALK_OFF[i], RUN_OFF[i], rn)) % 1
+            u = (self.phase + lerp(WALK_OFF[i], lerp(RUN_OFF[i], TROT_OFF[i], depth), rn)) % 1
             if u < duty:
                 fx, fy = 1 - 2 * u / duty, 0.0
             else:
                 h = (u - duty) / (1 - duty)
                 fx, fy = -1 + 2 * ease(h), math.sin(PI * h) ** 1.3
             paws[k][0] += fx * stride * wk
-            paws[k][1] += fy * lerp(5.5, 10, rn) * wk
+            paws[k][1] += fy * lerp(5.5, 10, rn) * lerp(1, 1.55 if k[0] == "f" else 1.2, depth) * wk
         if m == "sit" and turn > .5:
             sh = ramp(.5, 2.5, turn)
             self.phase += min(turn * .55, 2.4) * dt
@@ -546,6 +582,11 @@ class Cat:
         add["hx"] += wk * rn * (6 + 2 * w1)
         add["hy"] += wk * lerp(-walk_bob * .7, w2 * 1.8 - 5, rn)
         add["hp"] += wk * rn * -.08 * w2
+        sway = wk * depth * lerp(1, .7, rn) * math.sin(TAU * (self.phase + .1))    # seen head-on, a walk is a waddle
+        self.spin_c, self.spin_r = .1 * sway, -.17 * sway
+        add["hr"] += .07 * sway
+        add["hy"] += depth * wk * .9 * walk_bob
+        add["my"] += depth * wk * .8 * walk_bob
         if m == "run":
             target.update(tp=.02, tcp=.13, ear=-.5)
 
@@ -576,8 +617,9 @@ class Cat:
         elif m == "carry":
             # hind legs search the air for a foothold; the harder the swing, the more they flail
             wild = clamp(abs(self.swing_v) / 5)
+            self.kick += dt * lerp(4.2, 11, wild)      # accumulated, so a change of pace never makes the legs jump
             for i, k in enumerate(("b1", "b2")):
-                a1 = t * lerp(4.2, 13, wild) + i * PI
+                a1 = self.kick + i * PI
                 paws[k][0] += math.sin(a1) * lerp(2.4, 8, wild)
                 paws[k][1] += max(0, math.cos(a1)) * lerp(2, 7, wild)
             tug = math.sin(t * 2.1)              # pulls itself up a little, then relaxes
@@ -838,8 +880,12 @@ class Cat:
             self.puff -= dt
             if self.puff <= 0:
                 self.puff = .1
-                f = 1 if vx > 0 else -1
-                self.emit("dust", -20 * f, -2, -26 * f, -12, .5, 4)
+                if abs(math.cos(self.yaw_c.x)) > .5:
+                    f = 1 if vx > 0 else -1
+                    self.emit("dust", -20 * f, -2, -26 * f, -12, .5, 4)
+                else:                            # head-on, the dust stays behind on both sides
+                    f = self.rng.uniform(-11, 11)
+                    self.emit("dust", f, -9 if self.toward else 3, f, -8 if self.toward else 4, .5, 4)
         if self.mode == "nap" and not self.action:
             self.zed -= dt
             if self.zed <= 0:

@@ -150,6 +150,7 @@ class Home:
             x = cat.x + way * rng.uniform(80, 130) * s
             if x < self.left + 50 * s or x > self.right - 50 * s or abs(x - self.bowl) < 60 * s:
                 x = cat.x - way * 105 * s
+            x = clamp(x, self.left + 70 * s, self.right - 70 * s)
             self.toy = [x, self.floor + LOW * s]
         if self.stay <= 0:
             if self.plan == "nap" and cat.mode == "nap":     # wakes slowly instead of being startled
