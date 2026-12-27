@@ -27,7 +27,7 @@ INK = QColor("#2a1c19")
 LIGHT = QColor("#fffaf3")
 FILL = QColor("#f5a24b")
 STOP = QColor("#e5484d")
-INK_W, HALO, LINE_W = 1.0, 0.85, 1.6     # in units of 1/24 of the nominal size
+INK_W, LINE_W = 1.0, 1.4                 # in units of 1/24 of the nominal size
 DOT = 3.6                                 # radius of the plain dot
 SMALL = 2.5                               # the dot when something else draws the eye
 
@@ -153,24 +153,21 @@ def moved(path, x, y, k=1.0, turn=0.0):
     return tr.map(path)
 
 
-# An element: (kind, path, alpha, extra, k). k scales the ink and the rim, so a part can grow out of nothing.
-#   body  - filled with a colour (extra), ink outline, light rim (the dot, bars)
-#   line  - an ink stroke extra wide with a light rim (rings, ticks)
-#   solid - filled with ink, light rim (arrow heads)
+# An element: (kind, path, alpha, extra, k). k scales the ink, so a part can grow out of nothing.
+#   body - filled with a colour (extra) inside one ink outline (the dot, bars, arrow heads)
+#   band - the same for an open line, extra wide (rings, ticks, signs)
+#   sign - plain ink, only for what lies on the pale lens
+# One outline is enough: the fill shows on dark ground, the ink on light and on orange.
 def body(path, a=1.0, colour=FILL, k=1.0):
     return ("body", path, a, colour, k)
 
 
-def line(path, a=1.0, w=LINE_W, k=1.0):
-    return ("line", path, a, w * k, k)
+def mark(path, a=1.0, w=LINE_W, k=1.0):
+    return ("sign", path, a, w * k, k)
 
 
-def solid(path, a=1.0, k=1.0):
-    return ("solid", path, a, None, k)
-
-
-def band(path, a=1.0, w=1.3, k=1.0):
-    """A stroke drawn like the dot: coloured core, ink outline, light rim."""
+def band(path, a=1.0, w=LINE_W, k=1.0):
+    """A stroke drawn like the dot: coloured core, ink outline."""
     return ("band", path, a, w * k, k)
 
 
@@ -187,7 +184,7 @@ def badge(t, glyph):
     """A small sign that slides out to the lower right of the dot."""
     k = span(t, .1, 1)
     x = mix(2.0, 7.1, out_cubic(t))
-    scaled = [(kind, moved(p, x, x, 1.3 * max(k, .01)), a, (w * k if kind == "line" else w), max(k, .01))
+    scaled = [(kind, moved(p, x, x, 1.3 * max(k, .01)), a, (w * k if kind == "band" else w), max(k, .01))
               for kind, p, a, w, _ in glyph]
     return [dot(mix(DOT, 3.2, ease(t)))] + (scaled if t > 0 else [])
 
@@ -198,7 +195,7 @@ def plus(half, w=LINE_W):
     p.lineTo(half, 0)
     p.moveTo(0, -half)
     p.lineTo(0, half)
-    return line(p, 1, w)
+    return band(p, 1, w)
 
 
 def question():
@@ -206,7 +203,7 @@ def question():
     p.moveTo(-1.6, -1.2)
     p.cubicTo(-1.6, -3.4, 1.7, -3.4, 1.7, -1.4)
     p.cubicTo(1.7, -0.2, 0, 0, 0, 1.2)
-    return [line(p, 1, 1.45), solid(disc(.85, 0, 3.0))]
+    return [band(moved(p, 0, -1.2), 1, 1.35), body(disc(.75, 0, 1.8))]
 
 
 def menu():
@@ -214,7 +211,7 @@ def menu():
     for y in (-1.9, 0, 1.9):
         p.moveTo(-2.3, y)
         p.lineTo(2.3, y)
-    return [line(p, 1, 1.25)]
+    return [band(p, 1, 1.1)]
 
 
 def curl():
@@ -226,7 +223,7 @@ def curl():
     tip.lineTo(1.2, -3.7)
     tip.lineTo(1.2, 0.1)
     tip.closeSubpath()
-    return [line(p, 1, 1.4), solid(tip)]
+    return [band(moved(p, -.7, 0), 1, 1.3), body(moved(tip, -.7, 0))]
 
 
 # -- the shapes ---------------------------------------------------------------------------------------------
@@ -263,7 +260,7 @@ def frame(shape, t):
             c, s = math.cos(a * math.pi / 2), math.sin(a * math.pi / 2)
             p.moveTo(c * mix(DOT + 1.2, 4.4, g), s * mix(DOT + 1.2, 4.4, g))
             p.lineTo(c * mix(DOT + 1.6, 9.6, g), s * mix(DOT + 1.6, 9.6, g))
-        return [line(p, 1, 1.5, grown(t)), dot(mix(DOT, 1.8, ease(t)))]
+        return [band(p, 1, 1.4, grown(t)), dot(mix(DOT, 1.8, ease(t)))]
     if shape == "cell":
         g = ease(t)
         w, half = mix(2 * DOT, 3.2, g), mix(DOT, 7.0, g)
@@ -275,15 +272,15 @@ def frame(shape, t):
         g = out_cubic(t)
         tip = 9.9 if shape == "move" else 10.3
         k = grown(t, 0, .4)
-        heads = [solid(head(math.radians(a), mix(DOT + 1.4, tip - 3.7, g), mix(DOT + 2.2, tip, g), mix(.6, 2.9, g)),
-                       1, k) for a in ways]
+        heads = [body(head(math.radians(a), mix(DOT + 1.4, tip - 3.7, g), mix(DOT + 2.2, tip, g), mix(.6, 2.9, g)),
+                      1, FILL, k) for a in ways]
         return heads + [dot(mix(DOT, 3.0, ease(t)))]
     if shape in ("col-resize", "row-resize"):
         g = span(t, 0, .7)
         w, h = mix(2 * DOT, 2.2, g), mix(2 * DOT, 13.0, g)
         bar = capsule(0, -(h - w) / 2, 0, (h - w) / 2, w)
         o = out_cubic(t)
-        heads = [solid(head(a, mix(DOT + 1.4, 4.4, o), mix(DOT + 2.2, 9.2, o), mix(.6, 2.7, o)), 1, grown(t, 0, .4))
+        heads = [body(head(a, mix(DOT + 1.4, 4.4, o), mix(DOT + 2.2, 9.2, o), mix(.6, 2.7, o)), 1, FILL, grown(t, 0, .4))
                  for a in (0, math.pi)]
         turn = 90 if shape == "row-resize" else 0
         return [(k, moved(p, 0, 0, 1, turn), a, w, z) for k, p, a, w, z in heads + [body(bar)]]
@@ -343,7 +340,7 @@ def frame(shape, t):
         d = mix(DOT, 0, span(t, 0, .6))
         if d > .05:
             out.append(dot(d))
-        return out + [line(p, 1, 1.45, grown(t, .25, .75))]
+        return out + [mark(p, 1, 1.45, grown(t, .25, .75))]
     raise KeyError(shape)
 
 
@@ -356,38 +353,33 @@ def frames(shape):
 
 # -- painting -----------------------------------------------------------------------------------------------
 def paint(qp, elements, unit):
-    """Rims first, then ink, then fills, so no rim ever covers another part's ink."""
+    """All ink first, then the fills, so parts that touch share one outline."""
     qp.save()
     qp.scale(unit, unit)
     qp.setRenderHint(QPainter.Antialiasing)
-    for step in ("rim", "ink", "fill"):
+
+    def stroke(path, colour, width):
+        qp.strokePath(path, QPen(colour, width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    for step in ("lens", "ink", "fill"):
         for kind, path, a, extra, k in elements:
             if a <= 0.003 or k <= 0.003 or path.isEmpty():
                 continue
             qp.setOpacity(a)
-            colour = LIGHT if step == "rim" else INK
-            if kind == "glass":            # a pale lens behind ink signs, drawn with the rims
-                if step == "rim":
+            if kind == "glass":
+                if step == "lens":
                     qp.fillPath(path, LIGHT)
-                continue
-            if kind == "band":
-                width = extra + {"rim": 2 * (INK_W + HALO), "ink": 2 * INK_W, "fill": 0}[step] * k
-                qp.strokePath(path, QPen(FILL if step == "fill" else colour, width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-                continue
-            if kind == "line":
-                if step != "fill":
-                    width = extra + (2 * HALO * k if step == "rim" else 0)
-                    qp.strokePath(path, QPen(colour, width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-                continue
-            if step == "fill":
+            elif kind == "sign":
+                if step == "ink":
+                    stroke(path, INK, extra)
+            elif step == "ink":
+                stroke(path, INK, 2 * INK_W * k + (extra if kind == "band" else 0))
                 if kind == "body":
+                    qp.fillPath(path, INK)
+            elif step == "fill":
+                if kind == "band":
+                    stroke(path, FILL, extra)
+                else:
                     qp.fillPath(path, extra)
-                continue
-            grow = k * ((INK_W if kind == "body" else 0) + (HALO if step == "rim" else 0))
-            if grow > 0:
-                qp.strokePath(path, QPen(colour, 2 * grow, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            if kind == "solid" or grow > 0:
-                qp.fillPath(path, colour)
     qp.restore()
 
 

@@ -104,6 +104,18 @@ class Theme(unittest.TestCase):
                     self.assertEqual(len({(w, h, hx, hy) for _, w, h, hx, hy, _, _ in fr}), 1, "frames must line up")
                     self.assertLessEqual(fr[0][1], 2 * size)
 
+    def test_nothing_is_cut_off(self):
+        """No shape reaches the edge of its canvas in any frame."""
+        size, seen = 96, 0
+        for shape in pointer.DRAWN:
+            for t, _ in pointer.frames(shape):
+                img, _ = pointer.render(shape, t, size)
+                end = img.width() - 1
+                edge = max(img.pixelColor(*at).alpha() for i in range(end + 1) for at in ((i, 0), (i, end), (0, i), (end, i)))
+                self.assertLess(edge, 9, (shape, round(t, 2)))
+                seen += 1
+        self.assertGreater(seen, 200)
+
     def test_hot_spot_is_the_centre_of_the_dot(self):
         """The click point is the middle of the dot for every shape, at every size."""
         for shape in pointer.DRAWN:
