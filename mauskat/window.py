@@ -56,8 +56,8 @@ QSlider::handle:focus {{ background:#ffc182; }}
 MIXER = (("volume", "Everything"), ("paws", "Paws"), ("voice", "Voice"), ("purr", "Purring"), ("food", "Eating"))
 TRICKS = (("Swat", "swipe"), ("Both paws", "pat"), ("Roll", "roll"), ("Flip", "hop"), ("Pounce", "pounce"),
           ("Meow", "meow"), ("Purr", "purr"), ("Stretch", "stretch"), ("Nap", "yawn"), ("Get dizzy", "dizzy"))
-HANDS = (("Click", "swats at it"), ("Double click", "both paws"), ("Hold", "pins it down"), ("Hold and drag", "hangs on"),
-         ("Right click", "rolls over"), ("Middle click", "does a flip"), ("Wiggle it", "purrs"), ("Shake it hard", "falls over"))
+HANDS = (("Left click", "left paw"), ("Right click", "right paw"), ("Middle click", "both paws"), ("Scroll", "rolls over"),
+         ("Hold", "pins it down"), ("Hold and drag", "hangs on"), ("Wiggle it", "purrs"), ("Shake it hard", "falls over"))
 
 
 def icon(name, colour):

@@ -54,6 +54,7 @@ class Home:
         self.calling = False                # called back while inside: comes out of the door first
         self.leaving = False                # called back: everything is packed away, the cat is free again
         self.yarn = Yarn(house + (150 if bowl < house else -150), floor, [left, floor, right, floor])
+        self.drift = 0.0                    # how fast it is being taken along
         self.riding = False                 # goes along with its house while that is being moved
         self.around = False                 # walking around the ball
         self.hits = 0                       # how often it still wants to bat the ball
@@ -70,7 +71,7 @@ class Home:
     def _glide(self, cat, dt):
         now = [self.left, self.right, self.floor, self.bowl, self.house]
         if now == self.place:
-            self.riding = False
+            self.riding, self.drift = False, 0.0
             return
         if self.plan == "come":                 # nobody has seen it yet
             new = list(self.place)
@@ -93,6 +94,7 @@ class Home:
             self.stay = 0.0                     # its spot is gone, move on
         if self.plan != "come":
             self.riding = self.riding or self.behind or self.door != ""
+            self.drift = dx / dt if self.riding else 0.0
             cat.carry_along(dx if self.riding else 0.0, dy)          # stands on the taskbar, or in the house
             self.toy = [self.toy[0] + (dx if self.riding else 0.0), self.toy[1] + dy]
 
@@ -241,6 +243,10 @@ class Home:
             x = self._free(x, s)
             self.goal = (x, self.floor + LOW * s)
             self.pace = clamp(math.hypot(x - cat.x, self.floor - cat.y) / s / 2.6, 230, 760)
+        if self.calling and not self.behind and not self.door:
+            self.calling = False
+            cat.let_go()
+            return hand
         self._glide(cat, dt)
         self.shown.to(0.0 if self.plan == "come" or cat.yarn else 1.0, 9, dt)
         cat.gentle = True
@@ -253,10 +259,6 @@ class Home:
         self._roll(cat, dt, hand)
         self.yarn.shown.x = self.shown.x
         if self.calling:
-            if not self.behind and not self.door:
-                self.calling = False
-                cat.let_go()
-                return hand
             if self.door != "out":
                 self.door = "out"
                 if cat.mode == "nap":

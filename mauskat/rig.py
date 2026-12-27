@@ -114,8 +114,9 @@ def build(cat, b=PLAIN):
         X, Y, Z = cat.tail[i]
         if cat.barrel or cat.flip:
             c, s = math.cos(yr), math.sin(yr)
-            fx, fz = X * c + Z * s, -X * s + Z * c
-            d = turn(fx, Y, fz, yr)
+            fx, fy, fz = tumble(X * c + Z * s, Y, -X * s + Z * c)
+            X, Z = fx * c - fz * s, fx * s + fz * c
+            d = [X, fy * CP - Z * SP, fy * SP + Z * CP]
         else:
             d = [X, Y * CP - Z * SP, Y * SP + Z * CP]
         nx = [pt[j] + d[j] * SEG * ts for j in range(3)]

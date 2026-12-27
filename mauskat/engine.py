@@ -322,6 +322,7 @@ class Cat:
     def let_go(self):
         """The cat is free again; the furniture disappears."""
         self.home.leaving = True
+        self.px.v += self.home.drift
         self.gentle, self.eat_to, self.pet_to, self.duck_to, self.lock, self.rail = False, 0.0, 0.0, 0.0, None, None
         self.flips, self.trail = [], [0.0, 0.0]
 
@@ -508,7 +509,10 @@ class Cat:
             far = math.hypot(tx - self.anchor[0], ty - self.anchor[1])
             part = min(1.0, lerp(LEAP_NEAR, LEAP_FAR, self.leap) * s / max(far, 1.0))
             w = 1.0 if self.at - dt < COIL else (1 - math.exp(-9 * dt)) * (1 - u)      # hardly steers once in the air
-            self.mark = (lerp(self.mark[0], lerp(self.anchor[0], tx, part), w), lerp(self.mark[1], lerp(self.anchor[1], ty, part), w))
+            gx, gy = lerp(self.anchor[0], tx, part) - self.mark[0], lerp(self.anchor[1], ty, part) - self.mark[1]
+            if w < 1:
+                w = min(w, 260 * s * dt / max(math.hypot(gx, gy), 1.0))
+            self.mark = (self.mark[0] + gx * w, self.mark[1] + gy * w)
             for p, o, to, v0 in ((self.px, self.anchor[0], self.mark[0], self.push[0]), (self.py, self.anchor[1], self.mark[1], self.push[1])):
                 m0, m1, d = v0 * span, .55 * (to - o), to - o       # leaves with the speed it had, lands still running
                 p.x = o + ((u - 2) * u + 1) * u * m0 + (3 - 2 * u) * u * u * d + (u - 1) * u * u * m1
