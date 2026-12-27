@@ -326,11 +326,25 @@ def pivot_film(path, w=960, h=540, scale=3.0):
     print("film", ff.wait())
 
 
+def dizzy():
+    """Lying dizzy, seen from every side."""
+    import copy
+    out = []
+    for name, v in (("right", (6, 0)), ("left", (-6, 0)), ("toward", (0, 6)), ("away", (0, -6))):
+        c, was = run(1.2, run(.5, None, v)), 0
+        c.act("dizzy")
+        for t in (1.0, 1.7, 3.0):
+            c = run(t - was, c)
+            was = t
+            out.append((f"{name} {t} s", copy.deepcopy(c)))
+    return out
+
+
 def tricks():
     """The newer moves, frame by frame."""
     import copy
     out = []
-    for name, times in (("purr", (.2, .5, .8, 1.1, 1.4, 1.8)), ("dizzy", (.25, .55, .95, 1.6, 2.6, 3.0)), ("pat", (.08, .16, .24, .3, .4, .5)),
+    for name, times in (("purr", (.2, .5, .8, 1.1, 1.4, 1.8)), ("dizzy", (.25, .55, .85, .95, 1.1, 1.3, 1.6, 2.2, 2.7, 2.95, 3.2, 3.6)), ("pat", (.08, .16, .24, .3, .4, .5)),
                         ("meow", (.1, .2, .4, .6, .8, 1.0))):
         c, was = run(1.2, run(.5, None, (6, 0))), 0
         c.act(name)
@@ -634,6 +648,8 @@ if __name__ == "__main__":
         flicker(dst)
     elif kind == "down":
         sheet(dst, down())
+    elif kind == "dizzy":
+        sheet(dst, dizzy())
     elif kind == "tricks":
         sheet(dst, tricks())
     elif kind == "props":

@@ -39,6 +39,9 @@ POSES = {
                 hp=-.2, hr=.16, hw=.5, f1x=14, f1y=1, f1z=7, f2x=14, f2y=1, f2z=-7, b1x=-4, b1y=1, b1z=9.5,
                 b2x=-4, b2y=1, b2z=-9.5, tw=PI * .84, tp=-.1, tcw=-.44, tcp=.02,
                 eye=0, happy=1, ear=-.3, bell=0),
+    "flop": pose(rx=-12, ry=11, rr=11.8, cx=9, cy=10.4, cr=10.4, my=10.6, mr=12, hx=21, hy=14.5, hp=-.04,
+                 f1x=21, f1y=1, f1z=14, f2x=21, f2y=1, f2z=-14, b1x=-16, b1y=1, b1z=14, b2x=-16, b2y=1, b2z=-14,
+                 tp=-.05, tcp=.03, bell=0),
     "stretch": pose(rx=-13, ry=26, cx=11, cy=13, cr=9.8, my=19, mr=11.2, hx=23, hy=18, hp=.3,
                     f1x=31, f2x=31, b1x=-14, b2x=-14, tp=1.25, tcp=.2, eye=0, happy=1),
     "roll": pose(rx=-11, ry=13, cx=10, cy=13, my=12.5, hx=21, hy=17, f1x=16, f1y=2, f2x=16, f2y=2,
@@ -734,17 +737,21 @@ class Cat:
             add["hx"] += 3 * hit - 3 * up
             add["hy"] += 7 * up - 4 * hit
             target["wide"], rate = .7, max(rate, 14)
-        elif a == "dizzy":                       # whirls around, keels over, lies on its back for a while
+        elif a == "dizzy":                       # whirls around, then flops onto its belly with all paws spread
             whirl, down = ease(self.at / .85), ease((self.at - .8) / .3) * (1 - ease((self.at - 2.75) / .4))
             self.spin_h = self.spin_c = self.spin_r = 2 * TAU * whirl
             if self.at < 2.8:
-                target, rate = dict(POSES["roll" if self.at > .8 else "stand"]), 13.0
+                target, rate = dict(POSES["flop" if self.at > .8 else "stand"]), 13.0
             target.update(eye=1, happy=0, wide=.6, ear=-.5)
-            self.barrel = PI * ease((self.at - .8) / .3) + PI * ease((self.at - 2.75) / .4)
-            pivot = lerp(18.0, 13.5, down)
+            if self.at - dt < 1.02 <= self.at:   # belly meets floor
+                self.sq_v -= 2.4
+                for f in (-1, 1):
+                    self.emit("dust", 16 * f, -2, 30 * f, -8, .45, 4)
             self.phase += dt * 3 * (1 - whirl)
+            add["hr"] += .16 * down * math.sin(t * 5)
+            add["hy"] += .8 * down * math.sin(t * 5 + 1)
             for i, k in enumerate(paws):
-                paws[k][1] += down * (4 + 2.5 * math.sin(t * 9 + i * 1.7)) + 4 * (1 - whirl) * max(0, math.sin(TAU * (self.phase + WALK_OFF[i])))
+                paws[k][1] += 4 * (1 - whirl) * max(0, math.sin(TAU * (self.phase + WALK_OFF[i])))
         elif a == "roll":
             target, rate = dict(POSES["roll"]), 12.0
             self.barrel = TAU * ease((q - .1) / .8)

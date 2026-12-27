@@ -149,6 +149,19 @@ class T(unittest.TestCase):
                             self.assertLess(r - p[1], 156 * (1 - feet(c)), act)
                             self.assertLess(abs(p[0]) + r, 78, act)
 
+    def test_dizzy_lands_on_its_belly(self):
+        """Whirls, then lies flat: low to the ground, but never on its back."""
+        for v in ((6, 0), (-6, 0), (0, 6), (0, -6)):
+            s = Sim().go(.5, v).go(1.5)
+            s.c.act("dizzy")
+            low = 99
+            for _ in range(240):
+                s.go(1 / 59)
+                self.assertLess(max(abs(s.c.barrel), abs(s.c.flip)), .05, v)
+                low = min(low, s.c.p["hy"])
+            self.assertLess(low, 20)
+            self.assertGreater(s.c.p["hy"], 35)                 # and gets up again
+
     def test_hanging_legs_never_flicker(self):
         """The longer the program ran, the worse it was: a phase computed from the clock jumps when the pace changes."""
         math = __import__("math")

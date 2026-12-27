@@ -211,10 +211,21 @@ function goHome() {
 function target(t) {
   if (show) { const g = show(t); if (g) return g; show = null; }
   if (mouse) {
-    if (form) { const r = form.getBoundingClientRect(); return {x: r.left - 14, y: clamp(mouse.y, 120, innerHeight - 30)}; }   // waits beside the form while you fill it in
-    return mouse;
+    return form ? {...mouse, b: 0} : mouse;               // over a form it only follows: no hanging on while a slider is dragged
   }
   return {x: at.x, y: at.y + 4 * at.s};
+}
+/* The cat turns see-through while it sits on the text field you are typing in. */
+let clear = 1;
+function veil(dt) {
+  const f = document.activeElement;
+  let over = false;
+  if (f && f.matches('input:not([type=range]):not([type=color])')) {
+    const r = f.getBoundingClientRect(), w = 40 * scale;
+    over = cat.x + w > r.left && cat.x - w < r.right && cat.y + 8 * scale > r.top && cat.y - 72 * scale < r.bottom;
+  }
+  clear = lerp(clear, over ? .22 : 1, 1 - Math.exp(-12 * dt));
+  canvas.style.opacity = clear > .99 ? '' : clear.toFixed(2);
 }
 function live(t, dt) {
   const n = dotPlace(t), f = 1 - Math.exp(-14 * dt);
@@ -225,12 +236,13 @@ function live(t, dt) {
   at.s = lerp(at.s, n.s, f);
   arrow.style.transform = `translate(${at.x}px, ${at.y}px) scale(${at.s})`;
   if (paused) return;
-  const small = innerWidth < 700 ? .95 : 1.2, want = cat.home ? small * 1.3 : lerp(small, heroScale(), ease(clamp(1 - scrollY / (innerHeight * .75), 0, 1)));
+  const small = innerWidth < 700 ? .95 : 1.2, want = cat.home ? small * 1.3 : form && !show ? small * .8 : lerp(small, heroScale(), ease(clamp(1 - scrollY / (innerHeight * .75), 0, 1)));
   scale = lerp(scale, want, 1 - Math.exp(-6 * dt));
   const h = target(t);
   cat.scale = scale;
   if (cat.home) cat.home.fit(...room());
   if (queue.length) buttons = queue.shift();
+  veil(dt);
   cat.update(dt, [h.x, h.y], h.b ?? buttons);
   cat.sounds = [];
   watch();
