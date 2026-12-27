@@ -65,7 +65,7 @@ Coats of real cats with the names cats get in Turkey: Tekir is the tabby, Paşa 
 <td align="center" width="20%"><img src="mauskat/icons/boncuk.png" width="104" alt="Boncuk"><br><b>Boncuk</b><br><sub>Wears three colours, picks none.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 <td align="center" width="20%"><img src="mauskat/icons/duman.png" width="104" alt="Duman"><br><b>Duman</b><br><sub>Sleeps on warm laptops.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 <td align="center" width="20%"><img src="mauskat/icons/findik.png" width="104" alt="Fındık"><br><b>Fındık</b><br><sub>Knows every shopkeeper on the street.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="mauskat/icons/gumus.png" width="104" alt="Gümüş"><br><b>Gümüş</b><br><sub>You never hear her arrive.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/fistik.png" width="104" alt="Fıstık"><br><b>Fıstık</b><br><sub>You never hear her arrive.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 </tr>
 <tr>
 <td align="center" width="20%"><img src="mauskat/icons/minnos.png" width="104" alt="Minnoş"><br><b>Minnoş</b><br><sub>A Van cat. Swims, and tells everyone.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
