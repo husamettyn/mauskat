@@ -129,7 +129,7 @@ def paint_particles(qp: QPainter, cat, who):
         qp.setOpacity(1)
 
 
-TINTS = {"room": "#4a3029", "kibble": "#b0713d", "kibble+": "#c98a50"}
+TINTS = {"room": "#4a3029", "room+": "#6b483b", "kibble": "#b0713d", "kibble+": "#c98a50"}
 
 
 def tone(who, name):

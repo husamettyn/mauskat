@@ -10,6 +10,7 @@ from PySide6.QtQuick import QQuickPaintedItem
 
 from .characters import DEFAULT, load_all
 from .draw import EXTENT, INK, paint_bowl, paint_house, paint_particles, paint_yarn, push
+from .home import layers
 from .platforms.dirs import config_home
 from .rig import feet
 from .props import BOWL_BOX, HOUSE_BOX, YARN_BOX
@@ -73,7 +74,7 @@ class FxItem(QQuickPaintedItem):
     def __init__(self, parent, cat, st, dot=lambda: None):
         super().__init__(parent)
         self.setParentItem(parent)
-        self.setZ(3)
+        self.setZ(9)
         self.cat, self.st, self.dot = cat, st, dot
 
     def paint(self, qp):
@@ -120,36 +121,33 @@ class PropItem(QQuickPaintedItem):
 
 
 class Furniture:
-    """House, bowl and yarn in one window. The cat goes between the back and the front of the house."""
+    """House, bowl and yarn in one window, stacked with the cat the way home.layers() says."""
 
     def __init__(self, parent, st):
-        self.back = PropItem(parent, st, HOUSE_BOX, lambda qp, who, shown: paint_house(qp, who, "back", shown), -2)
-        self.front = PropItem(parent, st, HOUSE_BOX, lambda qp, who, shown: paint_house(qp, who, "front", shown), -1)
-        self.bowl = PropItem(parent, st, BOWL_BOX, lambda qp, who, level, shown: paint_bowl(qp, who, level / 9, shown), 2)
-
-        self.yarn = PropItem(parent, st, YARN_BOX, paint_yarn, 2)
+        def piece(box, paint):
+            return PropItem(parent, st, box, paint, 0)
+        self.items = dict(back=piece(HOUSE_BOX, lambda qp, who, shown: paint_house(qp, who, "back", shown)),
+                          front=piece(HOUSE_BOX, lambda qp, who, shown: paint_house(qp, who, "front", shown)),
+                          bowl=piece(BOWL_BOX, lambda qp, who, level, shown: paint_bowl(qp, who, level / 9, shown)),
+                          yarn=piece(YARN_BOX, paint_yarn))
 
     def isVisible(self):
-        return self.bowl.isVisible() or self.yarn.isVisible()
+        return any(i.isVisible() for i in self.items.values())
 
-    def roll(self, yarn, scale, cat_y, left=0, top=0):
-        """Places the ball: behind the cat when it lies farther away."""
-        self.yarn.setVisible(yarn is not None)
-        if yarn is not None:
-            self.yarn.setZ(2 if yarn.y >= cat_y else -1)
-            self.yarn.put(yarn.x - left, yarn.y - top, scale, round(yarn.angle, 1), round(yarn.shown.x, 2))
-
-    def put(self, home, scale, left=0, top=0):
-        """left, top: where the window begins on the desktop."""
-        on = home is not None and home.shown.x > .02
-        for item in (self.back, self.front, self.bowl):
-            item.setVisible(on)
-        if on:
+    def put(self, cat, item, left=0, top=0):
+        """item: the cat's own item. left, top: where the window begins on the desktop."""
+        home, ball, order = cat.home, cat.ball, layers(cat)
+        for name, thing in self.items.items():
+            thing.setVisible(name in order and (name != "yarn" or ball is not None))
+        for z, name in enumerate(order):
+            (item if name == "cat" else self.items[name]).setZ(z)
+        if "back" in order:
             shown = round(home.shown.x, 2)
-            self.back.put(home.house - left, home.floor - top, scale, shown)
-            self.front.put(home.house - left, home.floor - top, scale, shown)
-            self.front.setZ(1 if home.behind else -1)
-            self.bowl.put(home.bowl - left, home.floor - top, scale, math.ceil(home.level * 9), shown)
+            for name in ("back", "front"):
+                self.items[name].put(home.house - left, home.floor - top, cat.scale, shown)
+            self.items["bowl"].put(home.bowl - left, home.floor - top, cat.scale, math.ceil(home.level * 9), shown)
+        if ball:
+            self.items["yarn"].put(ball.x - left, ball.y - top, cat.scale, round(ball.angle, 1), round(ball.shown.x, 2))
 
 
 def place(item, fx, cat, coat, x, y, dpr):

@@ -66,7 +66,7 @@ class Parity(unittest.TestCase):
                 hand = (cat.x + 20 * ((j // 6) % 2), cat.y - 30) if 40 < i < 46 else (10, 10)
                 cat.update(1 / 60, hand, 0)
             rows.append([cat.mode, numbers(cat, shape)])
-        js = convert(*(os.path.join(ROOT, "mauskat", f) for f in ("engine.py", "home.py", "yarn.py", "rig.py"))) + """
+        js = convert(*(os.path.join(ROOT, "mauskat", f) for f in ("engine.py", "yarn.py", "home.py", "rig.py"))) + """
 const {plan, shape} = JSON.parse(require('fs').readFileSync(0, 'utf8')), {Cat, Home, Yarn, furnish, build} = globalThis.Engine;
 const c = new Cat(); c.nap_after = 5; let n = 0, x = 400, y = 300;
 c.rng = {random() { n = (n * 73 + 41) % 101; return n / 101; }, uniform(a, b) { return a + (b - a) * this.random(); }};

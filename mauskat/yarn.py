@@ -29,7 +29,7 @@ class Yarn:
         """Sends it off. a: direction on the ground, v: speed."""
         self.vx, self.vy, self.still = math.cos(a) * v, math.sin(a) * v * TILT, 0.0
 
-    def _roll(self, dt, s):
+    def roll(self, dt, s):
         left, top, right, bottom = self.area
         slow = math.exp(-1.15 * dt)
         self.x, self.y = self.x + self.vx * dt, self.y + self.vy * dt
@@ -44,7 +44,7 @@ class Yarn:
             self.y, self.vy = clamp(self.y, top + 2 * r, bottom - r / 2), -.65 * self.vy
         self.still = 0.0 if self.speed > 0 else self.still + dt
 
-    def _push(self, dt, hand, s):
+    def shove(self, dt, hand, s):
         """The cursor is solid: running into the ball sends it ahead."""
         was, self.hand = self.hand or hand, hand
         mx, my = hand[0] - was[0], hand[1] - was[1]
@@ -66,9 +66,9 @@ class Yarn:
         """Returns what the cat should follow now: the ball while it is exciting, otherwise the cursor."""
         s = cat.scale
         self.shown.to(1.0, 11, dt)
-        if self._push(dt, hand, s):
+        if self.shove(dt, hand, s):
             self.fun = 4
-        self._roll(dt, s)
+        self.roll(dt, s)
         was = self.hunting
         self.hunting = self.fun > 0 and cat.mode != "carry" and not cat.home and not cat.buttons
         if self.hunting:

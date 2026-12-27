@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from mauskat.engine import LEFT, MIDDLE, RIGHT, Cat
-from mauskat.home import Home, furnish
+from mauskat.home import Home, furnish, layers
 
 
 class Sim:
@@ -243,12 +243,11 @@ class T(unittest.TestCase):
 
     def test_paws(self):
         s = Sim().go(.5, (6, 0)).go(1.5)
-        s.go(1, b=LEFT)
-        self.assertEqual(s.c.action, "swipe")               # held down: the paw stays there
-        s.go(.5)
-        self.assertIsNone(s.c.action)
-        s.go(.06, b=LEFT).go(.1).go(.06, b=LEFT)
-        self.assertEqual(s.c.action, "pat")                 # double click
+        for b, act in ((LEFT, "swipe"), (RIGHT, "swipe"), (MIDDLE, "pat")):
+            s.go(1, b=b)
+            self.assertEqual(s.c.action, act)               # held down: the paw stays there
+            s.go(.8)
+            self.assertIsNone(s.c.action)
 
     def test_waits_with_the_computer(self):
         s = Sim().go(.5, (6, 0)).go(1.5)
@@ -333,8 +332,25 @@ class T(unittest.TestCase):
         self.assertNotEqual(s.c.mode, "nap")
 
     def test_buttons(self):
-        for b, a in ((LEFT, "swipe"), (RIGHT, "roll"), (MIDDLE, "hop")):
-            self.assertEqual(Sim().go(.3).go(.05, b=b).c.action, a)
+        """Left button, left paw; right button, right paw; as seen on the screen, whichever way the cat faces."""
+        for v in ((6, 0), (-6, 0), (0, 6), (0, -6)):
+            for b, side in ((LEFT, -1), (RIGHT, 1)):
+                c = Sim().go(.5, v).go(1.5).go(.05, b=b).c
+                self.assertEqual(c.action, "swipe")
+                across = {"f1": -math.sin(c.yaw_c.x), "f2": math.sin(c.yaw_c.x)}[c.paw]     # where that paw is on the screen
+                self.assertGreater(across * side, 0, (v, b))
+        self.assertEqual(Sim().go(.3).go(.05, b=MIDDLE).c.action, "pat")
+
+    def test_scroll_rolls_once(self):
+        s = Sim().go(.5, (6, 0)).go(1.5)
+        rolls, was = 0, None
+        for i in range(90):
+            if i < 60:
+                s.c.scroll()
+            s.go(1 / 59)
+            rolls += s.c.action == "roll" and was != "roll"
+            was = s.c.action
+        self.assertEqual(rolls, 1)
 
     def test_click_burst_meows(self):
         s = Sim().go(.3)
@@ -410,27 +426,33 @@ class T(unittest.TestCase):
         return c
 
     def test_home_life(self):
-        """Walks to the taskbar, stays on it, and does everything it should within ten minutes."""
+        """Walks to the taskbar, stays on it, does everything it should, and is never behind anything but its own front wall."""
         for seed, scale in ((1, 1.0), (2, 1.6), (3, .6), (4, 2.2)):
-            c, modes, acts, inside, was = self.at_home(seed, scale), set(), set(), 0, None
+            c, modes, acts, inside, was, hits = self.at_home(seed, scale), set(), set(), 0, False, 0
             for i in range(60 * 600):
                 c.update(1 / 60, (50, 50), 0)
+                h, order = c.home, layers(c)
                 if i > 60 * 9:
-                    self.assertLess(abs(c.y - 1034), 9 * scale, (seed, i / 60, c.home.plan))
+                    self.assertLess(abs(c.y - 1034), 9 * scale + h.depth * scale, (seed, i / 60, h.plan))
                     self.assertTrue(10 * scale < c.x < 1920 - 10 * scale, c.x)
                     modes.add(c.mode)
                     acts.add(c.action)
-                    if c.mode == "nap" and c.home.indoors:
+                    if c.mode == "nap" and h.indoors:
                         inside += 1
-                        self.assertTrue(c.home.behind)
-                        self.assertLess(abs(c.x - c.home.house), 14 * scale)
-                    if was is not None and was != c.home.behind:      # the wall may only change sides where nobody sees it
-                        self.assertGreater(abs(c.x - c.home.house), 85 * scale)
-                was = c.home.behind
+                        self.assertTrue(h.behind)
+                if h.shown.x > .02:
+                    self.assertLess(order.index("bowl"), order.index("cat") if not h.behind else 99)
+                    self.assertLess(order.index("back"), order.index("cat"))
+                    if h.behind:                                      # only ever inside its own doorway
+                        self.assertLess(abs(c.x - h.house), 8 * scale)
+                if was != h.behind:                                   # and it goes through the door, back or face to us
+                    self.assertEqual(h.door, "in" if h.behind else "out")
+                    self.assertLess(abs(math.cos(c.yaw_c.x)), .3)
+                was = h.behind
                 if c.mode == "eat":
-                    self.assertLess(abs(abs(c.x - c.home.bowl) - 24.4 * scale), 8 * scale)
+                    self.assertLess(abs(abs(c.x - h.bowl) - 34 * scale), 8 * scale)
             self.assertTrue({"walk", "sit", "eat", "nap", "groom"} <= modes, (seed, modes))
-            self.assertTrue({"pounce", "stretch"} <= acts, (seed, acts))
+            self.assertTrue({"swipe", "stretch"} <= acts, (seed, acts))
             self.assertGreater(inside, 600, seed)
 
     def test_petting(self):

@@ -145,7 +145,7 @@ class Pacing:
     def resting(self):
         """Sitting or asleep with a still cursor: 30 frames a second are enough."""
         c, a = self.app.cat, self.app
-        if c.yarn and (c.yarn.speed > 0 or c.yarn.hunting):
+        if c.ball and (c.ball.speed > 0 or c.ball.hunting):
             return False
         if c.calm:
             return True
@@ -190,12 +190,10 @@ class Pacing:
         now = time.monotonic()
         gap, self.drawn = now - self.drawn, now
         showing, lead = [], None
-        for w, item, fx, bowl in a.wins:
+        for w, item, fx, things in a.wins:
             g = w.screen().geometry()
-            if c.home or bowl.isVisible():     # repaints itself only when it changes
-                bowl.put(c.home, c.scale, g.x(), g.y())
-            if c.yarn or bowl.yarn.isVisible():
-                bowl.roll(c.yarn, c.scale, c.y, g.x(), g.y())
+            if c.home or c.yarn or things.isVisible():       # each piece repaints itself only when it changes
+                things.put(c, item, g.x(), g.y())
             on = rect.intersects(QRectF(g))
             if on:
                 dpr = w.effectiveDevicePixelRatio()

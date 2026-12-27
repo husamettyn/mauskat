@@ -7,6 +7,8 @@ import os
 import subprocess
 import sys
 
+os.environ["QSG_RENDER_LOOP"] = "basic"        # grabbing holds the GIL, so Python items must be painted on this very thread
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from PySide6.QtCore import QEventLoop, QPointF, QRect, QSize, Qt, QTimer, QUrl
@@ -102,16 +104,6 @@ def sheet(path, cells, cols=6, cell=250, scale=2.0, coats=("apricot",)):
         qp.translate((i % cols + .5) * cell, (i // cols + .8) * cell)
         qp.scale(scale, scale)
         paint_particles(qp, cat, CAST["apricot"])
-        if cat.home:
-            if cat.home.behind:
-                qp.save()
-                qp.translate((cat.home.house - cat.x) / cat.scale, (cat.home.floor - cat.y) / cat.scale)
-                paint_house(qp, CAST["apricot"], "front", cat.home.shown.x)
-                qp.restore()
-            qp.save()
-            qp.translate((cat.home.bowl - cat.x) / cat.scale, (cat.home.floor - cat.y) / cat.scale)
-            paint_bowl(qp, CAST["apricot"], cat.home.level, cat.home.shown.x)
-            qp.restore()
         if hasattr(cat, "mark"):
             qp.translate(*cat.mark)
             qp.scale(1 / scale, 1 / scale)
@@ -389,77 +381,33 @@ def props(path):
     img.save(path)
 
 
-def home():
-    """Home mode: one frame from every kind of thing it does."""
-    import copy
-    c, out, seen = run(1, None, (3, 0)), [], {}
-    c.send_home(Home(*furnish(0, 1200, 900, .75, 1)))
-    for i in range(60 * 400):
-        x, y = (c.x + 16 * (1 if i // 9 % 2 else -1), c.y - 40) if 9000 < i < 9400 else (0, 0)
-        c.update(DT, (x, y), 0)
-        key = "pet" if c.pet_to else c.home.plan + " " + c.mode
-        if c.home.there or c.pet_to or key.endswith(("walk", "run")):
-            seen[key] = seen.get(key, 0) + 1
-            if seen[key] in (45, 120):
-                out.append((key, copy.deepcopy(c)))
-    return out
-
-
-def home_film(path, w=1280, h=420, scale=2.2, seconds=75, seed=5):
-    """The cat on a taskbar: walking in, eating, playing, being petted, sleeping."""
-    st = Studio(w, h, "#cfe6df")
-    it, cat = st.item(), Cat(seed=seed)
-    cat.scale, floor = scale, h - 58
+def home_scene(folder, seconds="90", seed="5", every="6", at=".6"):
+    """Home life as numbered frames, with the real windows' layers. frames.json tells what happens in each."""
+    import json
+    from mauskat.settings import Furniture, Settings
+    os.makedirs(folder, exist_ok=True)
+    w, h, scale, floor, notes = 900, 330, 1.5, 290, []
+    st, cat = Studio(w, h, "#cfe6df"), Cat(seed=int(seed))
+    it, room, cat.scale = st.item(), Furniture(st.win.contentItem(), dict(Settings(), coat="apricot")), scale
     for _ in range(40):
-        cat.update(DT, (160, 150), 0)
-    cat.send_home(Home(*furnish(0, w, floor, .8, scale)))
-    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}",
-                           "-r", "60", "-i", "-", "-pix_fmt", "yuv420p", "-crf", "17", path], stdin=subprocess.PIPE)
-    script = [("eat", 6.5), ("play", 4), ("look", 9), ("wash", 3), ("nap", 14), ("look", 5)]
-    hand, last, stroked = [160.0, 150.0], cat.home.plan, 0
-    for i in range(seconds * 60):
-        if cat.home.plan != last and script:         # shows everything in a fixed order
-            plan, stay = script.pop(0)
-            cat.home.plan, cat.home.stay = plan, stay
-            if plan == "eat":
-                cat.home.goal, cat.home.pace, cat.home.there = (cat.home.bowl, floor + 5.6 * scale), 125, False
-            last = plan
-        petting = cat.home.plan == "look" and cat.home.there and len(script) == 3 and 40 < stroked < 340
-        stroked += cat.home.plan == "look" and cat.home.there and len(script) == 3
-        goal = (cat.x + 34 * math.sin(i * .13), cat.y - 52 * scale) if petting else (w * .2, 60)
-        for k in (0, 1):
-            hand[k] += (goal[k] - hand[k]) * .12
-        cat.update(DT, tuple(hand), 0)
-        st.put(it, cat, "apricot", cat.x, cat.y, scale)
-        img = st.grab()
-        qp = QPainter(img)
-        qp.setRenderHint(QPainter.Antialiasing)
-        qp.fillRect(0, floor, w, h - floor, QColor("#22302d"))
-        for n in range(6):
-            qp.setPen(Qt.NoPen)
-            qp.setBrush(QColor("#3a4c47"))
-            qp.drawRoundedRect(w // 2 - 150 + n * 52, floor + 11, 36, 36, 10, 10)
-        qp.end()
-        qp = QPainter(img)
-        qp.setRenderHint(QPainter.Antialiasing)
-        qp.save()
-        qp.translate(cat.home.bowl, floor)
-        qp.scale(scale, scale)
-        paint_bowl(qp, CAST["apricot"], cat.home.level, cat.home.shown.x)
-        qp.restore()
-        qp.save()
-        qp.translate(cat.x, cat.y)
-        qp.scale(scale, scale)
-        paint_particles(qp, cat, CAST["apricot"])
-        qp.restore()
-        qp.translate(*hand)
-        qp.setPen(QPen(Qt.white, 1.6))
-        qp.setBrush(QColor("#1b1b1b"))
-        qp.drawPolygon(ARROW)
-        qp.end()
-        ff.stdin.write(bytes(img.constBits()))
-    ff.stdin.close()
-    print("film", ff.wait())
+        cat.update(DT, (160, 120), 0)
+    cat.send_home(Home(*furnish(0, w, floor, float(at), scale)))
+    for i in range(int(float(seconds) * 60)):
+        cat.update(DT, (5, 5), 0)
+        near = cat.home.door or abs(cat.home.depth) > 0 and cat.home.depth < 12
+        if i % (2 if near else int(every)) == 0:
+            st.put(it, cat, "apricot", cat.x, cat.y, scale)
+            room.put(cat, it)
+            img = st.grab()
+            qp = QPainter(img)
+            qp.fillRect(0, floor, w, h - floor, QColor("#22302d"))
+            qp.setPen(Qt.white)
+            qp.drawText(8, h - 12, f"{i / 60:.1f} s  {cat.home.plan} {cat.home.door} {cat.mode} {cat.action or ''}  behind={cat.home.behind}")
+            qp.end()
+            img.save(os.path.join(folder, f"{len(notes):04d}.png"))
+            notes.append(dict(t=i / 60, plan=cat.home.plan, door=cat.home.door, mode=cat.mode, behind=cat.home.behind))
+    with open(os.path.join(folder, "frames.json"), "w", encoding="utf-8") as f:
+        json.dump(notes, f)
 
 
 def down():
@@ -655,9 +603,7 @@ if __name__ == "__main__":
     elif kind == "props":
         props(dst)
     elif kind == "home":
-        sheet(dst, home())
-    elif kind == "homefilm":
-        home_film(dst)
+        home_scene(dst, *sys.argv[3:])
     elif kind == "film":
         film(dst)
     elif kind == "icons":

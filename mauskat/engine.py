@@ -154,6 +154,9 @@ class Cat:
         self.wait = Spring(0.0)                 # the little loader over its head
         self.leg, self.leg_t, self.purred = 0.0, 0.0, -9.0     # one stroke of a cursor being shaken
         self.yarn = None                        # a yarn.Yarn lying around
+        self.wheel = -9.0                       # when the wheel last turned
+        self.rail = None                        # led along exactly this path (through the door of its house)
+        self.duck, self.duck_to = Spring(0.0), 0.0      # head and tail low, to fit through the door
         self.planted = False                    # feet planted: only looks and turns
         self.anchor = (0.0, 0.0)
         self.turning = False
@@ -236,18 +239,50 @@ class Cat:
     def press(self, new):
         if new & LEFT:
             self.clicks = [c for c in self.clicks if self.t - c < 1.1] + [self.t]
-            n = len(self.clicks)
-            if n >= 4:
+            if len(self.clicks) >= 4:
                 self.clicks = []
                 self.act("meow")
-            elif n > 1 and self.t - self.clicks[n - 2] < .36:
-                self.act("pat")                  # double click: both paws at once
             else:
-                self.act("swipe")
+                self._swat(-1)
         elif new & RIGHT:
-            self.act("roll")
+            self._swat(1)
         elif new & MIDDLE:
-            self.act("hop")
+            self.act("pat")
+
+    def _swat(self, side):
+        """Left button, left paw. side: which paw as seen on the screen, whatever way the cat is facing."""
+        self.act("swipe")
+        self.paw = "f1" if (side < 0) == (math.sin(self.yaw_c.x) >= 0) else "f2"
+
+    def scroll(self):
+        """The wheel turned: rolls over, once per turn of the wheel."""
+        fresh, self.wheel = self.t - self.wheel > .4, self.t
+        if fresh and self.planted and not self.home and self.mode not in ("nap", "carry") and self.action in (None, "poke"):
+            self.act("roll")
+            self.sounds.pop()                    # quietly: people scroll all day
+
+    @property
+    def ball(self):
+        """The ball of yarn in sight: the one at home, or the one on the desktop."""
+        return self.home.yarn if self.home else self.yarn
+
+    # -- used by home.py ----------------------------------------------------------
+    def rest(self):
+        """Stops right here."""
+        self.planted, self.turning, self.under = True, False, 0.0
+        self.anchor = (self.x, self.y)
+        self.px.v = self.py.v = 0.0
+
+    def carry_along(self, dx):
+        self.x += dx
+        self.px.x += dx
+        self.anchor = (self.anchor[0] + dx, self.anchor[1])
+
+    def let_go(self):
+        """The cat is free again; the furniture disappears."""
+        self.home.leaving = True
+        self.gentle, self.eat_to, self.pet_to, self.duck_to, self.lock, self.rail = False, 0.0, 0.0, 0.0, None, None
+        self.flips, self.trail = [], [0.0, 0.0]
 
     def emit(self, kind, x, y, vx, vy, life, size):
         self.particles.append(Particle(kind, x, y, vx, vy, life, size))
@@ -258,9 +293,10 @@ class Cat:
 
     def call(self):
         if self.home:
-            self.home.leaving = True
-            self.gentle, self.eat_to, self.pet_to = False, 0.0, 0.0
-            self.flips, self.trail = [], [0.0, 0.0]
+            if self.home.behind or self.home.door:       # not through the wall: it comes out of the door first
+                self.home.calling = True
+                return
+            self.let_go()
             if self.mode == "nap":
                 self.act("wake")
 
@@ -272,8 +308,10 @@ class Cat:
         if self.home and self.x is not None:
             if not self.home.leaving:
                 cursor, buttons = self.home.drive(self, dt, cursor), 0
-            elif self.home.shown.to(0.0, 14, dt) < .02:
-                self.home = None
+            else:
+                self.home.yarn.shown.x = self.home.shown.to(0.0, 14, dt)
+                if self.home.shown.x < .02:
+                    self.home = None
         if self.yarn and self.x is not None:
             cursor = self.yarn.drive(self, dt, cursor)
         cx, cy = cursor
@@ -336,7 +374,7 @@ class Cat:
         offx = lerp(lerp(REACH * math.cos(REST), FRONT_REACH * math.cos(FRONT), front), REAR_REACH * math.cos(REAR), rear) * gap
         offy = lerp(lerp(REACH * math.sin(REST), FRONT_REACH * math.sin(FRONT), front), REAR_REACH * math.sin(REAR), rear) * gap * TILT
         ahead = (cx - self.x) * self.facing / s
-        if not carrying and not self.planted and (ahead < -4 or (ahead < 12 and ux * self.facing < -60 * s)):
+        if not carrying and not self.planted and not self.rail and (ahead < -4 or (ahead < 12 and ux * self.facing < -60 * s)):
             self.facing = -self.facing           # cursor passed underneath: turn in place
         side = self.side.to(self.facing, 13, dt)
         if carrying:
@@ -350,7 +388,10 @@ class Cat:
                 self.facing = 1 if ux > 0 else -1
         else:
             lead = .018                          # don't fall behind fast moves
-            if self.home and not self.home.leaving:
+            if self.rail:
+                tx, ty = self.rail
+                self.planted = False
+            elif self.home and not self.home.leaving:
                 tx, ty = cx - side * offx * s, cy - offy * s
             else:                               # heads straight for it and stops within reach; never makes room for it
                 gx, gy = cx + ux * lead - self.x, (cy + uy * lead - self.y) / TILT
@@ -372,7 +413,7 @@ class Cat:
             err = math.hypot(tx - self.x, ty - self.y)
             if self.planted or (leaping and self.at < COIL):
                 tx, ty = self.anchor
-            elif err < 6 * s and math.hypot(ux, uy) < 60 * s and self.action != "land" and not leaping:
+            elif not self.rail and err < (1.2 if self.home else 6) * s and math.hypot(ux, uy) < 60 * s and self.action != "land" and not leaping:
                 self.planted, self.under = True, 0.0         # arrived: stop softly, using up the remaining speed
                 self.anchor = tx, ty = self.x + self.px.v / k, self.y + self.py.v / k
         ovx = self.px.v
@@ -423,7 +464,7 @@ class Cat:
             self.idle = min(self.idle, 1.5)      # no sleeping while the toy is moving
         if self.action:
             self.at += dt
-            if self.action in ("swipe", "pat") and buttons & LEFT:       # button held down: the paw stays on the cursor
+            if self.action in ("swipe", "pat") and buttons:              # button held down: the paw stays on the cursor
                 self.at = min(self.at, .58 * ACTIONS[self.action])
             if self.at >= (self.touch + .14 if self.action == "pounce" else ACTIONS[self.action]):
                 done, self.action = self.action, None
@@ -870,6 +911,13 @@ class Cat:
             p["hr"] += .26 * lean * math.sin(self.yaw_c.x)
             p["hp"] += .16 * love
             p["hx"] += 1.8 * lean * math.cos(self.yaw_c.x)
+        low = self.duck.to(self.duck_to, 11, dt)
+        if low > .004:
+            p["hy"] -= low * max(0.0, p["hy"] - 25)
+            p["hx"] += 2 * low
+            for k in ("cy", "ry", "my"):
+                p[k] -= 2.5 * low * clamp((p[k] - 12) / 8)
+            p["tp"], p["tcp"], p["ear"] = lerp(p["tp"], -.15, low), lerp(p["tcp"], .06, low), p["ear"] - .35 * low
         c = math.cos(self.yaw_c.x)
         if abs(c) > .15:
             self.mirror = 1 if c > 0 else -1

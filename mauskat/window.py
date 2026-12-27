@@ -142,8 +142,7 @@ class Stage(QQuickWidget):
                 c.yarn.fun = 2
         else:
             c.yarn = None
-        self.room.put(c.home, c.scale)
-        self.room.roll(c.yarn, c.scale, c.y)
+        self.room.put(c, self.item)
 
     def mouseMoveEvent(self, e):
         self.cur = (e.position().x(), e.position().y())
