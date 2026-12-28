@@ -11,7 +11,7 @@ Mauskat has no account, no analytics and no network code. Nothing leaves your co
 | Whether the busy cursor is showing (Windows, X11) | The cat waits with you |
 | Size of the usable screen area | The cat sits on top of the taskbar |
 
-How scrolling is seen: Windows sends a copy through Raw Input; macOS through an NSEvent global monitor (no accessibility permission); X11 through XInput2 raw events; on GNOME the Shell extension sees scrolling over the desktop and the top bar only. KWin on KDE Plasma Wayland shows scrolling to no script or effect, so there Mauskat opens mice in `/dev/input` read-only, and only if your account may read them (`./install.sh wheel` allows that for mice, never for keyboards); of those devices it looks only at wheel turns.
+How scrolling is seen: Windows sends a copy through Raw Input; macOS through an NSEvent global monitor (no accessibility permission); X11 through XInput2 raw events; on GNOME the Shell extension sees scrolling over the desktop and the top bar only. KWin on KDE Plasma Wayland shows scrolling to no script or effect, so there Mauskat opens mice and touchpads in `/dev/input` read-only, and only if your account may read them (`./install.sh wheel` allows that for mice and touchpads, never for keyboards); of a mouse it looks only at wheel turns, of a touchpad only at whether two fingers slide together (a scroll). On Windows precision touchpads show scrolling to Raw Input only as finger positions, so there too only whether two fingers slide together is worked out; nothing is kept.
 
 The dot cursor reads nothing extra. Mauskat writes its cursor files next to its settings or in your icon folder, switches your cursor setting to them, and notes the previous setting so that it can put it back.
 

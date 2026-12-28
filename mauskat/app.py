@@ -74,6 +74,8 @@ class App:
         bridge.home_requested.connect(self.toggle_home)
         bridge.waiting.connect(lambda on: setattr(self.cat, "waiting", on))
         bridge.scrolled.connect(self.on_scroll)
+        bridge.buttons.connect(self.pace.wake)       # a resting cat answers at once, not at its next frame
+        bridge.scrolled.connect(self.pace.wake)
         self.fitter = QTimer()       # the taskbar can move, hide or change height
         self.fitter.setInterval(1000)
         self.fitter.timeout.connect(self.fit_home)
@@ -184,6 +186,8 @@ class App:
 
     def on_move(self, x, y):
         self.pos = (x, y)
+        if not self.cat.home:                # at home the cursor elsewhere on the screen does not stir it
+            self.pace.wake()
 
     def on_scroll(self):
         if not self.st["paused"]:
@@ -245,11 +249,11 @@ class App:
     def nudge(self):
         self.pace.nudge()
 
-    def frame(self):
+    def frame(self, polish=False):
         if self.st["paused"]:
             return
         now = time.monotonic()
-        if self.pace.skip(now):
+        if self.pace.skip(now, polish):
             return                      # resting, or no vsync: the timer sets the pace
         dt, self.last = now - self.last, now
         hz = self.pace.hz()

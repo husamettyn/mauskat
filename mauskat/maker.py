@@ -10,7 +10,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QColorDialog, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
                                QLineEdit, QPushButton, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from .characters import NATURAL, PATTERN, SHAPE, SPECIES, finish, parse, slugify, surprise, text
+from .characters import EXTRA, NATURAL, PATTERN, SHAPE, SPECIES, finish, parse, slugify, surprise, text
 from .draw import INK
 from .settings import CAST, DRAFT, OWN
 from .widgets import AMBER, TEAL, label
@@ -276,6 +276,8 @@ class Maker(QWidget):
 
     def update_cat(self):
         """Shows the draft on the stage and says what still stands in the way of saving it."""
+        for k, lead in EXTRA.items():    # a colour nobody chose follows its lead, so a missing one can never stop the maker
+            self.cat["colors"].setdefault(k, self.cat["colors"][lead])
         for key, w in self.wells.items():
             w.colour = self.cat["colors"][key]
             w.setVisible(key != "horn" or self.cat.get("species") == "penguin")
@@ -290,6 +292,7 @@ class Maker(QWidget):
         ready = named and not note and not errors
         for b in (self.keep, self.share):
             b.setEnabled(ready)
+        self.keep.setText("Save " + ANIMALS.get(self.cat.get("species"), "cat").lower())
         self.keep.setToolTip("" if named else "Give it a name first")
         self.edited.emit()
 
@@ -343,7 +346,11 @@ class Maker(QWidget):
         self.fill()
 
     def roll(self):
-        self.cat["colors"], self.cat["shape"], self.cat["pattern"] = surprise(random)
+        old = self.cat["colors"]
+        colors, self.cat["shape"], self.cat["pattern"] = surprise(random)
+        for k, lead in EXTRA.items():    # surprise() leaves out what it does not choose: those follow their colour, or keep yours
+            colors.setdefault(k, colors[lead] if old.get(k, old[lead]) == old[lead] else old[k])
+        self.cat["colors"] = colors
         self.fill()
 
     # -- keeping it ----------------------------------------------------------------------

@@ -44,9 +44,10 @@ POSES = {
                  tp=-.05, tcp=.03, bell=0),
     "stretch": pose(rx=-13, ry=26, cx=11, cy=13, cr=9.8, my=19, mr=11.2, hx=23, hy=18, hp=.3,
                     f1x=31, f2x=31, b1x=-14, b2x=-14, tp=1.25, tcp=.2, eye=0, happy=1),
-    "roll": pose(rx=-8, ry=14, rr=12.4, cx=6.5, cy=14, cr=11, my=15, mr=13, hx=16, hy=11.5, hp=-1.05,      # a ball, chin on its chest
-                 f1x=8, f1y=1.5, f2x=8, f2y=1.5, b1x=1, b1y=1.5, b1z=7.5, b2x=1, b2y=1.5, b2z=-7.5,
-                 tp=-.1, tcp=.3, eye=0, happy=1, ear=-1),
+    # roll: curled up into a ball around (0, BALL): chin on the chest, paws tucked in, the tail wrapped over the back
+    "roll": pose(rx=-3, ry=18.5, rr=13.4, cx=3, cy=19.5, cr=12.6, my=16.5, mr=16, hx=4.5, hy=15.5, hp=-1.35,
+                 f1x=6, f1y=6.5, f1z=4.5, f2x=6, f2y=6.5, f2z=-4.5, b1x=-1.5, b1y=4, b1z=6.5, b2x=-1.5, b2y=4, b2z=-6.5,
+                 tw=PI * .9, tp=1.75, tcw=0, tcp=.5, eye=0, happy=1, ear=-1.3),
     "startle": pose(rx=-9, ry=25, cx=8, cy=28, my=26, hx=15, hy=45, hp=.1, tp=1.35, tcp=0, wide=1, ear=.5),
     "carry": pose(rx=6, ry=13, rr=12, cx=2, cy=32.5, cr=9.8, my=22, mr=11.6, hx=-1.5, hy=45, hp=.24,
                   f1x=2.6, f1y=62.3, f1z=3.6, f2x=2.6, f2y=62.3, f2z=-3.6, b1x=12, b1y=0, b1z=6.5, b2x=12, b2y=0, b2z=-6.5,
@@ -56,7 +57,7 @@ POSES = {
     "wait": pose(**{**SIT, "hp": .12, "hy": 44}),
     "dizzy": pose(**{**SIT, "f1z": 8, "f2z": -8, "eye": 1, "ear": -.5}),
 }
-ACTIONS = {"swipe": .5, "roll": 1.35, "hop": .95, "dizzy": 3.6, "startle": .5, "yawn": 1.9, "meow": .8,
+ACTIONS = {"swipe": .5, "roll": 1.3, "hop": .95, "dizzy": 3.6, "startle": .5, "yawn": 1.9, "meow": .8,
            "spin": 1.35, "stretch": 1.7, "poke": 1.1, "land": .52, "pounce": .6, "purr": 1.7, "pat": .58, "wake": .3}
 SOUND = {"swipe": "swat", "roll": "chirp", "hop": "chirp", "dizzy": "dizzy", "meow": "meow",
          "startle": "chirp", "yawn": "yawn", "spin": "chirp", "stretch": "yawn", "poke": None, "land": None, "pounce": None,
@@ -81,6 +82,21 @@ def ease(t):
 
 def ramp(a, b, v):
     return ease((v - a) / (b - a))
+
+
+def coast(u, a=.3):
+    """0..1 over u = 0..1 at an even pace in the middle; the pace builds up and dies down smoothly over the first and
+    the last share a (no jerk at either end). Used for the turn of a roll: a ball has no corners in its motion."""
+    u = clamp(u)
+    if u < a:
+        x = u / a
+        d = a * (x * x * x - x * x * x * x / 2)
+    elif u > 1 - a:
+        x = (1 - u) / a
+        d = 1 - a - a * (x * x * x - x * x * x * x / 2)
+    else:
+        d = a / 2 + u - a
+    return d / (1 - a)
 
 
 def hit_(q):
@@ -139,7 +155,12 @@ COIL = .1                         # time spent crouching and coiling before a po
 BURST = 800.0                     # sudden cursor acceleration (units/s) that makes the cat pounce; anything gentler is walked or run
 LEAP_NEAR, LEAP_FAR = 85.0, 150.0 # length of a pounce, by how hard the cursor was yanked; the rest of the way it runs
 LEAP_FROM = 230.0                 # a cursor closer than this is never pounced at, however fast it moves
-TIP, OVER = .3, .9                # a forward roll: tips over after this long, and is back on its feet that much later
+# A forward roll rolls like a ball: it curls up while it starts to turn, turns once around the middle of the ball
+# and covers exactly as much ground as that turn (angle times radius), then unfolds onto its feet.
+TIP = .15                         # it picks its way and its length this early on, while it has barely started to turn
+ROLL_AT, ROLL_FOR = .04, 1.02     # the turn starts and lasts this long
+BALL = 16.5                       # radius of the ball: also the height of its middle, which the body turns around
+CURL_IN, CURL_OUT = .4, .38       # curling up at the start, unfolding at the end
 STROLL = 120.0                    # slowest pace; otherwise the cat goes a little faster than the cursor did
 SPRINT = 2300.0                   # fastest pace in pixels per second
 PUSH = 15000.0                    # hardest push or braking of the legs in pixels per second squared
@@ -213,6 +234,7 @@ class Cat:
         self.mir = Spring(1.0)                  # side of the tail and sleeping head that faces the viewer
         self.sq, self.sq_v = 0.0, 0.0           # squash and stretch, underdamped
         self.lift = self.barrel = self.flip = 0.0
+        self.curl = 0.0                         # 1 while it is rolled up into a ball (rig.py rounds every animal off)
         self.area = None                        # (left, top, right, bottom) a roll must not leave
         self.tour, self.glide = 0.0, (0.0, 0.0) # length of the roll, and the speed it moves the cat at
         self.pivot = 18.0
@@ -594,23 +616,22 @@ class Cat:
         self._fx(dt, gait, vx)
 
     def _tumble(self, carrying, cx, cy, dt):
-        """A roll covers ground: past the cursor, which it then turns around to. It moves exactly as far as it turns."""
+        """A roll covers ground like a rolling ball: one turn moves it once around the ball (angle times radius)."""
         s, want = self.scale, (0.0, 0.0)
         if self.action == "roll" and not self.home:
             c, k = math.cos(self.yaw_c.x), math.sin(self.yaw_c.x) * TILT
-            if self.at - dt <= 0:                # as long as it takes to clear the cursor
-                far = math.hypot(cx - self.x, (cy - self.y) / TILT) / s
-                self.tour = clamp(far + 38, 64, 104)
-            if self.at < TIP and self.area:      # but never off the screen
+            if self.at < TIP:                    # one turn of the ball: rolls without sliding
+                self.tour = TAU * BALL
+            if self.at < TIP and self.area:      # but never off the screen (near an edge it rolls a little on the spot)
                 left, top, right, bottom = self.area
                 room = ((right - self.x) if c > 0 else (self.x - left)) / s - 34
                 self.tour = min(self.tour, max(0.0, room) / max(abs(c), .2))
                 room = ((bottom - self.y) if k > 0 else (self.y - top)) / s - (8 if k > 0 else 60)
                 self.tour = min(self.tour, max(0.0, room) / max(abs(k), .05))
-            a, b = (self.at - dt - TIP) / OVER, (self.at - TIP) / OVER
-            v = self.tour * (ease(b) - ease(a)) / dt * s
+            a, b = (self.at - dt - ROLL_AT) / ROLL_FOR, (self.at - ROLL_AT) / ROLL_FOR
+            v = self.tour * (coast(b) - coast(a)) / dt * s
             want = v * c, v * k
-        soft = 1 - math.exp(-60 * dt) if self.action == "roll" else 1 - math.exp(-11 * dt)       # broken off, it slides to a halt
+        soft = 1.0 if self.action == "roll" else 1 - math.exp(-11 * dt)       # broken off, it slides to a halt
         self.glide = lerp(self.glide[0], want[0], soft), lerp(self.glide[1], want[1], soft)
         if carrying:
             self.glide = 0.0, 0.0
@@ -823,7 +844,7 @@ class Cat:
         paws = {k: [0.0, 0.0] for k in ("f1", "f2", "b1", "b2")}
         q = clamp(self.at / ACTIONS[a]) if a else 0
         env = math.sin(PI * q) if a else 0
-        self.lift = self.barrel = self.flip = 0.0
+        self.lift = self.barrel = self.flip = self.curl = 0.0
         self.spin_h = self.spin_c = self.spin_r = 0.0
 
         # gait: feet don't slide, the phase follows distance travelled
@@ -981,15 +1002,20 @@ class Cat:
             for i, k in enumerate(paws):
                 paws[k][1] += 4 * (1 - whirl) * max(0, math.sin(TAU * (self.phase + WALK_OFF[i])))
         elif a == "roll":
-            # chin to the chest, hips up, over the neck and the back, up onto its seat
-            over = ease((self.at - TIP) / OVER)
-            target, rate = dict(POSES["roll" if over < .72 else "sit"]), 13.0
-            target.update(eye=0, happy=1)
-            self.flip, pivot = -TAU * over, 14.0
-            tip = ease(self.at / TIP) * (1 - ease((over - .02) / .3))
-            add["ry"] += 8 * tip
-            add["my"] += 4 * tip
-            add["cy"] -= 2 * tip
+            # curls up into a ball while it starts to turn, rolls over once around the middle of the ball, unfolds
+            # onto its feet; the paws leave the ground last and are back on it first
+            end = ROLL_AT + ROLL_FOR
+            curl = ease(self.at / CURL_IN) * (1 - ease((self.at - end + .14) / CURL_OUT))
+            tuck = ease((self.at - .06) / (CURL_IN - .02)) * (1 - ease((self.at - end + .18) / (CURL_OUT - .04)))
+            ball = POSES["roll"]
+            for k, v in ball.items():
+                target[k] = lerp(target[k], v, tuck if k in LIMBS else curl)
+            rate, self.curl = lerp(rate, 24.0, curl), curl     # back at its own pace by the end: no change of pace
+            self.flip, pivot = -TAU * coast((self.at - ROLL_AT) / ROLL_FOR), BALL
+            if self.at - dt < end - .02 <= self.at:       # back on its feet
+                self.sq_v -= 1.5
+                for f in (-1, 1):
+                    self.emit("dust", 12 * f, -2, 22 * f, -7, .4, 3)
         elif a == "hop":
             air = clamp((q - .16) / .7)
             self.lift = 44 * 4 * air * (1 - air)
@@ -1074,8 +1100,8 @@ class Cat:
         add["cy"] += ln
         add["ry"] -= ln
         add["hx"] -= ln * .6
-        nod = clamp(-self.look_y.x / .3)
-        add["hp"] += self.look_y.x
+        nod = clamp(-self.look_y.x / .3) * (1 - self.curl)       # rolled up, the head stays tucked in
+        add["hp"] += self.look_y.x * (1 - self.curl)
         add["hx"] += 3.5 * nod                   # stretches the neck when looking down
         add["hy"] -= (5.5 if m == "sit" else 3.5) * nod
 
@@ -1130,7 +1156,7 @@ class Cat:
         p["hr"] *= mr if m in ("nap", "groom") else 1
 
         if a == "roll":                          # rolls on the ground, neither above nor below it
-            w = ease(over / .05) * (1 - ease((over - .9) / .1))
+            w = 1 - ease((self.at - ROLL_AT - ROLL_FOR + .05) / .2)
             self.lift = w * self._ball(self.flip) if w > 0 else 0.0
         self._bridge(dt)
         self.dizzy.to(1.0 if m == "dizzy" else 0.0, 14, dt)
@@ -1167,7 +1193,7 @@ class Cat:
         """Whenever the plan changes abruptly, goes on from the shown value at the shown speed and eases over to the plan."""
         p, angles, around, twisted = self.p, ANGLES, 0.0, False
         now = {k: v for k, v in p.items() if k not in ("eye", "bell")}
-        now["lift"], now["pivot"] = self.lift, self.pivot
+        now["lift"], now["pivot"], now["curl"] = self.lift, self.pivot, self.curl
         now.update((k, getattr(self, k)) for k in angles)
         sig = ("walk" if self.mode == "run" else self.mode, self.serial,     # one gait, it only gets faster
                self.action is None, self.paw, self.slip_paw)
@@ -1218,8 +1244,8 @@ class Cat:
         for k, v in now.items():
             d = v - self.out.get(k, v)
             self.out_v[k] = (wrap(d) if k in angles else d) / dt
-            if k in angles or k in ("lift", "pivot"):
-                setattr(self, k, max(v, 0.0) if k == "lift" else v)     # landing must not sink into the ground
+            if k in angles or k in ("lift", "pivot", "curl"):
+                setattr(self, k, max(v, 0.0) if k == "lift" else clamp(v) if k == "curl" else v)     # landing must not sink into the ground
             else:
                 p[k] = max(v, 0.0) if k in FEET else v
         self.out = now
@@ -1227,7 +1253,7 @@ class Cat:
     # -- tail: each segment follows the previous one with a lag ----------------
     def _tail(self, dt, vx, vy):
         p, t = self.p, self.t
-        sway = {"nap": .05, "run": .25, "walk": .3, "carry": .4}.get(self.mode, .36) * (1 - .8 * self.duck.x)
+        sway = {"nap": .05, "run": .25, "walk": .3, "carry": .4}.get(self.mode, .36) * (1 - .8 * self.duck.x) * (1 - self.curl)
         yaw, n = self.yaw_r.x + self.spin_r, 2
         for i in range(TAIL):
             w = PI + (p["tw"] - PI + p["tcw"] * i) * self.tail_side.x + sway * math.sin(t * 2.2 - i * .55) * (.4 + i * .16)
@@ -1239,6 +1265,7 @@ class Cat:
             tz -= clamp(vy * .0009, -.8, .8) * (.3 + i * .14)
             d, v = self.tail[i], self.tail_v[i]
             k, damp = 190 * .74 ** i * (1 + 1.6 * self.duck.x), 17 * .84 ** i * (1 + .6 * self.duck.x)      # held closer in narrow places
+            k, damp = k * (1 + 3 * self.curl), damp * (1 + 1.6 * self.curl)     # and wrapped tight around a rolling ball
             for _ in range(n):
                 h = dt / n
                 for j, g in enumerate((tx, ty, tz)):
@@ -1279,7 +1306,8 @@ class Cat:
     @property
     def head_yaw(self):
         # the neck turns at most this much from the chest; the body does the rest
-        return self.yaw_c.x + clamp(self.yaw_h.x + self.gaze.x - self.yaw_c.x, -1.25, 1.25)
+        # rolled up into a ball (curl), it looks where its body goes
+        return self.yaw_c.x + clamp(self.yaw_h.x + self.gaze.x - self.yaw_c.x, -1.25, 1.25) * (1 - self.curl)
 
     @property
     def calm(self):

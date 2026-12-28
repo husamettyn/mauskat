@@ -45,7 +45,7 @@ class KDE(ThemePointer, DBusBackend):
         self._call("/Scripting", s, "unloadScript", SCRIPT)
         n = self._call("/Scripting", s, "loadScript", os.path.join(ROOT, "kwin", "bridge.js"), SCRIPT)
         self._call(f"/Scripting/Script{n}", "org.kde.kwin.Script", "run")
-        # KWin shows scrolling to no script or effect; read the mice directly where the system allows it
+        # KWin shows scrolling to no script or effect; read mice and touchpads directly where the system allows it
         self.wheels = Wheels(self.wheel, self)
         self.wheels.start()
         e = "org.kde.kwin.Effects"

@@ -1,6 +1,9 @@
 """Frame pacing and drawing quality for the overlay windows.
 
-Only windows the cat touches are redrawn. A cat that sits still is drawn 30 times a second, a sleeping one 20.
+Only windows the cat touches are redrawn. A sleeping cat (and on fast screens a sitting one) is drawn on every
+n-th refresh only, about 30 times a second. Those frames are asked for by a timer that keeps to the refresh rhythm
+measured while frames came back to back, and the cat is moved in the frame's polish step: changes made after it
+would make Qt draw a second, identical frame right behind each one.
 Without vsync (Xvfb, some virtual machines) frames are paced by a timer at the screen's refresh rate.
 When frames stop arriving on time, the quality steps down (fewer samples per pixel, then a smaller
 texture scaled up smoothly). A step down that does not help is undone (the bottleneck is elsewhere).
@@ -13,6 +16,7 @@ import os
 import time
 
 from PySide6.QtCore import QRectF, QSizeF, QTimer
+from PySide6.QtQuick import QQuickItem
 
 from .draw import EXTENT, grid
 from .rig import feet
@@ -112,10 +116,67 @@ class Quality:
             item.setProperty("unit", item.property("unit") / scale)
 
 
+class Beat:
+    """The screen's refresh rhythm, measured from frames drawn back to back. A resting cat asks for its frames
+    with a timer; keeping to this rhythm puts each of them on the same refresh phase, so they come out evenly."""
+
+    def __init__(self):
+        self.prev = None               # time of the last frame that came with the refresh
+        self.at = None                 # the last one that also came on the beat of the one before: a refresh happened then
+        self.sum, self.n = 0.0, 0      # time and refreshes counted between such frames
+
+    def tick(self, now, hz):
+        p = self.period(hz)
+        if self.prev is not None:
+            gap = now - self.prev
+            n = round(gap / p)
+            if 1 <= n <= 2 and abs(gap - n * p) < .2 * p:
+                self.at = now
+                self.sum += gap
+                self.n += n
+                if self.n > 2000:      # forget slowly: the rhythm of the last half minute or so counts
+                    self.sum, self.n = self.sum / 2, self.n // 2
+        self.prev = now
+
+    def period(self, hz):
+        p = 1 / hz
+        if self.n >= 120 and abs(self.sum / self.n - p) < .02 * p:
+            return self.sum / self.n
+        return p
+
+    def due(self, base, every, hz):
+        """When to ask for the frame `every` refreshes after the one at time base."""
+        p = self.period(hz)
+        if self.at is None:
+            return base + every * p
+        return self.at + (round((base - self.at) / p) + every) * p
+
+
+class Clock(QQuickItem):
+    """An empty item whose polish step moves the cat: whatever it changes is drawn in this very frame."""
+
+    def __init__(self, parent, polished):
+        super().__init__(parent)
+        self.setParentItem(parent)
+        self.polished = polished
+
+    def updatePolish(self):
+        self.polished()
+
+
 class Pacing:
     def __init__(self, app):
         self.app = app
         self.quality = Quality()
+        self.beat = Beat()
+        self.clocks = {}               # id(window): its Clock
+        self.polishing = False         # the engine runs inside a polish step right now
+        self.moved = False             # a polish step ran in this frame: its afterAnimating must not step again
+        self.polished_step = False     # the last step ran in a polish step
+        self.later = []                # windows to redraw once the polish step is over (Qt ignores it during one)
+        self.rest = False              # the last frame was a resting one
+        self.kicked = None             # when the timer last asked for a resting frame
+        self.due = None                # when the next resting frame is due
         self.lead = None               # the window whose refresh drives the engine
         self.showing = []              # windows the cat is drawn in
         self.stirred = 0.0             # last time the cursor moved or a button changed
@@ -132,12 +193,54 @@ class Pacing:
 
     # -- windows -------------------------------------------------------------
     def attach(self, w):
-        w.afterAnimating.connect(lambda w=w: self.app.frame() if w is self.lead else None)
+        self.clocks[id(w)] = Clock(w.contentItem(), lambda w=w: self.polished(w))
+        w.afterAnimating.connect(lambda w=w: self.animated(w))
 
     def built(self):
         wins = [w for w, *_ in self.app.wins]
+        self.clocks = {id(w): self.clocks[id(w)] for w in wins if id(w) in self.clocks}
         self.lead = wins[0] if wins else None
         self.showing = list(wins)
+
+    def animated(self, w):
+        """Every frame of every window, after the polish step and before the scene is synchronised."""
+        if w is self.lead:
+            if self.moved:             # the cat moved in this frame's polish step already
+                self.moved = False
+            else:
+                self.app.frame()
+            # a frame between two resting ones (the one right after the cat came to rest): ask for the next one
+            # now, so that it comes with the very next refresh and not one late
+            if self.rest and self.due is not None and time.monotonic() > self.due - 1.5 / self.hz():
+                self.kick()
+        later, self.later = self.later, []
+        for v in later:
+            v.update()
+
+    def polished(self, w):
+        if w is self.lead:
+            self.polishing = self.moved = True
+            try:
+                self.app.frame(polish=True)
+            finally:
+                self.polishing = False
+
+    def redraw(self, w):
+        if self.polishing:
+            self.later.append(w)
+        else:
+            w.update()
+
+    def kick(self):
+        """Asks for a frame in which the cat moves, without a second one behind it."""
+        clock = self.clocks.get(id(self.lead))
+        if clock is not None:
+            clock.polish()
+
+    def wake(self, *_):
+        """The cursor, a button or the wheel stirred while the cat rests: answer now, not at the next timer tick."""
+        if self.rest and not self.app.st["paused"] and not self.hidden:
+            self.kick()
 
     def hz(self):
         s = self.lead.screen() if self.lead else None
@@ -163,12 +266,19 @@ class Pacing:
         return c.mode in ("sit", "nap") and not c.action and c.idle > 1 and time.monotonic() - self.stirred > 1 \
             and not c.particles and (c.home or a.pos == c.last_cursor)
 
-    def skip(self, now):
-        """True if this frame comes too soon: a resting cat waits for the timer, and so does every frame without vsync."""
+    def skip(self, now, polish=False):
+        """True if this frame comes too soon: a resting cat waits for the timer, and so does every frame without vsync.
+        polish: the frame was asked for by kick(), the engine runs in its polish step."""
         a, c = self.app, self.app.cat
         if a.queue:
             return False
-        if self.resting() and now - a.last < (self.every() - .6) / self.hz() and (c.home or a.pos == c.last_cursor):
+        if self.resting() and (c.home or a.pos == c.last_cursor):
+            # resting frames move the cat only in the polish step, so that no second frame follows
+            return not polish or now - a.last < (self.every() - .6) / self.hz()
+        if (polish or self.polished_step) and now - a.last < .5 / self.hz():
+            # woken right after a resting frame, or the frames right behind a polish step, which come untimed for a
+            # moment (nothing was waiting for a refresh): moving the cat by a sliver of a frame would only add jitter
+            self.redraw(self.lead)
             return True
         return self.free and now - a.last < .8 * a.timer.interval() / 1000
 
@@ -187,7 +297,10 @@ class Pacing:
         a = self.app
         if a.st["paused"] or self.hidden:
             return
-        if self.resting() or self.free or time.monotonic() - a.last > .1:
+        if self.resting():
+            self.kicked = time.monotonic()
+            self.kick()
+        elif self.free or time.monotonic() - a.last > .1:
             for w in self.showing:
                 w.update()
 
@@ -198,6 +311,7 @@ class Pacing:
         pad = 8 * c.scale
         rect = QRectF(c.x - size / 2 - pad, c.y - size * feet(c) - pad, size + 2 * pad, size + 2 * pad)
         rest = self.resting()
+        self.polished_step = self.polishing
         now = time.monotonic()
         gap, self.drawn = now - self.drawn, now
         showing, lead = [], None
@@ -218,26 +332,37 @@ class Pacing:
                 item.setVisible(on)
                 if not on:
                     fx.setVisible(False)
-                w.update()             # one more frame to wipe the cat off
+                self.redraw(w)         # one more frame to wipe the cat off
             elif on and not rest and not self.free:
-                w.update()
+                self.redraw(w)
         self.showing = showing
         if lead is not None:
             if lead is not self.lead and self.lead in showing:
-                lead.update()          # hand over the frame clock
+                self.redraw(lead)      # hand over the frame clock
             self.lead = lead
             if self.quality.feed(lead, gap, not rest):
                 for w in showing:
-                    w.update()
+                    self.redraw(w)
         self.slow_input(rest)
         if not rest and not self.free:
+            if not self.polishing:     # a frame that came with the refresh, right behind the one before
+                self.beat.tick(now, self.hz())
             self.quick.append(gap)
             if len(self.quick) >= 60:   # steady frames far faster than the screen refreshes: pace them ourselves
                 self.free = sorted(self.quick)[30] < .6 / self.hz()
                 self.quick = []
-        want = max(4, round(1000 * (self.every() - .5) / self.hz())) if rest else max(4, round(1000 / self.hz())) if self.free else 33
-        if rest or a.timer.interval() != want:
-            a.timer.start(want)        # counted from this very frame, it hits the same refresh every time
+        self.rest = rest
+        if rest:
+            # the next resting frame, every-th refresh after this one; not counted from now, so it never drifts
+            hz, kicked, self.kicked = self.hz(), self.kicked, None
+            base = kicked if kicked is not None and now - kicked < .5 / hz else a.last     # when the timer asked
+            self.due = due = base + self.every() / hz if self.free else self.beat.due(base, self.every(), hz)
+            a.timer.start(max(1, round(1000 * (due - time.monotonic()))))
+            return
+        self.due = None
+        want = max(4, round(1000 / self.hz())) if self.free else 33
+        if a.timer.interval() != want:
+            a.timer.start(want)
 
     def slow_input(self, rest):
         """Polling backends ask for the cursor less often while the cat rests."""

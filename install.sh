@@ -1,6 +1,6 @@
 #!/bin/bash
 # Linux install: adds Mauskat to the app menu. No root needed. To remove it: ./install.sh uninstall
-# KDE Plasma on Wayland, to let the cat notice the mouse wheel: ./install.sh wheel
+# KDE Plasma on Wayland, to let the cat notice the mouse wheel and touchpad scrolling: ./install.sh wheel
 set -e
 D="$(dirname "$(readlink -f "$0")")"
 S="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -13,7 +13,7 @@ if [ "$1" = uninstall ]; then
     exit 0
 fi
 if [ "$1" = wheel ]; then
-    echo "Allows reading mice (not keyboards), so that the cat sees the wheel on KDE. This needs your password once."
+    echo "Allows reading mice and touchpads (not keyboards), so that the cat sees scrolling on KDE. This needs your password once."
     sudo install -m 644 "$D/packaging/70-mauskat-wheel.rules" /etc/udev/rules.d/70-mauskat-wheel.rules
     sudo udevadm control --reload
     sudo udevadm trigger --subsystem-match=input --action=change

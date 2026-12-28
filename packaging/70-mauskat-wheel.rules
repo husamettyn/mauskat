@@ -1,3 +1,4 @@
-# KDE Plasma on Wayland tells no program about scrolling. This lets the person sitting at the computer read mice
-# (never keyboards), so that the cat can roll over when the wheel turns.
+# KDE Plasma on Wayland tells no program about scrolling. This lets the person sitting at the computer read mice and
+# touchpads (never keyboards), so that the cat can roll over when the wheel turns or two fingers scroll.
 ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_MOUSE}=="1", ENV{ID_INPUT_KEYBOARD}!="1", TAG+="uaccess"
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHPAD}=="1", ENV{ID_INPUT_KEYBOARD}!="1", TAG+="uaccess"

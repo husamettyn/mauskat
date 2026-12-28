@@ -9,6 +9,7 @@ from PySide6.QtCore import QAbstractNativeEventFilter, QCoreApplication, QRect, 
 
 from . import dirs
 from .base import Polling
+from .touch import HidFrames, TwoFinger, hid_per_mm
 
 GWL_EXSTYLE, HWND_TOPMOST = -20, -1
 EX = 0x80 | 0x20 | 0x80000 | 0x08000000          # TOOLWINDOW | TRANSPARENT | LAYERED | NOACTIVATE
@@ -82,9 +83,96 @@ class RawDevice(C.Structure):
     _fields_ = [("page", C.c_ushort), ("usage", C.c_ushort), ("flags", C.c_uint), ("target", C.c_void_p)]
 
 
+class HidCaps(C.Structure):                      # HIDP_CAPS
+    _fields_ = [("usage", C.c_uint16), ("page", C.c_uint16), ("in_length", C.c_uint16), ("out_length", C.c_uint16),
+                ("feature_length", C.c_uint16), ("reserved", C.c_uint16 * 17), ("nodes", C.c_uint16),
+                ("in_buttons", C.c_uint16), ("in_values", C.c_uint16), ("in_indices", C.c_uint16), ("rest", C.c_uint16 * 6)]
+
+
+class ValueCaps(C.Structure):                    # HIDP_VALUE_CAPS (usage: NotRange.Usage, or Range.UsageMin)
+    _fields_ = [("page", C.c_uint16), ("report", C.c_uint8), ("alias", C.c_uint8), ("bitfield", C.c_uint16),
+                ("link", C.c_uint16), ("link_usage", C.c_uint16), ("link_page", C.c_uint16), ("flags", C.c_uint8 * 6),
+                ("bits", C.c_uint16), ("count", C.c_uint16), ("reserved", C.c_uint16 * 5), ("exponent", C.c_uint32),
+                ("units", C.c_uint32), ("lmin", C.c_int32), ("lmax", C.c_int32), ("pmin", C.c_int32), ("pmax", C.c_int32),
+                ("usage", C.c_uint16), ("usage_max", C.c_uint16), ("rest", C.c_uint16 * 6)]
+
+
+HID_OK = 0x00110000                              # HIDP_STATUS_SUCCESS
+DIGITIZER, DESKTOP = 0x0D, 0x01
+TIP, CONTACT_ID, CONTACT_COUNT, X, Y = 0x42, 0x51, 0x54, 0x30, 0x31
+
+
+def _hid():
+    h, P, U = C.WinDLL("hid"), C.c_void_p, C.c_ushort
+    h.HidP_GetCaps.argtypes, h.HidP_GetCaps.restype = [P, P], C.c_long
+    h.HidP_GetValueCaps.argtypes, h.HidP_GetValueCaps.restype = [C.c_int, P, C.POINTER(U), P], C.c_long
+    h.HidP_GetUsageValue.argtypes = [C.c_int, U, U, U, C.POINTER(C.c_ulong), P, P, C.c_ulong]
+    h.HidP_GetUsageValue.restype = C.c_long
+    h.HidP_GetUsages.argtypes = [C.c_int, U, U, P, C.POINTER(C.c_ulong), P, P, C.c_ulong]
+    h.HidP_GetUsages.restype = C.c_long
+    return h
+
+
+class PrecisionPad:
+    """One precision touchpad: reads the fingers out of its raw HID reports (HidP_*) and hands them to touch.py.
+    Windows turns two-finger scrolling on these pads into wheel messages for the window under the cursor only;
+    Raw Input never shows them as a wheel, so the fingers are watched instead. Raises OSError if it cannot be read."""
+
+    def __init__(self, user32, hid, device):
+        self.hid = hid
+        size = C.c_uint(0)
+        user32.GetRawInputDeviceInfoW(device, 0x20000005, None, C.byref(size))           # RIDI_PREPARSEDDATA
+        if not 0 < size.value < 1 << 20:
+            raise OSError("no preparsed data")
+        self.pre = C.create_string_buffer(size.value)
+        if user32.GetRawInputDeviceInfoW(device, 0x20000005, self.pre, C.byref(size)) in (0, 0xFFFFFFFF):
+            raise OSError("no preparsed data")
+        caps = HidCaps()
+        if hid.HidP_GetCaps(self.pre, C.byref(caps)) & 0xFFFFFFFF != HID_OK or not caps.in_values:
+            raise OSError("no HID caps")
+        n = C.c_ushort(caps.in_values)
+        values = (ValueCaps * n.value)()
+        if hid.HidP_GetValueCaps(0, values, C.byref(n), self.pre) & 0xFFFFFFFF != HID_OK:    # HidP_Input
+            raise OSError("no value caps")
+        values = values[:n.value]
+        xs = [v for v in values if v.page == DESKTOP and v.usage == X]
+        ys = [v for v in values if v.page == DESKTOP and v.usage == Y]
+        if not xs or not ys:
+            raise OSError("not a touchpad")
+        self.links = sorted({v.link for v in xs})                     # one link collection per finger in a report
+        self.ids = {v.link for v in values if v.page == DIGITIZER and v.usage == CONTACT_ID}
+        counts = [v.link for v in values if v.page == DIGITIZER and v.usage == CONTACT_COUNT]
+        self.count_link = counts[0] if counts else None
+        x, y = xs[0], ys[0]
+        self.frames = HidFrames(TwoFinger(hid_per_mm(x.lmin, x.lmax, x.pmin, x.pmax, x.units, x.exponent & 15, 100.0),
+                                          hid_per_mm(y.lmin, y.lmax, y.pmin, y.pmax, y.units, y.exponent & 15, 65.0)))
+        self.value_out, self.usages, self.length = C.c_ulong(0), (C.c_ushort * 32)(), C.c_ulong(0)
+
+    def _value(self, page, link, usage, report, size):
+        ok = self.hid.HidP_GetUsageValue(0, page, link, usage, C.byref(self.value_out), self.pre, report, size)
+        return self.value_out.value if ok & 0xFFFFFFFF == HID_OK else None
+
+    def _touching(self, link, report, size):
+        self.length.value = len(self.usages)
+        ok = self.hid.HidP_GetUsages(0, DIGITIZER, link, self.usages, C.byref(self.length), self.pre, report, size)
+        return ok & 0xFFFFFFFF == HID_OK and TIP in self.usages[:self.length.value]
+
+    def report(self, report, size):
+        """One input report (a ctypes buffer and its length). True when it finished a two-finger scroll."""
+        count = self._value(DIGITIZER, self.count_link, CONTACT_COUNT, report, size) if self.count_link is not None else None
+        contacts = []
+        for link in self.links:
+            x, y = self._value(DESKTOP, link, X, report, size), self._value(DESKTOP, link, Y, report, size)
+            if x is not None and y is not None:
+                cid = self._value(DIGITIZER, link, CONTACT_ID, report, size) if link in self.ids else None
+                contacts.append((link if cid is None else cid, self._touching(link, report, size), x, y))
+        return self.frames.report(len(self.links) if count is None else count, contacts)
+
+
 class RawWheel(QAbstractNativeEventFilter):
     """Mouse wheel and touchpad scrolling through Raw Input (WM_INPUT). Windows sends a copy of the input to a
-    hidden message-only window; the window under the cursor still gets every scroll and nothing waits for us."""
+    hidden message-only window; the window under the cursor still gets every scroll and nothing waits for us.
+    Older touchpad drivers scroll with a pretend wheel; precision touchpads only show their fingers (PrecisionPad)."""
 
     def __init__(self, user32, turned):
         super().__init__()
@@ -93,11 +181,17 @@ class RawWheel(QAbstractNativeEventFilter):
         user32.CreateWindowExW.restype = P
         user32.RegisterRawInputDevices.argtypes = [P, C.c_uint, C.c_uint]
         user32.GetRawInputData.argtypes = [P, C.c_uint, P, C.POINTER(C.c_uint), C.c_uint]
+        user32.GetRawInputDeviceInfoW.argtypes = [P, C.c_uint, P, C.POINTER(C.c_uint)]
+        user32.GetRawInputDeviceInfoW.restype = C.c_uint
         self.head = C.sizeof(RawHeader)
-        self.buf = C.create_string_buffer(256)
+        self.buf = C.create_string_buffer(8192)
+        self.pads, self.hid = {}, None           # device handle -> PrecisionPad, or None if it cannot be read
         self.hwnd = user32.CreateWindowExW(0, "STATIC", "mauskat-wheel", 0, 0, 0, 0, 0, P(-3), None, None, None)
-        dev = RawDevice(1, 2, 0x100, self.hwnd)          # generic desktop, mouse, RIDEV_INPUTSINK
-        self.ok = bool(self.hwnd) and bool(user32.RegisterRawInputDevices(C.byref(dev), 1, C.sizeof(RawDevice)))
+        devs = (RawDevice * 2)(RawDevice(1, 2, 0x100, self.hwnd),            # generic desktop, mouse, RIDEV_INPUTSINK
+                               RawDevice(DIGITIZER, 5, 0x100, self.hwnd))     # digitizer, touchpad
+        self.ok = bool(self.hwnd) and bool(user32.RegisterRawInputDevices(devs, 2, C.sizeof(RawDevice)))
+        if self.hwnd and not self.ok:            # no touchpads then, but the wheel still
+            self.ok = bool(user32.RegisterRawInputDevices(devs, 1, C.sizeof(RawDevice)))
         if self.ok:
             QCoreApplication.instance().installNativeEventFilter(self)
 
@@ -110,7 +204,28 @@ class RawWheel(QAbstractNativeEventFilter):
             if 0 < got <= len(self.buf) and RawHeader.from_buffer(self.buf).type == 0:      # RIM_TYPEMOUSE
                 if C.c_ushort.from_buffer(self.buf, self.head + 4).value & 0x0C00:          # RI_MOUSE_WHEEL | HWHEEL
                     self.turned()
+            elif 0 < got <= len(self.buf) and RawHeader.from_buffer(self.buf).type == 2:    # RIM_TYPEHID
+                self._fingers(RawHeader.from_buffer(self.buf).device, got)
         return False, 0                          # always passed on: DefWindowProc must see WM_INPUT
+
+    def _fingers(self, device, got):
+        """A precision touchpad's reports (RAWHID: size of one report, how many, the reports)."""
+        try:
+            if device not in self.pads:
+                self.hid = self.hid or _hid()
+                self.pads[device] = PrecisionPad(self.u, self.hid, device)
+            pad = self.pads[device]
+            one, many = C.c_uint.from_buffer(self.buf, self.head).value, C.c_uint.from_buffer(self.buf, self.head + 4).value
+            start, scrolled = self.head + 8, False
+            if pad is None or not 0 < one or start + one * many > got:
+                return
+            for i in range(many):
+                report = (C.c_char * one).from_buffer(self.buf, start + i * one)
+                scrolled = pad.report(report, one) or scrolled
+            if scrolled:
+                self.turned()
+        except (OSError, ValueError, TypeError, AttributeError):    # not a pad that can be read: leave it alone from now on
+            self.pads[device] = None
 
 
 class Windows(Polling):

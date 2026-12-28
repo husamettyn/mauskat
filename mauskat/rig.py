@@ -1,7 +1,7 @@
 """Moves the skeleton into viewer space and turns it into the numbers the shader expects. No Qt."""
 import math
 
-from .engine import GRIP_X, GRIP_Y, TAIL, clamp, ease, lerp
+from .engine import GRIP_X, GRIP_Y, RUN_OFF, TAIL, TROT_OFF, WALK_OFF, clamp, ease, lerp
 
 PITCH = .33                       # camera looking down from above
 CP, SP = math.cos(PITCH), math.sin(PITCH)
@@ -43,44 +43,95 @@ def kind_of(species):
     return k
 
 
+def _step(cat, i):
+    """The cat's own step of leg i (f1 f2 b1 b2) as engine.py adds it, so an animal with another gait can take it out."""
+    rn, wk, depth = cat.run.x, cat.walk.x, cat.depth.x
+    duty = lerp(.62, .42, rn)
+    u = (cat.phase + lerp(WALK_OFF[i], lerp(RUN_OFF[i], TROT_OFF[i], depth), rn)) % 1
+    fx, fy = 1 - 2 * u / duty, 0.0
+    if u >= duty:
+        h = (u - duty) / (1 - duty)
+        fx, fy = -1 + 2 * ease(h), math.sin(math.pi * h) ** 1.3
+    return fx * lerp(7.5, 16, rn) * wk, fy * lerp(5.5, 10, rn) * lerp(1, 1.55 if i < 2 else 1.2, depth) * wk
+
+
+def _pace(v, a, b, far):
+    """A foot that is down from a to b of each hop and swings forward the rest of it: (offset along the body, height)."""
+    u, s = (v - a) % 1, b - a
+    if u < s:
+        return far * (s / 2 - u), 0.0
+    h = (u - s) / (1 - s)
+    return far * s * (ease(h) - .5), math.sin(math.pi * h)
+
+
 def _body(cat, p, k):
     """Turns the cat's pose into another animal's, in place. Returns (extra lift, extra roll to the side).
     Everything follows the cat's springs, so no animal ever jumps from one shape to the next."""
     wk, rn, s = cat.walk.x, cat.run.x, math.sin(math.tau * cat.phase)
     up, roll = 0.0, 0.0
+    ball = 1 - cat.curl                       # roll: rolled up into a ball, every animal takes the cat's round shape
     if k["leg"] != 1:                         # longer legs: the body rises, the feet stay on the ground
-        rise = (k["leg"] - 1) * 19
+        rise = (k["leg"] - 1) * 19 * ball
         for n in ("ry", "cy", "my", "hy"):
             p[n] += rise
-    if k["hop"]:                              # both hind feet together, both front feet together, and off it goes
+    if cat.curl > 0:                          # roll: a long muzzle or a beak tucks in under the chin, inside the ball
+        p["hp"] -= (.85 * k["snout"] + .45 * k["beak"]) * cat.curl
+        p["hx"] -= 1.2 * k["snout"] * cat.curl
+    if k["hop"]:                              # both front feet together, both hind feet together, and off it goes
+        for i, leg in enumerate(("f1", "f2", "b1", "b2")):     # the cat's own steps out, the hop's steps in
+            dx, dy = _step(cat, i)
+            p[leg + "x"] -= dx
+            p[leg + "y"] = max(0.0, p[leg + "y"] - dy)
         for a, b in (("f1", "f2"), ("b1", "b2")):
+            w = clamp((p[a + "y"] - p[b + "y"]) / 6 + .5) if a == "f1" else .5      # a raised front paw takes the other along
             for c in ("x", "y"):
-                m = (p[a + c] + p[b + c]) / 2
+                m = lerp(p[b + c], p[a + c], w)
                 p[a + c] = m
                 p[b + c] = m
-        up = wk * lerp(5, 14, rn) * max(0.0, s) ** 1.5
-        p["cy"] += 3 * s * wk
-        p["hy"] += 3 * s * wk
-        p["ry"] -= 2 * s * wk
+        v = cat.phase * .6 % 1                # fewer, longer hops than the cat has strides, over the same ground
+        far = 2 * lerp(7.5, 16, rn) / lerp(.62, .42, rn) / .6
+        push = lerp(.6, .5, rn)               # front paws down first, the hind feet land beside them and push off
+        for a, b, legs, ahead, high in ((0.0, lerp(.42, .3, rn), ("f1", "f2"), 0.0, lerp(4, 7, rn)),
+                                        (lerp(.2, .25, rn), push, ("b1", "b2"), lerp(2, 9, rn), lerp(3, 6, rn))):
+            x, y = _pace(v, a, b, far)
+            for leg in legs:
+                p[leg + "x"] += (x + ahead) * wk
+                p[leg + "y"] += high * y * wk
+        air = clamp((v - push) / (1 - push))
+        fly = math.sin(math.pi * air)
+        tilt = math.sin(math.tau * air) * wk  # nose up as it leaves the ground, nose down to land
+        crouch = math.sin(math.pi * clamp(v / push)) * wk
+        up = wk * lerp(5, 15, rn) * fly
+        p["cy"] += 2.5 * tilt - 1.5 * crouch
+        p["hy"] += 3 * tilt - 2 * crouch
+        p["ry"] -= 2 * tilt + 2.5 * crouch
+        p["rx"] += 5 * rn * crouch            # gathers its hind end under it
+        p["cx"] += 3 * rn * wk * fly          # and stretches out in the air
     if k["fin"]:                              # a seal: lies on its belly and humps along like a caterpillar
-        free = 1 - cat.hold.x
+        free = (1 - cat.hold.x) * ball
         hump = max(0.0, s) * wk                   # the hips come up and forward, then the chest takes the weight
         chest = max(0.0, -s) * wk
-        lie = dict(rx=-17, ry=12 + 7 * hump, rr=12.8, cx=9, cy=13.5 + 4 * chest, cr=12.6, my=13 + 4 * hump, mr=14.2,
-                   hx=19, hy=25 + 2 * chest)
+        rear = clamp(-math.sin(cat.yaw_c.x))      # seen from behind the head stays low, or the long back reads as upright
+        lie = dict(rx=-17, ry=12 + 7 * hump, rr=12.8, cx=9, cy=13.5 + 4 * chest - 2 * rear, cr=12.6, my=13 + 4 * hump, mr=14.2,
+                   hx=19 + 4 * rear, hy=25 + 2 * chest - 11 * rear)
         motion = dict(rx=0, ry=0, rr=0, cx=0, cy=0, cr=0, my=0, mr=0, hx=(p["hx"] - 20) * .5, hy=(p["hy"] - 37) * .55)
         for n in lie:
             p[n] = lerp(p[n], lie[n] + motion[n], free)
         p["rx"] += 3 * hump * free
-        up = 0.0
+        jolt = .75 if cat.action == "startle" else .6 if cat.action == "pounce" else 0.0
+        up = -cat.lift * jolt * free              # a seal only jerks up a little and lunges low, it does not fly
     if k["upright"]:                          # stands on its feet; while hanging it is upright anyway
-        free = 1 - cat.hold.x
-        lean = 5 * rn * wk
-        stand = dict(rx=-1.5, ry=15.5, rr=13.4, cx=1.5 + lean, cy=31.5, cr=11.4, my=22.5, mr=14.4, hx=4 + lean * 1.3, hy=47)
+        free = (1 - cat.hold.x) * ball
+        lean = 2.5 * rn * wk                  # a penguin runs nearly upright
+        reach = clamp(((p["f1x"] + p["f2x"]) / 2 - 20) / 10) * (1 - wk) * free     # paws far ahead (stretch, yawn, leap)
+        bow = clamp((32 - p["hy"]) / 6) * clamp((19 - p["ry"]) / 4) * clamp(p["bell"]) * free * (1 - wk) * (1 - reach)   # crouched, head low (eating): bends at the hips
+        stand = dict(rx=-1.5 - 2 * bow, ry=15.5, rr=13.4, cx=1.5 + lean + 6 * bow, cy=31.5 - 4.5 * bow, cr=11.4,
+                     my=22.5 - 1.5 * bow, mr=14.4, hx=4 + lean * 1.3 + 10 * bow - 2 * reach, hy=47 - 15 * bow + 2 * reach)
+        p["hp"] += .7 * reach - .3 * bow      # a penguin stretches tall, beak to the sky
         motion = dict(rx=0, ry=p["ry"] - 20.5, rr=0, cx=0, cy=p["cy"] - 21.5, cr=0, my=p["my"] - 19, mr=0,
                       hx=p["hx"] - 20, hy=p["hy"] - 37)
         for n in stand:
-            p[n] = lerp(p[n], stand[n] + motion[n] * .3, free)
+            p[n] = lerp(p[n], stand[n] + motion[n] * .3 * (1 - reach), free)
         p["hz"] *= .4
         roll = .14 * math.sin(math.tau * cat.phase) * wk * free         # the waddle
         up = 0.0
@@ -151,6 +202,7 @@ def build(cat, b=PLAIN, species="cat"):
 
     thighs, shins, paws = [], [], []
     free = 1 - cat.hold.x
+    own = free * (1 - cat.curl)               # roll: flippers, wings and webbed feet tuck in like a cat's paws
     for leg, front in (("f1", 1), ("f2", 1), ("b1", 0), ("b2", 0)):
         sg = 1 if leg[1] == "1" else -1
         if front:
@@ -163,30 +215,32 @@ def build(cat, b=PLAIN, species="cat"):
         if k["upright"]:
             if front:                          # wings at the sides: they hang, flap as it walks, rise to swat
                 raise_ = clamp(p[leg + "y"] / 26)
-                a = .22 + .3 * abs(math.sin(math.tau * cat.phase)) * cat.walk.x + 2.1 * raise_
+                spread = clamp((p[leg + "x"] - 20) / 10) * (1 - cat.walk.x) * (1 - raise_)     # reaching paws (stretch, leap): wings out and back
+                a = .22 + (.3 * abs(math.sin(math.tau * cat.phase)) + .45 * cat.run.x) * cat.walk.x + 2.1 * raise_ + .9 * spread   # out to balance when it hurries
                 hip = (p["cx"] - .5, p["cy"] + 3, sg * 9.5)
-                tip = (hip[0] - 1 + 5 * raise_, hip[1] - 17 * math.cos(a), sg * (9.5 + 17 * math.sin(a)))
-                fx, fy, fz = lerp(fx, tip[0], free), lerp(fy, tip[1], free), lerp(fz, tip[2], free)
+                tip = (hip[0] - 1 + 5 * raise_ - 7 * spread, hip[1] - 17 * math.cos(a), sg * (9.5 + 17 * math.sin(a)))
+                fx, fy, fz = lerp(fx, tip[0], own), lerp(fy, tip[1], own), lerp(fz, tip[2], own)
                 r0, length = 4.8, 17
             else:                              # short legs under the belly
                 hip = (p["rx"] + 2, p["ry"] - 8, sg * 5)
-                fx = lerp(fx, p["rx"] + 3 + (p[leg + "x"] - LEGS[leg + "x"]) * .35, free)
-                fz = lerp(fz, sg * 5.5, free)
-                fy = lerp(fy, p[leg + "y"] * .6 + 2.2, free)
+                dx = _step(cat, 2 if leg == "b1" else 3)[0]          # the steps at full length, so the feet do not slide
+                fx = lerp(fx, p["rx"] + 3 + (p[leg + "x"] - dx - LEGS[leg + "x"]) * .35 + dx * lerp(1, .5, cat.run.x), own)
+                fz = lerp(fz, sg * 5.5, own)
+                fy = lerp(fy, p[leg + "y"] * .6 + 2.2, own)
                 r0, length = 3.6, 9
         elif k["fin"]:
             if front:                          # short flippers at the sides of the chest; they rise to swat
                 raise_ = clamp(p[leg + "y"] / 26)
                 hip = (p["cx"] + 2, p["cy"] - 5, sg * 7)
-                fx = lerp(fx, p["cx"] + 5 + 9 * raise_ + (p[leg + "x"] - LEGS[leg + "x"]) * .25, free)
-                fy = lerp(fy, 2 + 20 * raise_, free)
-                fz = lerp(fz, sg * (14.5 - 3 * raise_), free)
+                fx = lerp(fx, p["cx"] + 5 + 9 * raise_ + (p[leg + "x"] - LEGS[leg + "x"]) * .25, own)
+                fy = lerp(fy, 2 + 20 * raise_, own)
+                fz = lerp(fz, sg * (14.5 - 3 * raise_), own)
                 r0, length = 4.6, 10
             else:                              # the hind flippers lie together behind the hips, like a tail
                 hip = (p["rx"] - p["rr"] * .55, p["ry"] - 4, sg * 3.2)
-                fx = lerp(fx, p["rx"] - p["rr"] - 7, free)
-                fy = lerp(fy, 3.2 + 2.5 * math.sin(math.tau * cat.phase + 1) * cat.walk.x, free)
-                fz = lerp(fz, sg * 3.6, free)
+                fx = lerp(fx, p["rx"] - p["rr"] - 7, own)
+                fy = lerp(fy, 5 + 2.5 * math.sin(math.tau * cat.phase + 1) * cat.walk.x, own)      # held a little off the ground
+                fz = lerp(fz, sg * 2.6, own)
                 r0, length = 5.4, 9
         dist = math.sqrt((hip[0] - fx) ** 2 + (hip[1] - fy) ** 2 + (hip[2] - fz) ** 2)
         slack = length - dist                  # a leg never quite locks, so the knee has no sudden corner in its path
@@ -208,7 +262,7 @@ def build(cat, b=PLAIN, species="cat"):
             shins.append((K, r0 * .85, F, 2.6))
             paws.append((F, 2.6, T, 2.1))
         elif k["fin"]:                         # flippers: flat and tapering; the hind pair fans out at the end
-            T = place(fx + 4, fy - 1, fz + sg * 4) if front else place(fx - 7, fy - .5, fz + sg * 4.5)
+            T = place(fx + 4, fy - 1, fz + sg * 4) if front else place(fx - 7, fy + 2, fz + sg * 3)
             thighs.append((H, r0, K, r0 * .85))
             shins.append((K, r0 * .85, F, 3.6 if front else 4.2))
             paws.append((F, 3.4 if front else 4.0, T, 1.9 if front else 2.8))
@@ -226,12 +280,18 @@ def build(cat, b=PLAIN, species="cat"):
     bones = [root]
     wag = 0.0
     if k["wag"] and cat.mode != "nap":         # a dog's tail never stops for long
-        wag = (.3 + .35 * p["happy"]) * math.sin(cat.t * 13) * free
+        wag = (.3 + .35 * p["happy"]) * math.sin(cat.t * 13) * own      # (own: not while rolled up)
+    # roll: rolled up, the tail lies wrapped around the ball, over its back and down the side that faces the viewer
+    curl = cat.curl
+    phi = math.atan2(p["ry"] + 1.5 - py, p["rx"] - p["rr"] * .72)       # where the root sits on the ball
+    pw = root
     for i in range(TAIL):
         X, Y, Z = cat.tail[i]
         if wag:
             w = wag * (i + 1) / TAIL
             X, Z = X * math.cos(w) - Z * math.sin(w), X * math.sin(w) + Z * math.cos(w)
+        if k["upright"]:                       # a penguin's stiff little tail points down behind it, never out like a cat's
+            X, Y, Z = _norm([X * .6, lerp(Y, -.9, .75 * own), Z * .6])
         if cat.barrel or cat.flip:
             c, s = math.cos(yr), math.sin(yr)
             fx, fy, fz = tumble(X * c + Z * s, Y, -X * s + Z * c)
@@ -245,6 +305,15 @@ def build(cat, b=PLAIN, species="cat"):
             nx[1] += (floor - height) * CP * (1 - cat.hold.x)
             nx[2] += (floor - height) * SP * (1 - cat.hold.x)
         pt = nx
+        if curl > 0:                              # roll: the same segment wrapped round a ball of radius 14.5;
+            arc = phi - (i + .5) * SEG * ts * .95 / 14.5      # the tail shown moves between the two, bone by bone
+            wx, wy, wz = _norm([math.sin(arc), -math.cos(arc), cat.tail_side.x * max(0.0, .6 - .25 * i)])
+            fx, fy, fz = tumble(wx, wy, wz)
+            c, s = math.cos(yr), math.sin(yr)
+            X, Z = fx * c - fz * s, fx * s + fz * c
+            dw = [X, fy * CP - Z * SP, fy * SP + Z * CP]
+            pw = [pw[j] + dw[j] * SEG * ts for j in range(3)]
+            nx = [lerp(nx[j], pw[j], curl) for j in range(3)]
         bones.append(nx)
     # one smooth curve through the segments (cubic B-spline), extended at the ends by reflection
     first = [2 * bones[0][j] - bones[1][j] for j in range(3)]
@@ -280,6 +349,12 @@ def build(cat, b=PLAIN, species="cat"):
             base = on_head(-2, 8.5, sg * 10.5)
             tip = on_head(-3 - 5 * cat.run.x + fl * 4, -4 + 3 * max(e, 0) + 6 * cat.run.x, sg * (16.5 + cat.run.x * 2))
             r0, r1 = 5.0 * ew * hs, 4.6 * ew * hs
+        elif curl > 0 and el > 1:              # roll: long ears lie flat along the cheeks instead of sticking out
+            fold = on_head(-3, -4 - 3 * el, sg * (12 + el))
+            tip = [lerp(tip[j], fold[j], curl * clamp(el - 1)) for j in range(3)]
+        if k["hop"] and p["bell"] < 1:         # asleep or flopped, a rabbit lays its long ears flat along its back
+            lay = on_head(-4 - 9 * el, 5.5, sg * 9.5)
+            tip = [lerp(tip[j], lay[j], 1 - clamp(p["bell"])) for j in range(3)]
         if not k["ear"]:                       # none at all: hidden inside the head
             base = tip = on_head(0, 2, 0)
             r0 = r1 = 1.0
@@ -293,7 +368,8 @@ def build(cat, b=PLAIN, species="cat"):
     if k["beak"]:                              # the bell's volume becomes a beak; the shader paints it
         prims.append((on_head(9.5, -2.2, 0), 3.4 * hs, on_head(18.5, -3.6 + 2.5 * p["mouth"], 0), .9 * hs))
     else:
-        prims.append((bell, 2.9 * clamp(p["bell"]), bell, 2.9 * clamp(p["bell"])))
+        ring = 2.9 * clamp(p["bell"]) * (1 - curl)      # roll: the bell disappears into the ball
+        prims.append((bell, ring, bell, ring))
 
     neck = [lerp(chest[j], head[j], kn) for j in range(3)]
     axis = _norm([head[j] - chest[j] for j in range(3)])

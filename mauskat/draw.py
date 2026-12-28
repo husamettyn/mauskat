@@ -17,10 +17,6 @@ EXTENT = 78      # half the side of the drawing square, in units
 PEN = 1.55
 
 
-def _mat(cols):
-    return QMatrix4x4(*[cols[c][r] for r in range(4) for c in range(4)])
-
-
 CELLS = 52       # pixel art: pixels across the drawing square, whatever the size of the cat
 
 
@@ -31,17 +27,23 @@ def grid(pixels):
     return k, max(8, round(pixels / k))
 
 
+PRIMS = tuple(f"p{i}" for i in range(12))
+
+
 def push(item, cat, who, pixels, cells=0):
     """Writes the current state of cat, as character `who`, into a CatView item. pixels: square side in device pixels.
     cells: art pixels across for pixel art, 0 for the smooth drawing."""
     g = build(cat, who["shape"], who.get("species", "cat"))
     pr = g["prims"]
-    for i in range(12):
+    for i, key in enumerate(PRIMS):
+        # columns (a, ra), (b, rb), (c, rc), (d, rd), written row by row as QMatrix4x4 takes them
         (a, ra, b, rb), (c, rc, d, rd) = pr[2 * i], pr[2 * i + 1]
-        item.setProperty(f"p{i}", _mat(((*a, ra), (*b, rb), (*c, rc), (*d, rd))))
+        item.setProperty(key, QMatrix4x4(a[0], b[0], c[0], d[0], a[1], b[1], c[1], d[1],
+                                         a[2], b[2], c[2], d[2], ra, rb, rc, rd))
     for name in ("head", "body"):
         f, u, s, o = g[name]
-        item.setProperty(name, _mat(((*f, 0), (*u, 0), (*s, 0), (*o, 1))))
+        item.setProperty(name, QMatrix4x4(f[0], u[0], s[0], o[0], f[1], u[1], s[1], o[1],
+                                          f[2], u[2], s[2], o[2], 0, 0, 0, 1))
     p = cat.p
     item.setProperty("neck", QVector4D(*g["neck"], 0))
     item.setProperty("axis", QVector4D(*g["axis"], 0))
@@ -87,6 +89,40 @@ def paint_loader(qp, cat, who, k):
     qp.restore()
 
 
+# The shapes of the z's and the speech bubble never change: built once (text outlines are slow to make), then only
+# moved and scaled with QTransform.map(), which returns a new path and leaves these alone.
+@functools.cache
+def _zed():
+    path = QPainterPath()
+    font = QFont("sans-serif")
+    font.setBold(True)
+    font.setPixelSize(20)
+    path.addText(QPointF(-6, 6), font, "z")
+    return path
+
+
+@functools.cache
+def _bubble(side):
+    bubble = QPainterPath()
+    bubble.addRoundedRect(-20, -8, 40, 16, 8, 8)
+    tip = QPainterPath(QPointF(-8 * side, 5))
+    tip.lineTo(-11 * side, 13)
+    tip.lineTo(-2 * side, 6)
+    tip.closeSubpath()
+    return bubble.united(tip)
+
+
+@functools.cache
+def _meow():
+    font = QFont("sans-serif")
+    font.setBold(True)
+    font.setPixelSize(12)
+    word = QPainterPath()
+    word.addText(0, 0, font, "meow")
+    box = word.boundingRect()
+    return word, box.center().x(), box.center().y()
+
+
 def paint_particles(qp: QPainter, cat, who):
     light = QColor(who["colors"]["belly"])
     qp.setRenderHint(QPainter.Antialiasing, not CRISP[0])
@@ -104,13 +140,8 @@ def paint_particles(qp: QPainter, cat, who):
             r = q.size * (1.7 - a * .9)
             qp.drawEllipse(QPointF(x, y), r, r * .8)
         elif q.kind == "zed":
-            path = QPainterPath()
-            font = QFont("sans-serif")
-            font.setBold(True)
-            font.setPixelSize(20)
-            path.addText(QPointF(-6, 6), font, "z")
             k = q.size * (1.6 - a * .7) / 20 * grow
-            path = QTransform().translate(x + math.sin(q.age * 2.4) * 4, y).rotate(math.sin(q.age * 2) * 9).scale(k, k).map(path)
+            path = QTransform().translate(x + math.sin(q.age * 2.4) * 4, y).rotate(math.sin(q.age * 2) * 9).scale(k, k).map(_zed())
             qp.setOpacity(min(1, a * 5))
             qp.setPen(QPen(INK, 2.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             qp.setBrush(Qt.NoBrush)
@@ -118,20 +149,9 @@ def paint_particles(qp: QPainter, cat, who):
             qp.fillPath(path, light)
         elif q.kind == "meow":
             k, side = grow * (1 + .3 * math.sin(math.pi * grow)), 1 if x > 0 else -1
-            bubble = QPainterPath()
-            bubble.addRoundedRect(-20, -8, 40, 16, 8, 8)
-            tip = QPainterPath(QPointF(-8 * side, 5))
-            tip.lineTo(-11 * side, 13)
-            tip.lineTo(-2 * side, 6)
-            tip.closeSubpath()
-            bubble = QTransform().translate(x, y).scale(k, k).map(bubble.united(tip))
-            font = QFont("sans-serif")
-            font.setBold(True)
-            font.setPixelSize(12)
-            word = QPainterPath()
-            word.addText(0, 0, font, "meow")
-            box = word.boundingRect()
-            word = QTransform().translate(x, y).scale(k, k).translate(-box.center().x(), -box.center().y()).map(word)
+            bubble = QTransform().translate(x, y).scale(k, k).map(_bubble(side))
+            word, cx, cy = _meow()
+            word = QTransform().translate(x, y).scale(k, k).translate(-cx, -cy).map(word)
             qp.setOpacity(min(1, a * 5))
             qp.setPen(QPen(INK, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             qp.setBrush(light)

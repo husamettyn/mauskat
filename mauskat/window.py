@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QCheckBox, QFrame, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout,
-                               QLabel, QPushButton, QScrollArea, QSlider, QStackedWidget, QVBoxLayout, QWidget)
+                               QLabel, QPushButton, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import pointer
 from .draw import INK
@@ -17,7 +17,7 @@ from .engine import Cat
 from .home import Home, furnish
 from .maker import Maker
 from .settings import CAST, DEFAULT, DRAFT, HERE, OWN, PRESETS, Furniture, FxItem, app_icon, look, place
-from .widgets import AMBER, TEAL, icon, label
+from .widgets import AMBER, TEAL, Shelf, icon, label
 from .yarn import Yarn
 
 DARK = dict(bg="#16211f", rail="#111a18", card="#1d2a27", fg="#edf3ef", dim="#9aaba6", btn="#263531", hov="#2f403b", line="#33443f", sel="#263531")
@@ -53,6 +53,11 @@ QPushButton#seg:hover {{ background:{hov}; }}
 QPushButton#seg:checked {{ background:#17807e; color:white; }}
 QPushButton#seg:focus {{ border-color:{amber}; }}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background:transparent; }}
+QScrollBar:vertical {{ background:{card}; width:8px; margin:0; border:0; }}
+QScrollBar::handle:vertical {{ background:{line}; border-radius:4px; min-height:28px; }}
+QScrollBar::handle:vertical:hover {{ background:{dim}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height:0; border:0; background:{card}; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background:{card}; }}
 QLineEdit, QComboBox {{ color:{fg}; background:{btn}; border:2px solid transparent; border-radius:10px; padding:0 10px; min-height:32px; font-size:14px; selection-background-color:#17807e; selection-color:white; }}
 QLineEdit:focus, QComboBox:focus {{ border-color:{teal}; }}
 QComboBox:hover {{ background:{hov}; }}
@@ -327,6 +332,9 @@ class SettingsWindow(QWidget):
         row.addLayout(main, 1)
         self.open(0)
         self.refresh()
+        self.resize(820, 660)                    # the shelf of cats wraps with the width: give it the real one before measuring
+        self.layout().activate()
+        self.shelf.relayout(self.shelf.viewport().width())
         need = max(660, self.minimumSizeHint().height())
         room = self.screen().availableGeometry().height() - 48
         if need > room:                          # a short screen: the preview gives way, the controls stay readable
@@ -431,39 +439,22 @@ class SettingsWindow(QWidget):
         card = self._card(col)
         self.coats = QButtonGroup(self)
         self.coats.idClicked.connect(lambda i: self.set("coat", self.coats.button(i).name))
-        self.rows = []
-        for own in (False, True):                # the cats of the house, then yours
-            line = QHBoxLayout()
-            line.setSpacing(3)
-            self.rows.append(line)
-            if own:
-                strip = QWidget()
-                line.setContentsMargins(0, 0, 0, 0)
-                strip.setLayout(line)
-                self.shelf = QScrollArea()
-                self.shelf.setWidgetResizable(True)
-                self.shelf.setFrameShape(QFrame.NoFrame)
-                self.shelf.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-                self.shelf.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-                self.shelf.setFixedHeight(50)
-                self.shelf.setWidget(strip)
-                self.shelf.wheelEvent = lambda e: self.shelf.horizontalScrollBar().setValue(
-                    self.shelf.horizontalScrollBar().value() - (e.angleDelta().y() or e.angleDelta().x()) // 2)
-                more = QHBoxLayout()
-                more.setSpacing(8)
-                more.addWidget(self.shelf, 1)
-                self.change = QPushButton(" Edit")
-                self.change.clicked.connect(lambda: self.make(True))
-                more.addWidget(self.change)
-                b = QPushButton(" Make your own")
-                b.clicked.connect(lambda: self.make(False))
-                self.icons += [(self.change, lambda: "pencil"), (b, lambda: "plus")]
-                more.addWidget(b)
-                card.addLayout(more)
-            else:
-                card.addLayout(line)
-        self.who = label("", "note")
-        card.addWidget(self.who)
+        card.addSpacing(6)
+        self.shelf = Shelf()                     # every character in rows that wrap; yours begin a row of their own
+        card.addWidget(self.shelf)
+        card.addSpacing(6)
+        more = QHBoxLayout()
+        more.setSpacing(8)
+        self.who = label("", "note", True)      # a long motto wraps instead of being cut off by the buttons
+        more.addWidget(self.who, 1)
+        self.change = QPushButton(" Edit")
+        self.change.clicked.connect(lambda: self.make(True))
+        more.addWidget(self.change)
+        b = QPushButton(" Make your own")
+        b.clicked.connect(lambda: self.make(False))
+        self.icons += [(self.change, lambda: "pencil"), (b, lambda: "plus")]
+        more.addWidget(b)
+        card.addLayout(more)
         self.line_up()
         card = self._card(col)
         self._switch(card, "pixel", "Pixel art, for every cat")
@@ -477,23 +468,18 @@ class SettingsWindow(QWidget):
         """Puts out one button for every cat; called again after one was made, changed or deleted."""
         for b in self.coats.buttons():
             self.coats.removeButton(b)
-        for own, line in enumerate(self.rows):
-            while line.count():
-                thing = line.takeAt(0).widget()
-                if thing:
-                    thing.hide()
-                    thing.deleteLater()
-            for name in CAST:
-                if name != DRAFT and (name not in PRESETS) == bool(own):
-                    s = Swatch(name)
-                    s.setChecked(name == self.st["coat"])
-                    self.coats.addButton(s)
-                    line.addWidget(s)
-                    if s.isChecked() and own:
-                        QTimer.singleShot(0, s, lambda s=s: self.shelf.ensureWidgetVisible(s))
-            if own and not line.count():
-                line.addWidget(label("Your own cats will sit here.", "note"))
-            line.addStretch()
+        names = [n for n in CAST if n != DRAFT and n in PRESETS] + [n for n in CAST if n != DRAFT and n not in PRESETS]
+        swatches = []
+        for name in names:
+            s = Swatch(name)
+            s.setChecked(name == self.st["coat"])
+            self.coats.addButton(s)
+            swatches.append(s)
+        house = sum(n in PRESETS for n in names)
+        self.shelf.fill(swatches, [house] if house < len(names) else [])
+        for s in swatches:
+            if s.isChecked():                    # far down a long shelf, the chosen one scrolls into sight
+                QTimer.singleShot(0, s, lambda s=s: self.shelf.ensureWidgetVisible(s, 0, 6))
 
     def showEvent(self, e):
         super().showEvent(e)

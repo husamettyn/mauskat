@@ -66,7 +66,7 @@ Coats of real cats with the names cats get in Turkey: Tekir is the tabby, Paşa 
 
 <p align="center"><img src="media/animals.png" alt="A dog, a fox, a rabbit, a seal and a penguin" width="100%"></p>
 
-Five other animals live by the same rules, each with its own body, gait and voice. Çomar the dog wags his tail and lets his ears fly when he runs. Kızıl the fox has the bushiest tail in the house. Ponpon the rabbit hops. Tontişim the seal lies on her belly and humps along after the cursor. Paytak the penguin waddles, flaps, and sleeps standing up. Their voices are real recordings, credited in [mauskat/audio/CREDITS.md](mauskat/audio/CREDITS.md); the cat's are synthesised.
+Five other animals live by the same rules, each with its own body, gait and voice. Çomar the dog wags his tail and lets his ears fly when he runs. Kızıl the fox has the bushiest tail in the house. Ponpon the rabbit hops. Tombişim the seal lies on her belly and humps along after the cursor. Paytak the penguin waddles, flaps, and sleeps standing up. Their voices are real recordings, credited in [mauskat/audio/CREDITS.md](mauskat/audio/CREDITS.md); the cat's are synthesised.
 
 <!-- cast:start -->
 <table>
@@ -88,7 +88,7 @@ Five other animals live by the same rules, each with its own body, gait and voic
 <td align="center" width="20%"><img src="mauskat/icons/kizil.png" width="104" alt="Kızıl"><br><b>Kızıl</b><br><sub>Hears the cursor before it moves.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 <td align="center" width="20%"><img src="mauskat/icons/paytak.png" width="104" alt="Paytak"><br><b>Paytak</b><br><sub>Waddles after the cursor, slowly but surely.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 <td align="center" width="20%"><img src="mauskat/icons/ponpon.png" width="104" alt="Ponpon"><br><b>Ponpon</b><br><sub>Thumps the desk when you scroll too fast.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="mauskat/icons/tontisim.png" width="104" alt="Tontişim"><br><b>Tontişim</b><br><sub>Humps after the cursor, belly first.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/tombisim.png" width="104" alt="Tombişim"><br><b>Tombişim</b><br><sub>Humps after the cursor, belly first.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 <td align="center" width="20%"><img src="mauskat/icons/comar.png" width="104" alt="Çomar"><br><b>Çomar</b><br><sub>Brings the cursor back. Every time.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 </tr>
 </table>
@@ -123,7 +123,7 @@ All fields and the rules: **[CONTRIBUTING.md](CONTRIBUTING.md)**
 - To remove it on Linux: `./install.sh uninstall`. After the first install on KDE or GNOME, log out and back in once so the cat can see your clicks.
 - Downloads are not signed yet, so Windows and macOS ask before the first start. [How to verify a download](docs/CODE_SIGNING.md)
 - Sway, Hyprland and other Wayland desktops do not share the cursor position, so it cannot run there.
-- Scrolling: on KDE Plasma Wayland, KWin shows the wheel to no script or extension, so run `./install.sh wheel` once if the cat should roll there. It asks for your password and lets your account read mice, not keyboards. Touchpads stay unseen. On GNOME it sees scrolling over the desktop and the top bar, not over app windows.
+- Scrolling: on KDE Plasma Wayland, KWin shows the wheel to no script or extension, so run `./install.sh wheel` once if the cat should roll there. It asks for your password and lets your account read mice and touchpads, not keyboards (run it again if you did before touchpads were supported). On GNOME it sees scrolling over the desktop and the top bar, not over app windows.
 - To bring your own cursor back by hand: `./mauskat.sh --restore-cursor`, on Windows `Mauskat.exe --restore-cursor`.
 - The dot is a cursor theme. A few older X11 programs on Wayland desktops keep showing your own cursor. On X11 a small helper stays until you log out, because open programs would lose their cursor without it.
 

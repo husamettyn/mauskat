@@ -20,6 +20,7 @@ from mauskat.yarn import Yarn
 PLAN = [(40, 6, 0, 0), (90, 0, 0, 0), (8, -7, 0, 0), (60, 0, 0, 0), (50, -14, 3, 0), (30, 0, -8, 0), (80, 0, 0, 0), (6, 0, 0, LEFT),
         (50, 0, 0, 0), (6, 0, 0, RIGHT), (100, 0, 0, 0), (6, 0, 0, MIDDLE), (70, 0, 0, 0), (60, 9, -5, LEFT), (150, 0, 0, LEFT),
         (60, 0, 0, 0)] + [(5, 24 * (-1) ** i, 0, 0) for i in range(9)] + [(600, 0, 0, 0), (40, 5, 5, 0)]
+ROLL = PLAN[:2] + [(1, 0, 0, 0, 1)] + [(4, 0, 0, 0)] * 22 + PLAN[2:]      # a fifth 1: the wheel turns (a roll)
 
 
 class Flat:
@@ -133,7 +134,8 @@ for (const kind of kinds) {
   const c = new Cat(); c.nap_after = 5; let n = 0, x = 400, y = 300;
   c.rng = {random() { n = (n * 73 + 41) % 101; return n / 101; }, uniform(a, b) { return a + (b - a) * this.random(); }};
   const out = all[kind] = [];
-  for (const [k, dx, dy, b] of plan) {
+  for (const [k, dx, dy, b, roll] of plan) {
+    if (roll) c.scroll();
     for (let i = 0; i < k; i++) { x += dx; y += dy; c.update(1 / 60, [x, y], b); }
     const g = build(c, shape, kind), r = [...g.neck, ...g.axis, ...g.shadow];
     for (const [a, ra, b2, rb] of g.prims) r.push(...a, ra, ...b2, rb);
@@ -141,11 +143,11 @@ for (const kind of kinds) {
   }
 }
 console.log(JSON.stringify(all));"""
-        shape, kinds = load_all()["tekir"]["shape"], [k for k in SPECIES if k != "cat"]
+        shape, kinds = load_all()["tekir"]["shape"], list(SPECIES)       # every animal rolled up into a ball, too
         with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
             f.write(js)
         try:
-            r = subprocess.run(["node", f.name], input=json.dumps(dict(plan=PLAN, shape=shape, kinds=kinds)), capture_output=True, text=True)
+            r = subprocess.run(["node", f.name], input=json.dumps(dict(plan=ROLL, shape=shape, kinds=kinds)), capture_output=True, text=True)
         finally:
             os.remove(f.name)
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])
@@ -153,7 +155,10 @@ console.log(JSON.stringify(all));"""
         for kind in kinds:
             cat, x, y = Cat(), 400, 300
             cat.rng, cat.nap_after = Flat(), 5
-            for i, (n, dx, dy, b) in enumerate(PLAN):
+            for i, (n, dx, dy, b, *roll) in enumerate(ROLL):
+                if roll:
+                    cat.scroll()
+                    self.assertEqual(cat.action, "roll")
                 for _ in range(n):
                     x, y = x + dx, y + dy
                     cat.update(1 / 60, (x, y), b)

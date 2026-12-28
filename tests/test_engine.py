@@ -387,6 +387,68 @@ class T(unittest.TestCase):
             s.go(1.5)
             self.assertLess((s.c.x - edge) * way, -25)
 
+    def test_roll_is_a_ball(self):
+        """Rolled up, every animal is round: as wide as it is tall, nothing sticking out, and it turns around the
+        middle of the ball, which never leaves the ground or sinks into it."""
+        from mauskat.engine import BALL
+        from mauskat.rig import CP, PLAIN, SP, SPECIES
+        for sp in SPECIES:
+            s = Sim().go(.5, (6, 0)).go(1.5)
+            s.c.scroll()
+            seen = 0
+            while s.c.action == "roll":
+                s.go(1 / 60)
+                if s.c.curl > .99:
+                    seen += 1
+                    g = build(s.c, PLAIN, sp)
+                    body = [(p, r) for a, ra, b, rb in g["prims"][:15] for p, r in ((a, ra), (b, rb))]
+                    h = g["head"][3]
+                    body.append((h, 12.5))
+                    left, right = min(p[0] - r for p, r in body), max(p[0] + r for p, r in body)
+                    low, high = min(p[1] - r for p, r in body), max(p[1] + r for p, r in body)
+                    self.assertLess(abs((right - left) / (high - low) - 1), .2, (sp, s.c.at))
+                    self.assertLess(max(right - left, high - low), 2 * BALL + 9, (sp, s.c.at))
+                    ground = min(p[1] * CP + p[2] * SP - r for p, r in body)
+                    self.assertTrue(-1.5 < ground < 1.5, (sp, s.c.at, ground))
+            self.assertGreater(seen, 30, sp)
+
+    def test_roll_does_not_slide(self):
+        """Like a ball: the ground covered is the angle turned times the radius, at every moment of the turn."""
+        from mauskat.engine import BALL, TILT
+        for way in (1, -1):
+            s = Sim().go(.5, (6 * way, 0)).go(1.5)
+            c = s.c
+            c.scroll()
+            x, y, flip, total = c.x, c.y, 0.0, 0.0
+            while c.action == "roll":
+                s.go(1 / 60)
+                if c.action != "roll":
+                    break
+                step = math.hypot(c.x - x, (c.y - y) / TILT) / c.scale
+                turn = flip - c.flip
+                self.assertAlmostEqual(step, turn * BALL, delta=.05, msg=(way, c.at))
+                x, y, flip, total = c.x, c.y, c.flip, total + step
+            self.assertAlmostEqual(total, math.tau * BALL, delta=1)
+
+    def test_roll_is_smooth(self):
+        """Curling up, rolling and unfolding without a jerk anywhere, for every animal: no part of it speeds up or
+        slows down from one frame to the next more than a walking cat's paws do. (Afterwards it turns around to the
+        cursor it rolled past, as after anything else.)"""
+        from mauskat.rig import PLAIN, SPECIES
+        for sp in SPECIES:
+            for way in (1, -1):
+                s = Sim().go(.5, (6 * way, 0)).go(1.5)
+                s.c.scroll()
+                seen, worst, after = [], 0.0, 0
+                while after < 2:
+                    s.go(1 / 60)
+                    after += s.c.action != "roll"
+                    g = build(s.c, PLAIN, sp)
+                    seen.append([v for a, ra, b, rb in g["prims"][:23] for v in (a[0] + s.c.x, a[1], b[0] + s.c.x, b[1])])
+                    if len(seen) > 2:
+                        worst = max(worst, max(abs(u - 2 * v + w) for u, v, w in zip(*seen[-3:])))
+                self.assertLess(worst, 3.0, (sp, way))
+
     def test_click_burst_meows(self):
         s = Sim().go(.3)
         for _ in range(4):
