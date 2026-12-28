@@ -177,7 +177,8 @@ class Stage(QQuickWidget):
         c.area = (0, 0, self.width(), self.height())
         c.update(dt, self.cur or rest, self.buttons)
         c.sounds = []
-        place(self.item, self.fx, c, self.st["coat"], c.x, c.y, self.devicePixelRatioF())
+        dpr = self.devicePixelRatioF()
+        k = place(self.item, self.fx, c, self.st["coat"], c.x, c.y, dpr, self.st["pixel"])
         if self.st["yarn"] and not self.at_home and self.width() > 300:
             if c.yarn is None and not c.home:
                 c.yarn = Yarn(self.width() * .3, self.height() * .8, (0, self.height() * .5, self.width(), self.height()))
@@ -185,7 +186,7 @@ class Stage(QQuickWidget):
                 c.yarn.fun = 2
         elif c.yarn:
             c.yarn.leaving = True
-        self.room.put(c, self.item)
+        self.room.put(c, self.item, k=k, dpr=dpr)
 
     def mouseMoveEvent(self, e):
         self.cur = (e.position().x(), e.position().y())
@@ -465,6 +466,7 @@ class SettingsWindow(QWidget):
         card.addWidget(self.who)
         self.line_up()
         card = self._card(col)
+        self._switch(card, "pixel", "Pixel art, for every cat")
         self._slider(card, "size", "Size", 50, 220, "%")
         self._slider(card, "gap", "Distance to the cursor", 0, 250, "%")
         self._slider(card, "nap", "Falls asleep after", 4, 90, " s")

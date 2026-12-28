@@ -20,7 +20,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 shape;      // head, ear length, ear width, tail length
     vec4 pat;        // stripes, spots, mask, socks
     vec4 pat2;       // rings, tail tip (0 none, 1 mark, 2 belly), melt, samples
-    vec4 pat3;       // patches, crown, points, free
+    vec4 pat3;       // patches, crown, points, pixel art (1: hard edges, flat tones, steady line)
     vec4 patch2; vec4 eye2;      // second patch colour, colour of the other eye
 };
 
@@ -30,6 +30,8 @@ vec4 T[12];            // points of the tail curve: position, radius
 vec4 tailBall;         // sphere around the tail, so far points skip the curve
 // Shared by the samples of one pixel: where their rays may start, and the pen width of the last line found.
 float gStart = 58.0, gEdgeZ = 1e3, gPen = 0.0;
+// Pixel art: every texel takes one colour, so edges are cut hard instead of blended over a pixel.
+bool gPx = false;
 
 float cone(vec3 p, int i) {
     vec3 pa = p - A[i].xyz, ba = B[i].xyz - A[i].xyz;
@@ -118,7 +120,7 @@ float map(vec3 p) {
     if (A[23].w > 0.1) d = min(d, cone(p, 23));
     return d;
 }
-float band(float d, float w) { return 1.0 - smoothstep(w - unit * 0.6, w + unit * 0.6, d); }
+float band(float d, float w) { return gPx ? step(d, w) : 1.0 - smoothstep(w - unit * 0.6, w + unit * 0.6, d); }
 float seg(vec2 p, vec2 a, vec2 b) {
     vec2 pa = p - a, ba = b - a;
     return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
@@ -126,6 +128,7 @@ float seg(vec2 p, vec2 a, vec2 b) {
 
 // Pen width: thin on the lit side, thick below and behind, slowly breathing over time.
 float penWidth(vec2 n, vec3 p) {
+    if (gPx) return misc.w;                  // a breathing line would make its pixels blink
     float dir = 0.5 - 0.5 * dot(n, normalize(vec2(-0.45, 0.9)));
     float a = atan(n.y, n.x);
     float live = 0.5 * sin(a * 2.0 + misc.x * 1.1) + 0.3 * sin(a * 3.0 - misc.x * 0.8) + 0.2 * sin(p.x * 0.16 + p.y * 0.12 + misc.x * 0.6);
@@ -187,8 +190,14 @@ vec3 paintFace(vec3 q, vec3 c) {
     }
     float open = face.x;
     vec2 er = vec2(2.75, 3.75 * max(open, 0.08)) * (1.0 + face.w * 0.25);
+    if (gPx) er = max(er * 1.15, vec2(0.75 * unit) * step(0.2, open));     // at least one whole pixel
     float ed = (length(e / er) - 1.0) * min(er.x, er.y);
     float eyeA = band(ed, 0.0) * smoothstep(0.12, 0.34, open);
+    if (gPx) {                                     // a dark eye with its colour at the bottom, the way sprites draw it
+        vec3 iris = q.z < 0.0 ? eye2.rgb : eyec.rgb;
+        c = mix(c, e.y < -0.35 * er.y ? iris : ink.rgb, step(0.2, open) * band(ed, 0.0) * front * (1.0 - misc.y));
+        eyeA = 0.0;
+    }
     vec3 iris = q.z < 0.0 ? eye2.rgb : eyec.rgb;
     iris = mix(iris, min(iris * 1.25 + 0.06, vec3(1.0)), smoothstep(0.5, -2.6, e.y) * step(0.3, max(iris.r, max(iris.g, iris.b))));       // light gathers at the bottom
     vec3 ec = mix(ink.rgb, iris, band(length(e / er) * 3.0, 2.52));
@@ -199,7 +208,7 @@ vec3 paintFace(vec3 q, vec3 c) {
     c = mix(c, ec, eyeA * front * (1.0 - misc.y));
     // closed eye: curves up when happy, down in a blink
     float bow = mix(-0.11, 0.17, face.z);
-    float ld = abs(e.y + bow * e.x * e.x - bow * 4.0) - (0.62 - 0.06 * abs(e.x));
+    float ld = abs(e.y + bow * e.x * e.x - bow * 4.0) - (gPx ? 0.55 * unit : 0.62 - 0.06 * abs(e.x));
     float la = band(ld, 0.0) * band(abs(e.x), 2.9) * (1.0 - smoothstep(0.12, 0.34, open));
     c = mix(c, ink.rgb, la * front * (1.0 - misc.y));
     // mouth and nose
@@ -211,8 +220,8 @@ vec3 paintFace(vec3 q, vec3 c) {
     vec3 mc = mix(vec3(0.46, 0.16, 0.17), vec3(0.94, 0.55, 0.52), band(length((m + vec2(0.0, mo * 4.4)) / vec2(1.0, 0.8)) - 1.7, 0.0));
     c = mix(c, mc, ma * front);
     float sm = abs(length(vec2(abs(q.z) - 1.75, min(q.y + 5.7, 0.0))) - 1.7) - 0.36;
-    c = mix(c, ink.rgb, band(sm, 0.0) * step(q.y, -5.4) * (1.0 - smoothstep(0.06, 0.25, mo)) * front);
-    float nd = length(vec2(q.z, (q.y + 3.4) * 1.45 + abs(q.z) * 0.35)) - 1.75;
+    if (!gPx) c = mix(c, ink.rgb, band(sm, 0.0) * step(q.y, -5.4) * (1.0 - smoothstep(0.06, 0.25, mo)) * front);
+    float nd = length(vec2(q.z, (q.y + 3.4) * 1.45 + abs(q.z) * 0.35)) - (gPx ? max(1.75, 0.75 * unit) : 1.75);
     c = mix(c, vec3(0.83, 0.35, 0.34), band(nd, 0.0) * front);
     return c;
 }
@@ -237,7 +246,7 @@ vec3 material(vec3 p, vec3 n) {
     float up = smoothstep(0.05, 0.8, nb.y);
     for (int i = 0; i < 4; i++) {
         float x = -13.0 + float(i) * 6.4 + 1.5 * (1.0 - nb.y);
-        c = mix(c, mark.rgb, band(abs(pb.x - x), 1.5 * up) * step(0.08, up) * pat.x * (1.0 - headish) * smoothstep(-0.5, 1.0, min(leg, tail) - trunk));
+        c = mix(c, mark.rgb, band(abs(pb.x - x), gPx ? max(1.5 * up, 0.55 * unit) : 1.5 * up) * step(0.08, up) * pat.x * (1.0 - headish) * smoothstep(-0.5, 1.0, min(leg, tail) - trunk));
     }
     // spots scattered in body coordinates
     if (pat.y > 0.01) {
@@ -352,7 +361,7 @@ vec4 trace(vec2 s, vec2 centre, bool empty, bool first) {
                 if (abs(nearZ - gEdgeZ) >= 1.0) { gPen = penWidth(n.xy / max(length(n.xy), 1e-4), vec3(s, nearZ)); gEdgeZ = nearZ; }
                 float w = gPen;
                 if (hit) w *= 0.8 * smoothstep(1.2, 7.0, nearZ - z);     // the line thins out where a limb melts into the body
-                inkA = (1.0 - smoothstep(w - unit * 0.75, w + unit * 0.75, near)) * smoothstep(0.0, unit, w);
+                inkA = gPx ? step(near, w) * float(hit) : (1.0 - smoothstep(w - unit * 0.75, w + unit * 0.75, near)) * smoothstep(0.0, unit, w);
                 job = hit ? NORMAL : -1; k = 0; n = vec3(0.0);
             }
         } else if (job == NORMAL) {
@@ -362,8 +371,13 @@ vec4 trace(vec2 s, vec2 centre, bool empty, bool first) {
             vec3 c = material(p, n);
             float l = dot(n, normalize(vec3(-0.42, 0.8, 0.45)));
             vec3 dark = c * (shade.rgb / max(fur.rgb, vec3(0.05)));
-            c = mix(dark, c, smoothstep(-0.32, 0.02, l));
-            c = mix(c, min(c * 1.07 + 0.02, vec3(1.0)), smoothstep(0.72, 0.9, l) * 0.8);
+            if (gPx) {                            // three flat tones, like a hand-picked palette
+                vec3 mid = mix(dark, c, 0.55);
+                c = l < -0.3 ? dark : l < -0.02 ? mid : l > 0.78 ? min(c * 1.07 + 0.02, vec3(1.0)) : c;
+            } else {
+                c = mix(dark, c, smoothstep(-0.32, 0.02, l));
+                c = mix(c, min(c * 1.07 + 0.02, vec3(1.0)), smoothstep(0.72, 0.9, l) * 0.8);
+            }
             col = vec4(c, 1.0);
             break;
         }
@@ -372,7 +386,7 @@ vec4 trace(vec2 s, vec2 centre, bool empty, bool first) {
     col = over(vec4(ink.rgb, 1.0) * inkA, col);
 
     // whiskers
-    for (int k = 0; k < 4; k++) {
+    for (int k = 0; k < 4 && !gPx; k++) {       // whiskers thinner than a pixel would only flicker
         float sd = k < 2 ? 1.0 : -1.0, r = float(k & 1);
         vec3 a = head[3].xyz + (head[0].xyz * 9.5 + head[1].xyz * (-4.0 - r * 1.8) + head[2].xyz * sd * 7.6) * shape.x;
         float sway = sin(misc.x * 2.0 + float(k)) * 0.5;
@@ -384,7 +398,7 @@ vec4 trace(vec2 s, vec2 centre, bool empty, bool first) {
     }
     // shadow
     vec2 g = (s - vec2(shadow.x, shadow.y)) / vec2(shadow.z, shadow.z * 0.34);
-    float sh = (1.0 - smoothstep(0.55, 1.05, length(g))) * 0.2 * shadow.w;
+    float sh = (gPx ? step(length(g), 0.82) : 1.0 - smoothstep(0.55, 1.05, length(g))) * 0.2 * shadow.w;
     return over(col, vec4(vec3(0.07, 0.04, 0.03) * sh, sh));
 }
 
@@ -407,6 +421,7 @@ void main() {
     for (int i = 1; i < 12; i++) { lo = min(lo, T[i].xyz); hi = max(hi, T[i].xyz); }
     tailBall = vec4(0.5 * (lo + hi), 0.0);
     for (int i = 0; i < 12; i++) tailBall.w = max(tailBall.w, length(T[i].xyz - tailBall.xyz) + T[i].w);
+    gPx = pat3.w > 0.5;
     vec2 s = vec2(qt_TexCoord0.x - 0.5, ground - qt_TexCoord0.y) * 2.0 * extent;
     bool empty = footprint(s) > misc.w * 2.0 + 5.0;
     vec4 c = vec4(0.0);

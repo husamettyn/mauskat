@@ -1,6 +1,7 @@
 import QtQuick
 
 ShaderEffect {
+    id: cat
     objectName: "cat"
     property string coatName: ""
     property real unit: 1
@@ -40,9 +41,20 @@ ShaderEffect {
     property color eye2
     // set by pacing.py on slow graphics: draw into a smaller texture and scale it up smoothly
     property size lowres: Qt.size(0, 0)
-    layer.enabled: lowres.width > 0
-    layer.textureSize: lowres
-    layer.smooth: true
+    // set by place() for pixel art: draw one texel per pixel-art pixel and blow it up without smoothing
+    property size pixel: Qt.size(0, 0)
+    layer.enabled: lowres.width > 0 || pixel.width > 0
+    layer.textureSize: pixel.width > 0 ? pixel : lowres
+    layer.smooth: pixel.width <= 0
+    layer.effect: pixel.width > 0 ? outline : null
+    Component {
+        id: outline
+        ShaderEffect {
+            property size cells: cat.pixel
+            property color ink: cat.ink
+            fragmentShader: "pixel.frag.qsb"
+        }
+    }
     blending: true
     vertexShader: "cat.vert.qsb"
     fragmentShader: "cat.frag.qsb"

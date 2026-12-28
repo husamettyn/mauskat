@@ -58,6 +58,8 @@ class App:
         self.a_yarn.setCheckable(True)
         self.a_sound = self.menu.addAction("Sounds", lambda: self.win.set("sound", not self.st["sound"]))
         self.a_sound.setCheckable(True)
+        self.a_pixel = self.menu.addAction("Pixel art", lambda: self.win.set("pixel", not self.st["pixel"]))
+        self.a_pixel.setCheckable(True)
         self.menu.addAction("Settings", self.show)
         self.menu.addSeparator()
         self.menu.addAction("Quit", qapp.quit)
@@ -95,7 +97,7 @@ class App:
                 raise RuntimeError(self.comp.errorString())
         self.build()
         self.cat.scale = self.st["size"] / 100
-        for k in ("size", "gap", "nap", "sound", "pointer", "home", "yarn"):
+        for k in ("size", "gap", "nap", "sound", "pointer", "home", "yarn", "pixel"):
             self.on_change(k, save=False)
         self.timer.start()
         if not quiet or not self.comp:
@@ -197,6 +199,9 @@ class App:
             self.cat.nap_after = st["nap"]
         elif key == "sound":
             self.a_sound.setChecked(st["sound"])
+        elif key == "pixel":
+            self.a_pixel.setChecked(st["pixel"])
+            self.win.switches["pixel"].setChecked(st["pixel"])
         elif key == "yarn":
             self.a_yarn.setChecked(st["yarn"])
             self.throw_yarn(st["yarn"])

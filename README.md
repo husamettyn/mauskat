@@ -54,6 +54,12 @@ It runs quietly in the system tray. Settings, send home, sounds, pause and quit 
 
 Pick a cat, its size and how close it follows. The mixer has a fader each for paws, voice, purring and eating. No sound plays twice in a row, and the more you click, the quieter the paws get.
 
+### Pixel art
+
+<p align="center"><img src="media/pixel.png" alt="All ten cats drawn as pixel art" width="100%"></p>
+
+One switch on the Cat page, or Pixel art in the tray menu, turns every cat into a sprite, your own cats too. It is still the same cat in the same motion, now drawn with whole pixels, flat tones and a closed one-pixel outline. The house, the bowl, the yarn and the little effects turn into pixels with it. On the website, press <kbd>P</kbd>.
+
 ## The cats
 
 Coats of real cats with the names cats get in Turkey: Tekir is the tabby, Paşa the gentleman, Sütlaç the rice pudding.
@@ -122,6 +128,7 @@ There are no drawn frames. The cat is 24 soft volumes melted into one body and d
 | `mauskat/home.py`, `yarn.py`, `props.py` | Life on the taskbar, the ball of yarn, the furniture |
 | `mauskat/rig.py` | Skeleton and proportions |
 | `shader/cat.frag` | Body, ink line, pattern, face |
+| `shader/pixel.frag` | The outline of the pixel-art look |
 | `mauskat/platforms/` | Everything specific to one system |
 | `characters/` | The cats |
 | `tools/make_sounds.py` | Makes every sound; there are no recordings |

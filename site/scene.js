@@ -13,6 +13,10 @@ const textOn = (bg, soft) => contrast(bg, soft) >= Math.max(4.5, contrast(bg, '#
 
 /* -- painter: one WebGL canvas, copied into whichever 2D canvas needs a cat ---------------- */
 let quality = 1;
+// Pixel art, as in the desktop app: CELLS art pixels across, one colour each, a one-pixel outline around the cat.
+const CELLS = 52;
+let pixelArt = false;
+try { pixelArt = localStorage.getItem('mauskat-pixel') === '1'; } catch (e) { /* private mode */ }
 class Painter {
   constructor() {
     this.c = el('canvas');
@@ -43,7 +47,11 @@ class Painter {
   }
   draw(ctx, cat, who, px, samples = quality < .6 ? 1 : 4) {
     if (!this.wait()) return false;
-    const {gl, u, c} = this;
+    const {gl, u, c} = this, crisp = pixelArt;
+    const cv = ctx.canvas, look = crisp ? 'pixelated' : '';
+    if (crisp && cv !== canvas) fit(cv); else if (!crisp) unfit(cv);
+    if (cv.style.imageRendering !== look) cv.style.imageRendering = look;
+    if (crisp) { px = CELLS; samples = 1; }
     px = Math.round(px);
     if (c.width < px) c.width = c.height = px;
     gl.viewport(0, 0, px, px);
@@ -53,16 +61,18 @@ class Painter {
     for (const n of ['head', 'body']) { const [f, up, s, o] = g[n]; m4(n, [...f, 0, ...up, 0, ...s, 0, ...o, 1]); }
     v4('neck', ...g.neck, 0); v4('axis', ...g.axis, 0); v4('shadow', ...g.shadow);
     v4('face', P.eye, P.mouth, P.happy, P.wide);
-    v4('misc', cat.t % 1000, cat.dizzy.x, cat.run.x, PEN * clamp(170 / px, 1, 1.5));
+    v4('misc', cat.t % 1000, cat.dizzy.x, cat.run.x, crisp ? .8 * 2 * EXT / px : PEN * clamp(170 / px, 1, 1.5));
     gl.uniform1f(u.unit, 2 * EXT / px); gl.uniform1f(u.extent, EXT); gl.uniform1f(u.ground, feet(cat));
     for (const [n, k] of [['fur', 'fur'], ['shade', 'shade'], ['light', 'belly'], ['mark', 'mark'], ['collar', 'collar'], ['eyec', 'eyes'], ['patch2', 'patch'], ['eye2', 'eyes2']]) v4(n, ...rgb(r[k]), 1);
     v4('ink', ...rgb(INK), 1);
     v4('shape', b.head, b.ear_length, b.ear_width, b.tail_length); v4('pat', d.stripes, d.spots, d.mask, d.socks);
-    v4('pat2', d.rings, ['none', 'mark', 'belly'].indexOf(d.tail_tip), 1, samples); v4('pat3', d.patches, d.crown, d.points, 0);
+    v4('pat2', d.rings, ['none', 'mark', 'belly'].indexOf(d.tail_tip), 1, samples); v4('pat3', d.patches, d.crown, d.points, crisp ? 1 : 0);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const W = ctx.canvas.width, H = ctx.canvas.height, s = Math.min(W, H);
     ctx.clearRect(0, 0, W, H);
+    if (crisp) return this.pixels(ctx, cat, who, W, H, s);
+    ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(c, 0, c.height - px, px, px, (W - s) / 2, (H - s) / 2, s, s);
     ctx.save(); ctx.translate(W / 2, (H - s) / 2 + s * feet(cat)); ctx.scale(s / (2 * EXT), s / (2 * EXT));
@@ -70,7 +80,36 @@ class Painter {
     ctx.restore();
     return true;
   }
+  /* Pixel art: the shader drew CELLS x CELLS art pixels. Every empty one next to the cat becomes ink, then the
+     picture is blown up by a whole number, so all art pixels on screen have the same size. */
+  pixels(ctx, cat, who, W, H, s) {
+    const n = CELLS, c = this.c;
+    const t = this.small || (this.small = el('canvas', {width: n, height: n})), x = t.getContext('2d', {willReadFrequently: true});
+    x.clearRect(0, 0, n, n);
+    x.drawImage(c, 0, c.height - n, n, n, 0, 0, n, n);
+    const img = x.getImageData(0, 0, n, n), a = img.data, ink = rgb(INK).map(v => Math.round(v * 255));
+    const solid = (i, j) => i >= 0 && j >= 0 && i < n && j < n && a[(j * n + i) * 4 + 3] >= 128;
+    const edge = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++)
+      if (!solid(i, j) && (solid(i + 1, j) || solid(i - 1, j) || solid(i, j + 1) || solid(i, j - 1))) edge.push((j * n + i) * 4);
+    for (const k of edge) { a[k] = ink[0]; a[k + 1] = ink[1]; a[k + 2] = ink[2]; a[k + 3] = 255; }
+    x.putImageData(img, 0, 0);
+    x.save(); x.translate(n / 2, n * feet(cat)); x.scale(n / (2 * EXT), n / (2 * EXT));
+    particles(x, cat, who.colors.belly);
+    x.restore();
+    const d = Math.max(n, Math.floor(s / n) * n);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(t, Math.round((W - d) / 2), Math.round((H - s) / 2 + (s - d) * feet(cat)), d, d);
+    return true;
+  }
 }
+/* In pixel art a canvas holds exactly the device pixels it covers, or the browser would blur the art pixels. */
+function fit(cv) {
+  if (!cv.dataset.w) cv.dataset.w = cv.width;
+  const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1, w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  if (w > 8 && h > 8 && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; }
+}
+function unfit(cv) { if (cv.dataset.w) { cv.width = cv.height = +cv.dataset.w; delete cv.dataset.w; } }
 function particles(x, cat, soft) {
   x.lineJoin = x.lineCap = 'round';
   if (cat.wait.x > .02) for (let i = 0; i < 8; i++) {
@@ -122,11 +161,12 @@ class Prop {
   draw(who, shown, food) { paint(this.x, who, this.shapes(food), shown); }
   constructor(id, [half, up, down], shapes) { Object.assign(this, {e: $(id), half, up, down, shapes, was: ''}); this.x = this.e.getContext('2d'); }
   put(left, top, scale, dpr, who, shown, food = 0) {
-    const {e, x, half, up, down} = this, k = scale * dpr, was = [k.toFixed(3), who.slug, shown.toFixed(2), food].join();
+    const {e, x, half, up, down} = this, k = pixelArt ? CELLS / (2 * EXT) : scale * dpr, was = [k.toFixed(3), scale.toFixed(3), who.slug, shown.toFixed(2), food].join();
     e.style.transform = `translate(${left - half * scale}px, ${top - up * scale}px)`;
     if (was === this.was) return;
     this.was = was;
-    e.width = 2 * half * k; e.height = (up + down) * k; e.style.width = 2 * half * scale + 'px';
+    e.width = Math.ceil(2 * half * k); e.height = Math.ceil((up + down) * k); e.style.width = 2 * half * scale + 'px';
+    e.style.imageRendering = pixelArt ? 'pixelated' : '';
     x.setTransform(k, 0, 0, k, half * k, up * k);
     this.draw(who, shown, food);
   }
@@ -193,6 +233,7 @@ $('#play').addEventListener('contextmenu', e => e.preventDefault());
 $('#play').addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
 addEventListener('dragstart', e => e.preventDefault());
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input, select, textarea')) goHome(); });
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 'p' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input, select, textarea')) setPixel(!pixelArt); });
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 'y' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input, select, textarea')) throwYarn(); });
 
 const room = () => furnish(0, innerWidth, innerHeight - 5 * scale, .78, scale);
@@ -250,7 +291,8 @@ function live(t, dt) {
   const size = 2 * EXT * scale, dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(size * dpr);
   const wiped = Math.abs(canvas.width - W) > 1;
   if (wiped) { canvas.width = canvas.height = W; canvas.style.width = canvas.style.height = size + 'px'; }
-  canvas.style.transform = `translate(${cat.x - size / 2}px, ${cat.y - size * feet(cat)}px)`;
+  const on = v => pixelArt ? Math.round(v * dpr) / dpr : v;               // art pixels sit on device pixels
+  canvas.style.transform = `translate(${on(cat.x - size / 2)}px, ${on(cat.y - size * feet(cat))}px)`;
   const order = layers(cat), there = order.includes('back');     // home.py decides what lies in front of what
   order.forEach((name, i) => { (name === 'cat' ? canvas : name === 'yarn' ? ball.e : furniture[name].e).style.zIndex = 24 + i; });
   for (const p of Object.values(furniture)) p.e.hidden = !there;
@@ -285,6 +327,7 @@ $('#moves').addEventListener('click', e => {
   const k = b.dataset.move;
   if (k === 'home') return goHome();
   if (k === 'yarn') return throwYarn();
+  if (k === 'pixel') return setPixel(!pixelArt);
   if (e.detail > 0 && matchMedia('(pointer: fine)').matches) return;       // with a mouse, do it for real
   const r = b.getBoundingClientRect(), t0 = clock, y0 = Math.min(r.bottom + 150, innerHeight - 60), x0 = r.left + r.width * .55;
   if (cat.home) cat.call();
@@ -419,11 +462,20 @@ function toast(m) { const b = $('#toast'); b.textContent = m; b.classList.add('o
 $$('[data-repo]').forEach(a => a.href = `https://github.com/${repo}${a.dataset.repo}`);
 const ua = navigator.userAgent, os = /Windows/.test(ua) ? 'win' : /Mac/.test(ua) && !navigator.maxTouchPoints ? 'mac' : /Linux/.test(ua) && !/Android/.test(ua) ? 'linux' : '';
 if (os) { const a = $(`[data-os=${os}]`); a.classList.add('yours'); $('#get').textContent = 'Download for ' + a.querySelector('b').textContent; }
+/* Pixel art for every cat on the page: the live one, the line-up and the one being made. */
+function setPixel(v) {
+  pixelArt = v;
+  try { localStorage.setItem('mauskat-pixel', v ? '1' : '0'); } catch (e) { /* private mode */ }
+  $('[data-move=pixel]').setAttribute('aria-pressed', v);
+  for (const s of pets) s.drawn = false;
+  if (v) found('pixel');
+}
+$('[data-move=pixel]').setAttribute('aria-pressed', pixelArt);
 const pauseButton = $('#pause');
 function pause(v) { paused = v; pauseButton.setAttribute('aria-pressed', v); pauseButton.textContent = v ? 'Call the cat' : 'Pause the cat'; for (const e of [canvas, ...Object.values(furniture).map(p => p.e), ball.e]) e.style.visibility = v ? 'hidden' : ''; }
 pauseButton.addEventListener('click', () => pause(!paused));
 if (still) pause(true);
-if (matchMedia('(pointer: coarse)').matches) for (const [k, name] of Object.entries({swipe: 'Swat', roll: 'Roll', purr: 'Purr', yarn: 'Throw yarn', carry: 'Hang on', dizzy: 'Get dizzy', nap: 'Nap', home: 'Go home'})) $(`[data-move=${k}]`).textContent = name;
+if (matchMedia('(pointer: coarse)').matches) for (const [k, name] of Object.entries({swipe: 'Swat', roll: 'Roll', purr: 'Purr', yarn: 'Throw yarn', carry: 'Hang on', dizzy: 'Get dizzy', nap: 'Nap', home: 'Go home', pixel: 'Pixel art'})) $(`[data-move=${k}]`).textContent = name;
 const onScroll = () => document.body.classList.toggle('start', scrollY < innerHeight * .5);
 addEventListener('scroll', onScroll, {passive: true}); onScroll();
 

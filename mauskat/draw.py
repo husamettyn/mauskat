@@ -12,6 +12,7 @@ from .characters import uniforms
 from .rig import build, feet
 
 INK = QColor("#3b2620")
+CRISP = [False]  # set while a pixel-art item paints: no antialiasing, so every art pixel has one colour
 EXTENT = 78      # half the side of the drawing square, in units
 PEN = 1.55
 
@@ -20,8 +21,19 @@ def _mat(cols):
     return QMatrix4x4(*[cols[c][r] for r in range(4) for c in range(4)])
 
 
-def push(item, cat, who, pixels):
-    """Writes the current state of cat, as character `who`, into a CatView item. pixels: square side in device pixels."""
+CELLS = 52       # pixel art: pixels across the drawing square, whatever the size of the cat
+
+
+def grid(pixels):
+    """Pixel art for a square `pixels` device pixels wide: (device pixels per art pixel, art pixels across).
+    Whole device pixels per art pixel, so every art pixel on screen has exactly the same size."""
+    k = max(2, round(pixels / CELLS))
+    return k, max(8, round(pixels / k))
+
+
+def push(item, cat, who, pixels, cells=0):
+    """Writes the current state of cat, as character `who`, into a CatView item. pixels: square side in device pixels.
+    cells: art pixels across for pixel art, 0 for the smooth drawing."""
     g = build(cat, who["shape"])
     pr = g["prims"]
     for i in range(12):
@@ -37,15 +49,22 @@ def push(item, cat, who, pixels):
     item.setProperty("face", QVector4D(p["eye"], p["mouth"], p["happy"], p["wide"]))
     # at small sizes the outline gets relatively thicker to stay readable
     pen = PEN * max(1.0, min(1.5, 170 / max(pixels, 1)))
+    if cells:
+        pixels = cells                                         # the shader draws one sample per art pixel
+        pen = .8 * 2 * EXTENT / cells                          # a line one art pixel thick, without gaps
     item.setProperty("misc", QVector4D(cat.t % 1000, cat.dizzy.x, cat.run.x, pen))
     item.setProperty("ground", feet(cat))
     item.setProperty("unit", 2 * EXTENT / max(pixels, 1))
-    name = f"{who['slug']} {who.get('rev', 0)}"               # rev counts the changes made in the cat maker
+    name = f"{who['slug']} {who.get('rev', 0)} {bool(cells)}"  # rev counts the changes made in the cat maker
     if item.property("coatName") != name:
         for key, col in (("fur", "fur"), ("shade", "shade"), ("light", "belly"), ("mark", "mark"), ("collar", "collar"), ("eyec", "eyes"),
                          ("patch2", "patch"), ("eye2", "eyes2")):
             item.setProperty(key, QColor(who["colors"][col]))
-        for key, v in uniforms(who).items():
+        u = uniforms(who)
+        u["pat3"] = (*u["pat3"][:3], 1 if cells else 0)
+        if cells:
+            u["pat2"] = (*u["pat2"][:3], 1)                    # one sample: an art pixel has one colour
+        for key, v in u.items():
             item.setProperty(key, QVector4D(*v))
         item.setProperty("ink", INK)
         item.setProperty("coatName", name)
@@ -70,7 +89,7 @@ def paint_loader(qp, cat, who, k):
 
 def paint_particles(qp: QPainter, cat, who):
     light = QColor(who["colors"]["belly"])
-    qp.setRenderHint(QPainter.Antialiasing)
+    qp.setRenderHint(QPainter.Antialiasing, not CRISP[0])
     if cat.wait.x > .02:
         paint_loader(qp, cat, who, cat.wait.x)
     for q in cat.particles:
@@ -165,7 +184,7 @@ def outline(path):
 
 
 def paint_prop(qp, who, shapes):
-    qp.setRenderHint(QPainter.Antialiasing)
+    qp.setRenderHint(QPainter.Antialiasing, not CRISP[0])
     for fill, pen, path, drop, *hole in shapes:
         path = outline(path)
         if hole:                                  # keep the doorway open

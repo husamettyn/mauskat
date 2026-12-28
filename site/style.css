@@ -55,7 +55,7 @@ body.start .top .btn { opacity: 0; visibility: hidden; }
 
 /* play */
 .play { min-height: 100svh; padding: clamp(5rem, 11vw, 9rem) var(--edge) 50vh; background: var(--paper); user-select: none; }
-.moves { list-style: none; padding: 0; margin-top: clamp(4rem, 7vw, 6rem); display: grid; grid-template-columns: repeat(8, auto); justify-content: space-between; gap: 1rem; }
+.moves { list-style: none; padding: 0; margin-top: clamp(4rem, 7vw, 6rem); display: grid; grid-template-columns: repeat(9, auto); justify-content: space-between; gap: 1rem; }
 .moves button { position: relative; min-height: 3rem; padding: .4rem 0; border: 0; background: none; font-size: clamp(1.1rem, 1.75vw, 1.6rem); font-weight: 750; letter-spacing: -.015em; cursor: pointer; transition: opacity .3s; }
 .moves button::after { content: ""; position: absolute; left: 50%; bottom: 100%; width: 3rem; height: 3rem; margin-left: -1.5rem; background: var(--fur); transform: scale(.25) rotate(-40deg); opacity: 0; transition: transform .35s cubic-bezier(.3, 1.6, .5, 1), opacity .2s;
   -webkit-mask: var(--paw) center / contain no-repeat; mask: var(--paw) center / contain no-repeat;

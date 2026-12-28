@@ -14,7 +14,7 @@ import time
 
 from PySide6.QtCore import QRectF, QSizeF, QTimer
 
-from .draw import EXTENT
+from .draw import EXTENT, grid
 from .rig import feet
 from .settings import place
 
@@ -99,6 +99,8 @@ class Quality:
     def apply(self, item, pixels):
         """Samples and texture size for one cat item; pixels: its physical edge length."""
         samples, scale = LEVELS[self.level]
+        if item.property("pixel").width() > 0:
+            return                     # pixel art: one sample per art pixel already, cheaper than any level
         v = item.property("pat2")
         if v is not None and v.w() != samples:
             v.setW(samples)
@@ -201,12 +203,13 @@ class Pacing:
         showing, lead = [], None
         for w, item, fx, things in a.wins:
             g = w.screen().geometry()
+            dpr = w.effectiveDevicePixelRatio()
+            k = grid(size * dpr)[0] if a.st["pixel"] else 0
             if c.home or c.yarn or things.isVisible():       # each piece repaints itself only when it changes
-                things.put(c, item, g.x(), g.y())
+                things.put(c, item, g.x(), g.y(), k, dpr)
             on = rect.intersects(QRectF(g))
             if on:
-                dpr = w.effectiveDevicePixelRatio()
-                place(item, fx, c, a.st["coat"], c.x - g.x(), c.y - g.y(), dpr)
+                place(item, fx, c, a.st["coat"], c.x - g.x(), c.y - g.y(), dpr, a.st["pixel"])
                 self.quality.apply(item, size * dpr)
                 showing.append(w)
                 if lead is None or g.contains(int(c.x), int(c.y)):

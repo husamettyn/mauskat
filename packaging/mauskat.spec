@@ -8,7 +8,7 @@ with open(os.path.join(root, "mauskat", "__init__.py"), encoding="utf-8") as f:
     version = re.search(r'"(.+)"', f.read()).group(1)
 icon = os.path.join(root, "packaging", "mauskat-mac.png" if sys.platform == "darwin" else "mauskat.ico")
 data = [(os.path.join(root, "mauskat", f), "mauskat") for f in
-        ("CatView.qml", "Preview.qml", "overlay.qml", "cat.frag.qsb", "cat.vert.qsb")]
+        ("CatView.qml", "Preview.qml", "overlay.qml", "cat.frag.qsb", "cat.vert.qsb", "pixel.frag.qsb")]
 data += [(os.path.join(root, "mauskat", "icons"), "mauskat/icons"), (os.path.join(root, "mauskat", "audio"), "mauskat/audio"),
          (os.path.join(root, "characters"), "mauskat/characters")]
 host = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "x11")
