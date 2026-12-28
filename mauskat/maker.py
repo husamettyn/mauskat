@@ -22,7 +22,7 @@ COAT = (("stripes", "Stripes"), ("rings", "Tail rings"), ("mask", "White face"),
 FORM = (("head", "Head"), ("body", "Tummy"), ("ear_length", "Ear length"), ("ear_width", "Ear width"), ("ear_round", "Round ears"),
         ("tail_length", "Tail length"), ("tail_width", "Tail width"), ("tail_fluff", "Fluffy tail"))
 TIP_NAMES = dict(mark="Like the markings", belly="Like the belly", none="Like the fur")
-ANIMALS = dict(cat="Cat", dog="Dog", fox="Fox", rabbit="Rabbit", sealion="Sea lion", penguin="Penguin")
+ANIMALS = dict(cat="Cat", dog="Dog", fox="Fox", rabbit="Rabbit", seal="Seal", penguin="Penguin")
 PLAIN = {"collar": "The collar has nearly the same colour as the fur.", "eyes": "The eyes get lost in the fur."}
 
 

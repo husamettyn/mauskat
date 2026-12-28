@@ -60,7 +60,7 @@ float dSkull(vec3 p) {
     vec3 m = q - vec3(10.2, -4.2, 0.0);
     m.z = abs(m.z) - 2.6;
     d = smin(d, ellipsoid(m, vec3(4.0, 3.5, 4.0)), 3.0);
-    if (kind.x > 0.01) {                       // a muzzle: dog, fox, sea lion
+    if (kind.x > 0.01) {                       // a muzzle: dog, fox, seal
         float L = 10.0 * kind.x;
         d = smin(d, ellipsoid(q - vec3(9.0 + L * 0.5, -4.6, 0.0), vec3(4.5 + L * 0.5, 4.3, 5.0)), 4.0);
     }

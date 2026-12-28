@@ -1,0 +1,26 @@
+{
+  "name": "Tontişim",
+  "motto": "Humps after the cursor, belly first.",
+  "author": "husamettyn",
+  "species": "seal",
+  "colors": {
+    "fur": "#8e959e",
+    "shade": "#747b85",
+    "belly": "#c7ccd2",
+    "mark": "#5b6069",
+    "collar": "#d64f73",
+    "eyes": "#1c1b1e",
+    "stage": "#2f6ba8"
+  },
+  "shape": {
+    "head": 1.1,
+    "body": 1.3,
+    "tail_length": 0.2
+  },
+  "pattern": {
+    "stripes": 0,
+    "socks": 0,
+    "spots": 0.85,
+    "tail_tip": "none"
+  }
+}

@@ -64,9 +64,9 @@ One switch on the Cat page, or Pixel art in the tray menu, turns every cat into 
 
 Coats of real cats with the names cats get in Turkey: Tekir is the tabby, Paşa the gentleman, Sütlaç the rice pudding.
 
-<p align="center"><img src="media/animals.png" alt="A dog, a fox, a rabbit, a sea lion and a penguin" width="100%"></p>
+<p align="center"><img src="media/animals.png" alt="A dog, a fox, a rabbit, a seal and a penguin" width="100%"></p>
 
-Five other animals live by the same rules, each with its own body, gait and voice. Çomar the dog wags his tail and lets his ears fly when he runs. Kızıl the fox has the bushiest tail in the house. Ponpon the rabbit hops. Lodos the sea lion galumphs on his flippers. Paytak the penguin waddles, flaps, and sleeps standing up. Their voices are real recordings, credited in [mauskat/audio/CREDITS.md](mauskat/audio/CREDITS.md); the cat's are synthesised.
+Five other animals live by the same rules, each with its own body, gait and voice. Çomar the dog wags his tail and lets his ears fly when he runs. Kızıl the fox has the bushiest tail in the house. Ponpon the rabbit hops. Tontişim the seal lies on her belly and humps along after the cursor. Paytak the penguin waddles, flaps, and sleeps standing up. Their voices are real recordings, credited in [mauskat/audio/CREDITS.md](mauskat/audio/CREDITS.md); the cat's are synthesised.
 
 <!-- cast:start -->
 <table>
@@ -86,9 +86,9 @@ Five other animals live by the same rules, each with its own body, gait and voic
 </tr>
 <tr>
 <td align="center" width="20%"><img src="mauskat/icons/kizil.png" width="104" alt="Kızıl"><br><b>Kızıl</b><br><sub>Hears the cursor before it moves.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
-<td align="center" width="20%"><img src="mauskat/icons/lodos.png" width="104" alt="Lodos"><br><b>Lodos</b><br><sub>Barks at every click, then wants a fish.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 <td align="center" width="20%"><img src="mauskat/icons/paytak.png" width="104" alt="Paytak"><br><b>Paytak</b><br><sub>Waddles after the cursor, slowly but surely.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 <td align="center" width="20%"><img src="mauskat/icons/ponpon.png" width="104" alt="Ponpon"><br><b>Ponpon</b><br><sub>Thumps the desk when you scroll too fast.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/tontisim.png" width="104" alt="Tontişim"><br><b>Tontişim</b><br><sub>Humps after the cursor, belly first.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 <td align="center" width="20%"><img src="mauskat/icons/comar.png" width="104" alt="Çomar"><br><b>Çomar</b><br><sub>Brings the cursor back. Every time.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 </tr>
 </table>

@@ -12,7 +12,7 @@ import time
 CHANNELS = {"paws": ("swat",), "voice": ("chirp", "meow", "yawn", "dizzy"), "purr": ("purr",), "food": ("crunch",)}
 CHANNEL = {kind: name for name, kinds in CHANNELS.items() for kind in kinds}
 CLICKED = ("swat", "chirp")          # answers to a mouse button: these wear out
-SPECIES = ("dog", "fox", "rabbit", "sealion", "penguin")
+SPECIES = ("dog", "fox", "rabbit", "seal", "penguin")
 
 
 class Chooser:

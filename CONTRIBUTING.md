@@ -49,7 +49,7 @@ Then open the pull request from the link GitHub prints. To try your cat first, p
 
 The file name is the short name: lowercase letters, digits and dashes (`clementine.json`). `shape` and `pattern` are optional, anything you leave out keeps its default.
 
-`species` is optional too: `cat` when left out, or `dog`, `fox`, `rabbit`, `sealion`, `penguin`. Each animal has its own body, gait and voice; the colours, shape and pattern below work on all of them.
+`species` is optional too: `cat` when left out, or `dog`, `fox`, `rabbit`, `seal`, `penguin`. Each animal has its own body, gait and voice; the colours, shape and pattern below work on all of them.
 
 | Colour | Where |
 |---|---|

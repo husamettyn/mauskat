@@ -22,7 +22,8 @@ PLAIN = dict(head=1, body=1, ear_length=1, ear_width=1, ear_round=0, tail_length
 
 # The other animals. They live by the cat's engine; only the build and the gait differ.
 # snout: muzzle length, leg: leg length, droop: hanging ears, wag: wags its tail, hop: moves in hops,
-# fin: flippers, upright: stands on two feet with wings, beak, tail/ear: scale of the character's own tail and ears,
+# fin: a seal, lying on its belly with flippers, upright: stands on two feet with wings, beak,
+# tail/ear: scale of the character's own tail and ears,
 # whisk: whiskers.
 KIND = dict(snout=0, leg=1, droop=0, wag=0, hop=0, fin=0, upright=0, beak=0, tail=1, ear=1, whisk=1)
 SPECIES = dict(
@@ -30,7 +31,7 @@ SPECIES = dict(
     dog=dict(snout=1.0, leg=1.16, droop=1, wag=1, whisk=0),
     fox=dict(snout=1.15, leg=1.06, ear=1.12, whisk=.8),
     rabbit=dict(snout=.12, leg=.92, hop=1, tail=.32, whisk=1),
-    sealion=dict(snout=.6, fin=1, tail=.18, ear=.2, whisk=1.45),
+    seal=dict(snout=.3, fin=1, tail=.05, ear=0, whisk=1.5),
     penguin=dict(upright=1, beak=1, tail=.34, ear=0, whisk=0),
 )
 LEGS = dict(f1x=12, f2x=12, b1x=-12, b2x=-12)     # where the feet stand in the cat's own stance
@@ -61,18 +62,17 @@ def _body(cat, p, k):
         p["cy"] += 3 * s * wk
         p["hy"] += 3 * s * wk
         p["ry"] -= 2 * s * wk
-    if k["fin"]:                              # hips low, chest tall, the two rock in turn
+    if k["fin"]:                              # a seal: lies on its belly and humps along like a caterpillar
         free = 1 - cat.hold.x
-        p["ry"] -= (7 + 2.5 * s * wk) * free
-        p["cy"] += (8 + 3 * s * wk) * free
-        p["cx"] -= 2 * free
-        p["my"] -= 1 * free
-        p["hy"] += (15 + 2 * s * wk) * free
-        p["hx"] += 1 * free
-        p["cr"] *= 1.15
-        p["rr"] *= .95
-        for f in ("b1", "b2"):
-            p[f + "x"] -= 8 * free
+        hump = max(0.0, s) * wk                   # the hips come up and forward, then the chest takes the weight
+        chest = max(0.0, -s) * wk
+        lie = dict(rx=-17, ry=12 + 7 * hump, rr=12.8, cx=9, cy=13.5 + 4 * chest, cr=12.6, my=13 + 4 * hump, mr=14.2,
+                   hx=19, hy=25 + 2 * chest)
+        motion = dict(rx=0, ry=0, rr=0, cx=0, cy=0, cr=0, my=0, mr=0, hx=(p["hx"] - 20) * .5, hy=(p["hy"] - 37) * .55)
+        for n in lie:
+            p[n] = lerp(p[n], lie[n] + motion[n], free)
+        p["rx"] += 3 * hump * free
+        up = 0.0
     if k["upright"]:                          # stands on its feet; while hanging it is upright anyway
         free = 1 - cat.hold.x
         lean = 5 * rn * wk
@@ -174,9 +174,20 @@ def build(cat, b=PLAIN, species="cat"):
                 fz = lerp(fz, sg * 5.5, free)
                 fy = lerp(fy, p[leg + "y"] * .6 + 2.2, free)
                 r0, length = 3.6, 9
-        elif k["fin"] and front:
-            fz *= lerp(1, 1.7, free)
-            fx += 3 * free
+        elif k["fin"]:
+            if front:                          # short flippers at the sides of the chest; they rise to swat
+                raise_ = clamp(p[leg + "y"] / 26)
+                hip = (p["cx"] + 2, p["cy"] - 5, sg * 7)
+                fx = lerp(fx, p["cx"] + 5 + 9 * raise_ + (p[leg + "x"] - LEGS[leg + "x"]) * .25, free)
+                fy = lerp(fy, 2 + 20 * raise_, free)
+                fz = lerp(fz, sg * (14.5 - 3 * raise_), free)
+                r0, length = 4.6, 10
+            else:                              # the hind flippers lie together behind the hips, like a tail
+                hip = (p["rx"] - p["rr"] * .55, p["ry"] - 4, sg * 3.2)
+                fx = lerp(fx, p["rx"] - p["rr"] - 7, free)
+                fy = lerp(fy, 3.2 + 2.5 * math.sin(math.tau * cat.phase + 1) * cat.walk.x, free)
+                fz = lerp(fz, sg * 3.6, free)
+                r0, length = 5.4, 9
         dist = math.sqrt((hip[0] - fx) ** 2 + (hip[1] - fy) ** 2 + (hip[2] - fz) ** 2)
         slack = length - dist                  # a leg never quite locks, so the knee has no sudden corner in its path
         slack = (slack + math.sqrt(slack * slack + 30)) * .25
@@ -196,11 +207,11 @@ def build(cat, b=PLAIN, species="cat"):
             thighs.append((H, r0, K, r0 * .85))
             shins.append((K, r0 * .85, F, 2.6))
             paws.append((F, 2.6, T, 2.1))
-        elif k["fin"]:                         # flippers: long and tapering, the front ones splayed, the hind ones trailing
-            T = place(fx + 6, fy - 2.2, fz + sg * 11) if front else place(fx - 11, fy - 2, fz + sg * 5)
-            thighs.append((H, r0 * (.9 if front else .8), K, r0 * .7))
-            shins.append((K, r0 * .7, F, 3.8))
-            paws.append((F, 4.3, T, 2.6))
+        elif k["fin"]:                         # flippers: flat and tapering; the hind pair fans out at the end
+            T = place(fx + 4, fy - 1, fz + sg * 4) if front else place(fx - 7, fy - .5, fz + sg * 4.5)
+            thighs.append((H, r0, K, r0 * .85))
+            shins.append((K, r0 * .85, F, 3.6 if front else 4.2))
+            paws.append((F, 3.4 if front else 4.0, T, 1.9 if front else 2.8))
         else:
             T = place(fx + 2.8 + 3.5 * k["hop"] * (1 - front), fy - .5, fz)      # a rabbit's hind feet are long
             thighs.append((H, r0, K, r0 * .8))

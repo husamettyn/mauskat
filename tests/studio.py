@@ -21,7 +21,7 @@ from mauskat.characters import load_all
 from mauskat.draw import EXTENT, paint_bowl, paint_house, paint_particles, paint_yarn, push
 from mauskat.engine import Cat, ease
 from mauskat.home import Home, furnish
-from mauskat.rig import feet
+from mauskat.rig import build, feet
 
 DT = 1 / 60
 CAST = load_all()
@@ -703,11 +703,14 @@ def film(path, w=1280, h=720, scale=3.0):
 def icons(folder):
     os.makedirs(folder, exist_ok=True)
     c = facing(.95, .8)
+    cat_head = build(c)["head"][3]
     for coat in CAST:
+        head = build(c, CAST[coat]["shape"], CAST[coat].get("species", "cat"))["head"][3]
+        dx, dy = head[0] - cat_head[0], head[1] - cat_head[1]      # other animals carry their heads elsewhere: frame the face
         shots = []
         for bg in ("#000000", "#ffffff"):         # recover transparency from two backgrounds
             st = Studio(256, 256, bg)
-            st.put(st.item(), c, coat, 128 - 5.2 * 6.3, 128 + 5.2 * 37, 5.2)
+            st.put(st.item(), c, coat, 128 - 5.2 * (6.3 + dx), 128 + 5.2 * (37 + dy), 5.2)
             shots.append(st.grab())
         out = QImage(256, 256, QImage.Format_ARGB32)
         for y in range(256):

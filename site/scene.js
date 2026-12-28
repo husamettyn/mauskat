@@ -362,7 +362,7 @@ const pets = characters.map((k, i) => {
 
 /* -- studio ------------------------------------------------------------------------------- */
 const COLORS = {fur: 'Fur', shade: 'Shade', belly: 'Belly', mark: 'Marks', patch: 'Patches', eyes: 'Eyes', eyes2: 'Other eye', collar: 'Collar', horn: 'Beak', stage: 'Stage'};
-const ANIMALS = {cat: 'Cat', dog: 'Dog', fox: 'Fox', rabbit: 'Rabbit', sealion: 'Sea lion', penguin: 'Penguin'};
+const ANIMALS = {cat: 'Cat', dog: 'Dog', fox: 'Fox', rabbit: 'Rabbit', seal: 'Seal', penguin: 'Penguin'};
 const SHAPE = {head: 'Head', body: 'Tummy', ear_length: 'Ear length', ear_width: 'Ear width', ear_round: 'Round ears', tail_length: 'Tail length', tail_width: 'Tail width', tail_fluff: 'Tail fluff'};
 const PATTERN = {stripes: 'Stripes', rings: 'Tail rings', mask: 'White face', socks: 'Socks', patches: 'Patches', crown: 'Van cap', points: 'Siamese', spots: 'Spots'};
 const copy = o => JSON.parse(JSON.stringify(o));

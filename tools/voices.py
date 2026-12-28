@@ -1,7 +1,7 @@
 """Cuts the voices of the other animals out of real recordings: audio/<species>-<kind>-<n>.wav.
 
-The cat's own sounds are synthesised by make_sounds.py. A dog, a fox or a sea lion made that way sounds like a toy,
-so these come from field recordings, each under CC0 or CC BY (see audio/CREDITS.md, which this script writes too).
+The cat's own sounds are synthesised by make_sounds.py. A dog, a fox or a seal made that way sounds like a toy,
+so these come from real recordings, each under CC0 or CC BY (see audio/CREDITS.md, which this script writes too).
 
 python3 tools/voices.py          needs ffmpeg, numpy and the network the first time (the downloads are cached)
 """
@@ -29,9 +29,7 @@ SOURCES = {
     "dog-puppy": ("https://cdn.freesound.org/previews/583/583142_3403708-hq.mp3", FS.format("AntumDeluge", 583142), "Puppy Bark", "AntumDeluge", CC0),
     "dog-yawn": ("https://cdn.freesound.org/previews/826/826022_71257-hq.mp3", FS.format("qubodup", 826022), "Dog Yawning", "qubodup", CC0),
     "dog-yelp": ("https://cdn.freesound.org/previews/827/827539_71257-hq.mp3", FS.format("qubodup", 827539), "Dog Long Greeting Yelp", "qubodup", CC0),
-    "sealion-growl": ("https://cdn.freesound.org/previews/849/849186_18601704-hq.mp3", FS.format("Diim_1", 849186), "Growling Sea Lion", "Diim_1", CC0),
-    "sealion-quick": ("https://cdn.freesound.org/previews/503/503658_9619518-hq.mp3", FS.format("RavenWolfProds", 503658), "Quick sea lion bark", "RavenWolfProds", CC0),
-    "sealion-1": ("https://cdn.freesound.org/previews/680/680733_14831112-hq.mp3", FS.format("nifvimp", 680733), "Sea Lion 1", "nifvimp", CC0),
+    "seal": ("https://cdn.freesound.org/previews/450/450751_6253486-hq.mp3", FS.format("florianreichelt", 450751), "Sound of a Seal", "florianreichelt", CC0),
     "fox-cry": ("https://cdn.freesound.org/previews/485/485009_5121236-hq.mp3", FS.format("InspectorJ", 485009), "Fox, Vocal Cry, Distant, 01", "InspectorJ", BY4),
     "penguin-african": ("https://upload.wikimedia.org/wikipedia/commons/2/29/Vocal-individuality-cues-in-the-African-penguin-%28Spheniscus-demersus%29-a-source-filter-theory-srep17255-s2.oga",
                         "https://commons.wikimedia.org/wiki/File:Vocal-individuality-cues-in-the-African-penguin-(Spheniscus-demersus)-a-source-filter-theory-srep17255-s2.oga",
@@ -47,9 +45,9 @@ TAKES = [
     ("dog", "meow", "dog-small", .27, .62),
     ("dog", "chirp", "dog-puppy", .07, .3), ("dog", "chirp", "dog-puppy", .58, .8), ("dog", "chirp", "dog-puppy", 1.03, 1.26),
     ("dog", "yawn", "dog-yawn", 0, 1.3), ("dog", "dizzy", "dog-yelp", .45, 1.6),
-    ("sealion", "meow", "sealion-growl", .78, 1.32), ("sealion", "meow", "sealion-growl", 2.17, 2.72), ("sealion", "meow", "sealion-quick", .16, .69),
-    ("sealion", "chirp", "sealion-1", .02, .7), ("sealion", "chirp", "sealion-quick", .16, .46, 1.12),
-    ("sealion", "yawn", "sealion-growl", .78, 1.32, .72), ("sealion", "dizzy", "sealion-growl", 2.17, 2.72, .82),
+    ("seal", "meow", "seal", .64, .94), ("seal", "meow", "seal", 1.13, 1.45), ("seal", "meow", "seal", .64, .94, 1.08),
+    ("seal", "chirp", "seal", .68, .86, 1.15), ("seal", "chirp", "seal", 1.16, 1.34, 1.2),
+    ("seal", "yawn", "seal", 1.13, 1.45, .75), ("seal", "dizzy", "seal", .64, .94, .85),
     ("fox", "meow", "fox-cry", 0, .8), ("fox", "meow", "fox-cry", 0, .8, 1.08), ("fox", "chirp", "fox-cry", 0, .3, 1.15),
     ("fox", "chirp", "fox-cry", 0, .26, 1.3), ("fox", "yawn", "fox-cry", 0, .8, .75), ("fox", "dizzy", "fox-cry", 0, .8, .85),
     ("penguin", "meow", "penguin-african", .47, 1.1), ("penguin", "meow", "penguin-african", .47, 1.1, 1.07),

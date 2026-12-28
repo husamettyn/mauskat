@@ -14,6 +14,4 @@ pieces of these recordings, cut by tools/voices.py. Thank you to everyone who sh
 - penguin: "African penguin call (Vocal individuality cues in the African penguin, Sci. Rep. 5, 17255)" by Favaro L, Gamba M, Alfieri C, Pessani D, McElligott AG, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Vocal-individuality-cues-in-the-African-penguin-(Spheniscus-demersus)-a-source-filter-theory-srep17255-s2.oga
 - rabbit: "bunny sneeze" by lucyve, CC0 1.0, https://freesound.org/people/lucyve/sounds/205576/
 - rabbit: "Rabbit Thump on Soil" by kessir, CC0 1.0, https://freesound.org/people/kessir/sounds/386007/
-- sealion: "Sea Lion 1" by nifvimp, CC0 1.0, https://freesound.org/people/nifvimp/sounds/680733/
-- sealion: "Growling Sea Lion" by Diim_1, CC0 1.0, https://freesound.org/people/Diim_1/sounds/849186/
-- sealion: "Quick sea lion bark" by RavenWolfProds, CC0 1.0, https://freesound.org/people/RavenWolfProds/sounds/503658/
+- seal: "Sound of a Seal" by florianreichelt, CC0 1.0, https://freesound.org/people/florianreichelt/sounds/450751/
