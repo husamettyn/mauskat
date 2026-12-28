@@ -1,6 +1,7 @@
 """Plays the cat's sounds: never the same take twice in a row, and quieter the more often you click.
 
-The takes in audio/ are synthesised by tools/make_sounds.py.
+The cat's takes in audio/ are synthesised by tools/make_sounds.py. The other animals' voices (audio/<species>-<kind>-n.wav)
+are cut from real recordings by tools/voices.py; paws and food sound the same for everyone.
 """
 import glob
 import math
@@ -11,6 +12,7 @@ import time
 CHANNELS = {"paws": ("swat",), "voice": ("chirp", "meow", "yawn", "dizzy"), "purr": ("purr",), "food": ("crunch",)}
 CHANNEL = {kind: name for name, kinds in CHANNELS.items() for kind in kinds}
 CLICKED = ("swat", "chirp")          # answers to a mouse button: these wear out
+SPECIES = ("dog", "fox", "rabbit", "sealion", "penguin")
 
 
 class Chooser:
@@ -24,13 +26,15 @@ class Chooser:
     def pick(self, kind, now, hush=True):
         """Returns (take, gain) or None for a deliberately silent one."""
         r, gain = self.rng, self.rng.uniform(.6, 1.0)
-        if kind in CLICKED:
+        if kind.split("-")[-1] in CLICKED:
             self.tired = self.tired * math.exp(-(now - self.then) / 14) + 1
             self.then = now
             if hush:
                 gain /= 1 + .8 * (self.tired - 1)
                 if self.tired > 3 and r.random() < .5:
                     return None
+        if not self.takes.get(kind):
+            return None                  # a rabbit does not purr
         old = self.recent[kind]
         take = r.choice([t for t in self.takes[kind] if t not in old] or self.takes[kind])
         self.recent[kind] = (old + [take])[-min(3, len(self.takes[kind]) - 1):]
@@ -39,7 +43,16 @@ class Chooser:
 
 def takes():
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio")
-    return {k: sorted(glob.glob(os.path.join(here, k + "-*.wav"))) for k in CHANNEL}
+    out = {k: sorted(glob.glob(os.path.join(here, k + "-[0-9]*.wav"))) for k in CHANNEL}
+    for s in SPECIES:
+        for k in CHANNELS["voice"] + CHANNELS["purr"]:
+            out[f"{s}-{k}"] = sorted(glob.glob(os.path.join(here, f"{s}-{k}-[0-9]*.wav")))
+    return out
+
+
+def voice(kind, species):
+    """The take kind for an animal: its own voice, the cat's paws and food."""
+    return f"{species}-{kind}" if species in SPECIES and CHANNEL.get(kind) in ("voice", "purr") else kind
 
 
 class Player:

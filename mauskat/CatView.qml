@@ -39,6 +39,8 @@ ShaderEffect {
     property vector4d pat3
     property color patch2
     property color eye2
+    property vector4d kind: Qt.vector4d(0, 0, 1, 0)
+    property color horn
     // set by pacing.py on slow graphics: draw into a smaller texture and scale it up smoothly
     property size lowres: Qt.size(0, 0)
     // set by place() for pixel art: draw one texel per pixel-art pixel and blow it up without smoothing

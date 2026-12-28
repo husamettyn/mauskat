@@ -1,0 +1,24 @@
+{
+  "name": "Paytak",
+  "motto": "Waddles after the cursor, slowly but surely.",
+  "author": "husamettyn",
+  "species": "penguin",
+  "colors": {
+    "fur": "#2b2e39",
+    "shade": "#1e2029",
+    "belly": "#f8f6f1",
+    "mark": "#2b2e39",
+    "collar": "#17807e",
+    "eyes": "#c4473a",
+    "stage": "#8fcfca",
+    "horn": "#ec923a"
+  },
+  "shape": {
+    "body": 1.2
+  },
+  "pattern": {
+    "stripes": 0,
+    "socks": 0,
+    "tail_tip": "none"
+  }
+}

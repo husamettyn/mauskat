@@ -34,7 +34,7 @@ def grid(pixels):
 def push(item, cat, who, pixels, cells=0):
     """Writes the current state of cat, as character `who`, into a CatView item. pixels: square side in device pixels.
     cells: art pixels across for pixel art, 0 for the smooth drawing."""
-    g = build(cat, who["shape"])
+    g = build(cat, who["shape"], who.get("species", "cat"))
     pr = g["prims"]
     for i in range(12):
         (a, ra, b, rb), (c, rc, d, rd) = pr[2 * i], pr[2 * i + 1]
@@ -58,7 +58,7 @@ def push(item, cat, who, pixels, cells=0):
     name = f"{who['slug']} {who.get('rev', 0)} {bool(cells)}"  # rev counts the changes made in the cat maker
     if item.property("coatName") != name:
         for key, col in (("fur", "fur"), ("shade", "shade"), ("light", "belly"), ("mark", "mark"), ("collar", "collar"), ("eyec", "eyes"),
-                         ("patch2", "patch"), ("eye2", "eyes2")):
+                         ("patch2", "patch"), ("eye2", "eyes2"), ("horn", "horn")):
             item.setProperty(key, QColor(who["colors"][col]))
         u = uniforms(who)
         u["pat3"] = (*u["pat3"][:3], 1 if cells else 0)

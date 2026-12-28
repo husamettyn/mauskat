@@ -56,13 +56,17 @@ Pick a cat, its size and how close it follows. The mixer has a fader each for pa
 
 ### Pixel art
 
-<p align="center"><img src="media/pixel.png" alt="All ten cats drawn as pixel art" width="100%"></p>
+<p align="center"><img src="media/pixel.png" alt="Ten cats drawn as pixel art" width="100%"></p>
 
 One switch on the Cat page, or Pixel art in the tray menu, turns every cat into a sprite, your own cats too. It is still the same cat in the same motion, now drawn with whole pixels, flat tones and a closed one-pixel outline. The house, the bowl, the yarn and the little effects turn into pixels with it. On the website, press <kbd>P</kbd>.
 
-## The cats
+## The cats, and friends
 
 Coats of real cats with the names cats get in Turkey: Tekir is the tabby, Paşa the gentleman, Sütlaç the rice pudding.
+
+<p align="center"><img src="media/animals.png" alt="A dog, a fox, a rabbit, a sea lion and a penguin" width="100%"></p>
+
+Five other animals live by the same rules, each with its own body, gait and voice. Çomar the dog wags his tail and lets his ears fly when he runs. Kızıl the fox has the bushiest tail in the house. Ponpon the rabbit hops. Lodos the sea lion galumphs on his flippers. Paytak the penguin waddles, flaps, and sleeps standing up. Their voices are real recordings, credited in [mauskat/audio/CREDITS.md](mauskat/audio/CREDITS.md); the cat's are synthesised.
 
 <!-- cast:start -->
 <table>
@@ -79,6 +83,13 @@ Coats of real cats with the names cats get in Turkey: Tekir is the tabby, Paşa 
 <td align="center" width="20%"><img src="mauskat/icons/pasa.png" width="104" alt="Paşa"><br><b>Paşa</b><br><sub>Always dressed for dinner.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 <td align="center" width="20%"><img src="mauskat/icons/sutlac.png" width="104" alt="Sütlaç"><br><b>Sütlaç</b><br><sub>Has notes on dinner. Reads them aloud.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 <td align="center" width="20%"><img src="mauskat/icons/zeytin.png" width="104" alt="Zeytin"><br><b>Zeytin</b><br><sub>Only the eyes are home at night.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+</tr>
+<tr>
+<td align="center" width="20%"><img src="mauskat/icons/kizil.png" width="104" alt="Kızıl"><br><b>Kızıl</b><br><sub>Hears the cursor before it moves.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/lodos.png" width="104" alt="Lodos"><br><b>Lodos</b><br><sub>Barks at every click, then wants a fish.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/paytak.png" width="104" alt="Paytak"><br><b>Paytak</b><br><sub>Waddles after the cursor, slowly but surely.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/ponpon.png" width="104" alt="Ponpon"><br><b>Ponpon</b><br><sub>Thumps the desk when you scroll too fast.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
+<td align="center" width="20%"><img src="mauskat/icons/comar.png" width="104" alt="Çomar"><br><b>Çomar</b><br><sub>Brings the cursor back. Every time.<br><a href="https://github.com/husamettyn">@husamettyn</a></sub></td>
 </tr>
 </table>
 <!-- cast:end -->

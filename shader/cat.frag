@@ -22,6 +22,8 @@ layout(std140, binding = 0) uniform buf {
     vec4 pat2;       // rings, tail tip (0 none, 1 mark, 2 belly), melt, samples
     vec4 pat3;       // patches, crown, points, pixel art (1: hard edges, flat tones, steady line)
     vec4 patch2; vec4 eye2;      // second patch colour, colour of the other eye
+    vec4 kind;       // other animals: muzzle length, beak, whiskers, plain ears (hanging or tiny: no pink inside; 0 0 1 0 for a cat)
+    vec4 horn;       // colour of a beak and webbed feet
 };
 
 vec4 A[24];
@@ -57,7 +59,12 @@ float dSkull(vec3 p) {
     d = smin(d, ellipsoid(q - vec3(3.0, -4.0, 0.0), vec3(11.0, 8.0, 14.4)), 5.0);
     vec3 m = q - vec3(10.2, -4.2, 0.0);
     m.z = abs(m.z) - 2.6;
-    return smin(d, ellipsoid(m, vec3(4.0, 3.5, 4.0)), 3.0) * shape.x;
+    d = smin(d, ellipsoid(m, vec3(4.0, 3.5, 4.0)), 3.0);
+    if (kind.x > 0.01) {                       // a muzzle: dog, fox, sea lion
+        float L = 10.0 * kind.x;
+        d = smin(d, ellipsoid(q - vec3(9.0 + L * 0.5, -4.6, 0.0), vec3(4.5 + L * 0.5, 4.3, 5.0)), 4.0);
+    }
+    return d * shape.x;
 }
 // The ears taper strongly, where the cheap cone above leaves a visible kink at the tip. This one is smooth there.
 float roundCone(vec3 p, vec4 a, vec4 b) {
@@ -146,6 +153,8 @@ vec3 patches(vec3 v, vec3 c, float amount) {
 
 vec3 paintFace(vec3 q, vec3 c) {
     float front = smoothstep(1.5, 4.0, q.x);
+    float L = 10.0 * kind.x, snout = step(0.01, kind.x);
+    float tip = mix(front, smoothstep(9.5 + L, 12.0 + L, q.x), snout) * (1.0 - kind.y);      // nose and mouth sit on the tip
     float hl = head[2].x;                         // keep the glint on the same side of the screen
     // forehead stripes
     for (int i = -1; i <= 1; i++) {
@@ -200,6 +209,7 @@ vec3 paintFace(vec3 q, vec3 c) {
     }
     vec3 iris = q.z < 0.0 ? eye2.rgb : eyec.rgb;
     iris = mix(iris, min(iris * 1.25 + 0.06, vec3(1.0)), smoothstep(0.5, -2.6, e.y) * step(0.3, max(iris.r, max(iris.g, iris.b))));       // light gathers at the bottom
+    if (kind.y > 0.5) c = mix(c, light.rgb, band(abs(length(e / er) - 1.32) * min(er.x, er.y), 0.75) * front);   // a bird's eye ring
     vec3 ec = mix(ink.rgb, iris, band(length(e / er) * 3.0, 2.52));
     ec = mix(ec, ink.rgb, band(length((e + vec2(0.0, -0.25)) / (er * vec2(0.5 + face.w * 0.14, 0.64))) * 2.0 - 2.0, 0.0));                    // wide, friendly pupils
     vec2 g = vec2(e.x * sgn - hl * 0.95, e.y - 1.35 * open);
@@ -213,22 +223,25 @@ vec3 paintFace(vec3 q, vec3 c) {
     c = mix(c, ink.rgb, la * front * (1.0 - misc.y));
     // mouth and nose
     float mo = face.y;
-    vec2 m = vec2(q.z, q.y + 5.9);
+    vec2 m = vec2(q.z, q.y + 5.9 + 1.2 * snout);
     vec2 mr = vec2(2.0 + mo * 1.2, 0.3 + mo * 3.6);
     float md = (length((m + vec2(0.0, mo * 2.4)) / mr) - 1.0) * min(mr.x, mr.y);
     float ma = band(md, 0.0) * smoothstep(0.06, 0.2, mo);
     vec3 mc = mix(vec3(0.46, 0.16, 0.17), vec3(0.94, 0.55, 0.52), band(length((m + vec2(0.0, mo * 4.4)) / vec2(1.0, 0.8)) - 1.7, 0.0));
-    c = mix(c, mc, ma * front);
+    c = mix(c, mc, ma * tip);
     float sm = abs(length(vec2(abs(q.z) - 1.75, min(q.y + 5.7, 0.0))) - 1.7) - 0.36;
-    if (!gPx) c = mix(c, ink.rgb, band(sm, 0.0) * step(q.y, -5.4) * (1.0 - smoothstep(0.06, 0.25, mo)) * front);
-    float nd = length(vec2(q.z, (q.y + 3.4) * 1.45 + abs(q.z) * 0.35)) - (gPx ? max(1.75, 0.75 * unit) : 1.75);
-    c = mix(c, vec3(0.83, 0.35, 0.34), band(nd, 0.0) * front);
+    if (!gPx) c = mix(c, ink.rgb, band(sm, 0.0) * step(q.y, -5.4) * (1.0 - smoothstep(0.06, 0.25, mo)) * tip);
+    float nr = 1.75 + 0.9 * snout;
+    float nd = length(vec2(q.z, (q.y + 3.4 - 1.4 * snout) * 1.45 + abs(q.z) * 0.35)) - (gPx ? max(nr, 0.75 * unit) : nr);
+    vec3 nose = mix(vec3(0.83, 0.35, 0.34), ink.rgb * 1.1, step(0.3, kind.x));                 // pink on cats and rabbits, dark on dogs
+    c = mix(c, nose, band(nd, 0.0) * tip);
     return c;
 }
 
 vec3 material(vec3 p, vec3 n) {
     float trunk = gTrunk, skull = gSkull, ears = gEars, tail = gTail, leg = gLeg, paw = gPaw;
     if (A[23].w > 0.1 && cone(p, 23) < 0.12) {
+        if (kind.y > 0.5) return mix(horn.rgb, horn.rgb * 0.78, smoothstep(0.1, -0.4, n.y));     // the beak
         vec3 c = mix(vec3(0.97, 0.79, 0.28), vec3(0.85, 0.6, 0.16), smoothstep(0.1, -0.3, n.y));
         return mix(c, ink.rgb, band(length(p.xy - A[23].xy + vec2(0.0, 1.0)), 0.7));
     }
@@ -272,12 +285,13 @@ vec3 material(vec3 p, vec3 n) {
     // points on the legs, then socks
     c = mix(c, mark.rgb, smoothstep(5.0, 0.5, paw) * step(min(leg, paw), min(trunk, min(skull, tail)) + 0.6) * 0.92 * pat3.z);
     c = mix(c, light.rgb, smoothstep(0.5, -0.1, paw - 0.05) * step(paw, min(trunk, min(skull, tail)) + 0.6) * pat.w);
+    c = mix(c, horn.rgb, smoothstep(0.5, -0.1, paw - 0.05) * step(paw, min(trunk, min(skull, tail)) + 0.6) * kind.y);   // webbed feet
 
     // collar
     vec3 nk = p - neck.xyz;
     float along = dot(nk, axis.xyz);
     float near = 1.0 - smoothstep(13.5, 15.5, length(nk));
-    float strap = near * smoothstep(-0.4, 0.6, min(min(ears, skull), min(leg, tail)) - trunk + 0.9);
+    float strap = near * smoothstep(-0.4, 0.6, min(min(ears, skull), min(leg, tail)) - trunk + 0.9) * (1.0 - kind.y);
     c = mix(c, ink.rgb, band(abs(along + 1.4), 2.65) * strap);
     c = mix(c, collar.rgb, band(abs(along + 1.4), 1.95) * strap);
 
@@ -291,7 +305,8 @@ vec3 material(vec3 p, vec3 n) {
         float lat = abs(abs(q.z) - 8.2 - et * 3.1);
         float inner = smoothstep(0.1, 0.4, nh.x) * smoothstep(-2.0, -0.5, q.x) * smoothstep(9.6, 10.6, q.y)
                     * band(lat, 3.0 * shape.z * clamp((0.98 - et) / 0.73, 0.0, 1.0));
-        h = mix(h, vec3(0.93, 0.6, 0.56), inner * 0.9);
+        if (kind.w > 0.5) h = mix(h, mark.rgb, step(ears, skull - 0.3) * step(0.0, -kind.y));     // a dog's ears are darker
+        h = mix(h, vec3(0.93, 0.6, 0.56), inner * 0.9 * (1.0 - kind.w));
         c = mix(c, h, headish);
     }
     return c;
@@ -301,7 +316,7 @@ vec4 over(vec4 top, vec4 under) { return top + under * (1.0 - top.a); }
 
 // Rough screen distance to the body: empty pixels never march a ray.
 float footprint(vec2 s) {
-    float d = length(s - head[3].xy) - 17.5 * shape.x;
+    float d = length(s - head[3].xy) - (17.5 + 11.0 * kind.x + 9.0 * kind.y) * shape.x;
     for (int i = 0; i < 24; i++) {
         vec2 pa = s - A[i].xy, ba = B[i].xy - A[i].xy;
         float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
@@ -386,11 +401,12 @@ vec4 trace(vec2 s, vec2 centre, bool empty, bool first) {
     col = over(vec4(ink.rgb, 1.0) * inkA, col);
 
     // whiskers
-    for (int k = 0; k < 4 && !gPx; k++) {       // whiskers thinner than a pixel would only flicker
+    float wl = 10.0 * kind.x * 0.85;            // on a muzzle they start further forward
+    for (int k = 0; k < 4 && !gPx && kind.z > 0.01; k++) {       // whiskers thinner than a pixel would only flicker
         float sd = k < 2 ? 1.0 : -1.0, r = float(k & 1);
-        vec3 a = head[3].xyz + (head[0].xyz * 9.5 + head[1].xyz * (-4.0 - r * 1.8) + head[2].xyz * sd * 7.6) * shape.x;
+        vec3 a = head[3].xyz + (head[0].xyz * (9.5 + wl) + head[1].xyz * (-4.0 - r * 1.8) + head[2].xyz * sd * 7.6) * shape.x;
         float sway = sin(misc.x * 2.0 + float(k)) * 0.5;
-        vec3 b = head[3].xyz + (head[0].xyz * 8.0 + head[1].xyz * (-2.6 - r * 4.2 + sway) + head[2].xyz * sd * 20.0) * shape.x;
+        vec3 b = head[3].xyz + (head[0].xyz * (8.0 + wl) + head[1].xyz * (-2.6 - r * 4.2 + sway) + head[2].xyz * sd * (7.6 + 12.4 * kind.z)) * shape.x;
         float vis = smoothstep(-0.25, 0.25, head[0].z + sd * head[2].z * 0.55);
         float h = clamp(dot(s - a.xy, b.xy - a.xy) / max(dot(b.xy - a.xy, b.xy - a.xy), 1e-3), 0.0, 1.0);
         float d = length(s - a.xy - (b.xy - a.xy) * h - vec2(0.0, sin(h * 3.14) * 0.6));

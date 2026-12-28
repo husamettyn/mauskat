@@ -15,8 +15,8 @@ from .home import Home, furnish
 from .yarn import Yarn
 from .pacing import Pacing
 from .platforms import Unsupported, pick
-from .settings import HERE, Furniture, FxItem, Settings, app_icon
-from .sounds import CHANNEL, CHANNELS, Player
+from .settings import HERE, Furniture, FxItem, Settings, app_icon, look
+from .sounds import CHANNEL, CHANNELS, Player, voice
 from .window import SettingsWindow
 
 
@@ -177,7 +177,10 @@ class App:
     def sample(self, channel):
         """Plays something from one mixer channel, at the loudness it would have right now."""
         kind = CHANNELS.get(channel, CHANNELS["voice"])[-1 if channel == "purr" else 0]
-        self.player.play(kind, self.st.loudness(channel if channel in CHANNELS else "voice"), False)
+        self.player.play(voice(kind, self.species()), self.st.loudness(channel if channel in CHANNELS else "voice"), False)
+
+    def species(self):
+        return look(self.st["coat"]).get("species", "cat")
 
     def on_move(self, x, y):
         self.pos = (x, y)
@@ -262,7 +265,7 @@ class App:
         c = self.cat
         c.update(dt, self.pos, self.buttons)
         for s in c.drain_sounds():
-            self.player.play(s, self.st.loudness(CHANNEL[s]), self.st["hush"])
+            self.player.play(voice(s, self.species()), self.st.loudness(CHANNEL[s]), self.st["hush"])
         self.pace.paint()
 
     def close(self):

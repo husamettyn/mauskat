@@ -1,0 +1,29 @@
+{
+  "name": "Kızıl",
+  "motto": "Hears the cursor before it moves.",
+  "author": "husamettyn",
+  "species": "fox",
+  "colors": {
+    "fur": "#d9682c",
+    "shade": "#b9521e",
+    "belly": "#fcf5ea",
+    "mark": "#3d2b25",
+    "collar": "#17807e",
+    "eyes": "#6e4a14",
+    "stage": "#2f6b4f"
+  },
+  "shape": {
+    "ear_length": 1.35,
+    "ear_width": 1.05,
+    "tail_length": 1.1,
+    "tail_width": 1.6,
+    "tail_fluff": 1
+  },
+  "pattern": {
+    "stripes": 0,
+    "socks": 0,
+    "mask": 0.8,
+    "points": 0,
+    "tail_tip": "belly"
+  }
+}

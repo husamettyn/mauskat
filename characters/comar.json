@@ -1,0 +1,29 @@
+{
+  "name": "Çomar",
+  "motto": "Brings the cursor back. Every time.",
+  "author": "husamettyn",
+  "species": "dog",
+  "colors": {
+    "fur": "#d7a464",
+    "shade": "#bd8a4c",
+    "belly": "#f6e7cc",
+    "mark": "#9c6b38",
+    "collar": "#c8553d",
+    "eyes": "#4a3120",
+    "stage": "#2f6ba8"
+  },
+  "shape": {
+    "head": 1.05,
+    "body": 1.1,
+    "ear_width": 1.15,
+    "tail_width": 1.4,
+    "tail_fluff": 0.35,
+    "tail_length": 0.85
+  },
+  "pattern": {
+    "stripes": 0,
+    "socks": 0,
+    "mask": 0.35,
+    "tail_tip": "none"
+  }
+}

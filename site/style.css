@@ -65,7 +65,7 @@ body.start .top .btn { opacity: 0; visibility: hidden; }
 /* cats */
 .cats { background: var(--stage); color: var(--on-stage); padding: clamp(5rem, 10vw, 8.5rem) 0 clamp(3rem, 6vw, 5rem); overflow: clip; }
 .cats h2 { padding: 0 var(--edge); }
-.lineup { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); padding: 0 calc(var(--edge) * .6); margin-top: clamp(4rem, 9vw, 8rem); }
+.lineup { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); row-gap: 1.2rem; padding: 0 calc(var(--edge) * .6); margin-top: clamp(4rem, 9vw, 8rem); }
 .pet { position: relative; height: clamp(8.5rem, 13vw, 14rem); padding: 0; border: 0; background: none; color: inherit; cursor: pointer; text-decoration: none; }
 .pet canvas { position: absolute; left: 50%; bottom: -8%; width: 23vw; height: 23vw; margin-left: -11.5vw; pointer-events: none; transform-origin: 50% 64%; transition: scale .35s cubic-bezier(.3, 1.5, .5, 1); }
 .pet[aria-pressed=true] canvas { scale: 1.16; }

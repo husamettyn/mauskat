@@ -13,7 +13,7 @@ from transpile import convert
 from mauskat.characters import load_all
 from mauskat.engine import LEFT, MIDDLE, RIGHT, Cat
 from mauskat.home import Home, furnish
-from mauskat.rig import build
+from mauskat.rig import SPECIES, build
 from mauskat.yarn import Yarn
 
 # (frames, dx, dy, buttons)
@@ -123,6 +123,43 @@ console.log(JSON.stringify(out));"""
             self.assertLess(max(abs(p - q) for p, q in zip(a, b)), 1e-5, i)
             seen.add(m1)
         self.assertTrue({"sit", "run", "carry", "nap", "eat"} <= seen, seen)
+
+    def test_same_animals(self):
+        """Every other animal's body comes out the same on the site: hops, flippers, wings and wagging tails."""
+        js = convert(*(os.path.join(ROOT, "mauskat", f) for f in ("engine.py", "yarn.py", "home.py", "rig.py"))) + """
+const {plan, shape, kinds} = JSON.parse(require('fs').readFileSync(0, 'utf8')), {Cat, build} = globalThis.Engine;
+const all = {};
+for (const kind of kinds) {
+  const c = new Cat(); c.nap_after = 5; let n = 0, x = 400, y = 300;
+  c.rng = {random() { n = (n * 73 + 41) % 101; return n / 101; }, uniform(a, b) { return a + (b - a) * this.random(); }};
+  const out = all[kind] = [];
+  for (const [k, dx, dy, b] of plan) {
+    for (let i = 0; i < k; i++) { x += dx; y += dy; c.update(1 / 60, [x, y], b); }
+    const g = build(c, shape, kind), r = [...g.neck, ...g.axis, ...g.shadow];
+    for (const [a, ra, b2, rb] of g.prims) r.push(...a, ra, ...b2, rb);
+    out.push(r);
+  }
+}
+console.log(JSON.stringify(all));"""
+        shape, kinds = load_all()["tekir"]["shape"], [k for k in SPECIES if k != "cat"]
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+            f.write(js)
+        try:
+            r = subprocess.run(["node", f.name], input=json.dumps(dict(plan=PLAN, shape=shape, kinds=kinds)), capture_output=True, text=True)
+        finally:
+            os.remove(f.name)
+        self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+        got = json.loads(r.stdout)
+        for kind in kinds:
+            cat, x, y = Cat(), 400, 300
+            cat.rng, cat.nap_after = Flat(), 5
+            for i, (n, dx, dy, b) in enumerate(PLAN):
+                for _ in range(n):
+                    x, y = x + dx, y + dy
+                    cat.update(1 / 60, (x, y), b)
+                g = build(cat, shape, kind)
+                mine = [*g["neck"], *g["axis"], *g["shadow"]] + [v for a, ra, b2, rb in g["prims"] for v in (*a, ra, *b2, rb)]
+                self.assertLess(max(abs(p - q) for p, q in zip(mine, got[kind][i])), 1e-5, (kind, i))
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from mauskat.characters import DEFAULT, NATURAL, load, load_all, pack, parse, slugify, surprise
 from mauskat.engine import Cat
-from mauskat.rig import build
+from mauskat.rig import SPECIES, build
 
 FILES = sorted(glob.glob(os.path.join(ROOT, "characters", "*")))
 
@@ -34,8 +34,21 @@ class T(unittest.TestCase):
             cat = Cat(seed=1)
             for i in range(200):
                 cat.update(1 / 60, (i * 6, 0))
-                for a, ra, b, rb in build(cat, c["shape"])["prims"]:
+                for a, ra, b, rb in build(cat, c["shape"], c["species"])["prims"]:
                     self.assertTrue(all(abs(v) < 110 for v in (*a, ra, *b, rb)), c["slug"])
+
+    def test_every_animal_has_a_voice(self):
+        """Each other animal answers clicks and calls with its own recordings, and they are credited."""
+        audio = os.path.join(ROOT, "mauskat", "audio")
+        with open(os.path.join(audio, "CREDITS.md"), encoding="utf-8") as f:
+            credits = f.read()
+        for species in SPECIES:
+            if species != "cat":
+                for kind in ("meow", "chirp"):
+                    self.assertTrue(os.path.exists(os.path.join(audio, f"{species}-{kind}-1.wav")), (species, kind))
+                self.assertIn(f"- {species}:", credits)
+        self.assertEqual(parse("sample", dict(name="Ayı", motto="Too big.", author="husamettyn", species="bear",
+                                              colors=load_all()[DEFAULT]["colors"]))[1][:1], ["species: must be one of " + ", ".join(SPECIES)])
 
     def test_bad_files_are_explained(self):
         with open(os.path.join(ROOT, "characters", DEFAULT + ".json"), encoding="utf-8") as f:

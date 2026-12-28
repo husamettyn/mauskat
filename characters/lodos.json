@@ -1,0 +1,26 @@
+{
+  "name": "Lodos",
+  "motto": "Barks at every click, then wants a fish.",
+  "author": "husamettyn",
+  "species": "sealion",
+  "colors": {
+    "fur": "#6e5748",
+    "shade": "#5a463a",
+    "belly": "#8d735f",
+    "mark": "#514036",
+    "collar": "#f0b429",
+    "eyes": "#1d1816",
+    "stage": "#3f7fbf"
+  },
+  "shape": {
+    "head": 0.95,
+    "body": 1.25,
+    "ear_length": 0.5,
+    "tail_length": 0.2
+  },
+  "pattern": {
+    "stripes": 0,
+    "socks": 0,
+    "tail_tip": "none"
+  }
+}

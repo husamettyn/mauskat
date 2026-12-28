@@ -10,18 +10,19 @@ from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QColorDialog, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
                                QLineEdit, QPushButton, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 
-from .characters import NATURAL, PATTERN, SHAPE, finish, parse, slugify, surprise, text
+from .characters import NATURAL, PATTERN, SHAPE, SPECIES, finish, parse, slugify, surprise, text
 from .draw import INK
 from .settings import CAST, DRAFT, OWN
 from .widgets import AMBER, TEAL, label
 
 REPO = "https://github.com/husamettyn/mauskat"
-WELLS = (("fur", "Fur"), ("belly", "Belly"), ("mark", "Markings"), ("patch", "Patches"), ("eyes", "Eyes"), ("eyes2", "Other eye"), ("collar", "Collar"))
+WELLS = (("fur", "Fur"), ("belly", "Belly"), ("mark", "Markings"), ("patch", "Patches"), ("eyes", "Eyes"), ("eyes2", "Other eye"), ("collar", "Collar"), ("horn", "Beak"))
 COAT = (("stripes", "Stripes"), ("rings", "Tail rings"), ("mask", "White face"), ("socks", "Socks"), ("patches", "Patches"), ("crown", "Van cap"),
         ("points", "Siamese"), ("spots", "Spots"))
 FORM = (("head", "Head"), ("body", "Tummy"), ("ear_length", "Ear length"), ("ear_width", "Ear width"), ("ear_round", "Round ears"),
         ("tail_length", "Tail length"), ("tail_width", "Tail width"), ("tail_fluff", "Fluffy tail"))
 TIP_NAMES = dict(mark="Like the markings", belly="Like the belly", none="Like the fur")
+ANIMALS = dict(cat="Cat", dog="Dog", fox="Fox", rabbit="Rabbit", sealion="Sea lion", penguin="Penguin")
 PLAIN = {"collar": "The collar has nearly the same colour as the fur.", "eyes": "The eyes get lost in the fur."}
 
 
@@ -125,7 +126,7 @@ class Maker(QWidget):
         row.setContentsMargins(2, 2, 2, 2)
         row.setSpacing(2)
         self.tabs, self.stack = QButtonGroup(self), QStackedWidget()
-        for i, (text_, page) in enumerate((("Colours", self._colours()), ("Coat", self._coat()), ("Shape", self._sliders("shape", FORM)))):
+        for i, (text_, page) in enumerate((("Colours", self._colours()), ("Coat", self._coat()), ("Shape", self._shape()))):
             b = QPushButton(text_)
             b.setObjectName("seg")
             b.setCheckable(True)
@@ -218,6 +219,25 @@ class Maker(QWidget):
         grid.setColumnStretch(4, 1)
         return page
 
+    def _shape(self):
+        page = self._sliders("shape", FORM)
+        grid = page.layout()
+        row = grid.rowCount()
+        grid.addWidget(label("Animal"), row, 0)
+        self.kind = QComboBox()
+        self.kind.setAccessibleName("Animal")
+        for k in SPECIES:
+            self.kind.addItem(ANIMALS[k], k)
+        self.kind.currentIndexChanged.connect(lambda _: self.become(self.kind.currentData()))
+        grid.addWidget(self.kind, row, 1)
+        return page
+
+    def become(self, species):
+        if self.filling or not self.cat:
+            return
+        self.cat["species"] = species
+        self.update_cat()
+
     def _coat(self):
         page = self._sliders("pattern", COAT)
         grid = page.layout()
@@ -234,7 +254,7 @@ class Maker(QWidget):
     def begin(self, coat, edit):
         """Starts from the cat called coat; with edit it is changed itself, otherwise a new one is made."""
         self.slug = coat if edit else None
-        self.cat = copy.deepcopy({k: CAST[coat][k] for k in ("name", "motto", "author", "colors", "shape", "pattern")})
+        self.cat = copy.deepcopy({k: CAST[coat][k] for k in ("name", "motto", "author", "species", "colors", "shape", "pattern")})
         if not edit:
             self.cat.update(name="", motto="", author="local")
         self.name.setText(self.cat["name"])
@@ -250,6 +270,7 @@ class Maker(QWidget):
         for (group, key), (s, lo, hi) in self.sliders.items():
             s.setValue(round(100 * (self.cat[group][key] - lo) / (hi - lo)))
         self.tip.setCurrentIndex(self.tip.findData(self.cat["pattern"]["tail_tip"]))
+        self.kind.setCurrentIndex(self.kind.findData(self.cat.get("species", "cat")))
         self.filling = False
         self.update_cat()
 
@@ -257,6 +278,7 @@ class Maker(QWidget):
         """Shows the draft on the stage and says what still stands in the way of saving it."""
         for key, w in self.wells.items():
             w.colour = self.cat["colors"][key]
+            w.setVisible(key != "horn" or self.cat.get("species") == "penguin")
             w.update()
         Maker.revision += 1
         c, errors = self.checked()
@@ -290,7 +312,7 @@ class Maker(QWidget):
 
     def paint(self, key, colour):
         c = self.cat["colors"]
-        for lead, other in (("eyes", "eyes2"), ("mark", "patch")):
+        for lead, other in (("eyes", "eyes2"), ("mark", "patch"), ("collar", "horn")):
             if key == lead and c[other] == c[lead]:
                 c[other] = colour
         c[key] = colour

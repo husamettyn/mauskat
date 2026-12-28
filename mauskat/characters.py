@@ -7,9 +7,11 @@ import os
 import re
 import unicodedata
 
+from .rig import SPECIES, kind_of
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLORS = ("fur", "shade", "belly", "mark", "collar", "eyes", "stage")
-EXTRA = {"patch": "mark", "eyes2": "eyes"}       # optional colours, and the one each of them follows when left out
+EXTRA = {"patch": "mark", "eyes2": "eyes", "horn": "collar"}       # optional colours, and the one each of them follows when left out
 SHAPE = {                        # field: (default, min, max)
     "head": (1, .85, 1.15), "body": (1, .85, 1.3),
     "ear_length": (1, .5, 1.8), "ear_width": (1, .7, 1.3), "ear_round": (0, 0, 1),
@@ -105,7 +107,10 @@ def slugify(name):
 def pack(c):
     """The other way round from parse(): what goes into the file, without everything that is at its default."""
     colors = {k: v for k, v in c["colors"].items() if k not in EXTRA or v != c["colors"][EXTRA[k]]}
-    out = dict(name=c["name"], motto=c["motto"], author=c["author"], colors=colors)
+    out = dict(name=c["name"], motto=c["motto"], author=c["author"])
+    if c["species"] != "cat":
+        out["species"] = c["species"]
+    out["colors"] = colors
     for name, spec in (("shape", SHAPE), ("pattern", PATTERN)):
         changed = {k: round(c[name][k], 2) for k in spec if abs(c[name][k] - spec[k][0]) > .004}
         if name == "pattern" and c[name]["tail_tip"] != "mark":
@@ -140,8 +145,11 @@ def parse(slug, raw):
         errors.append(f"file name: lowercase letters, digits and dashes, 2-24 characters ({slug!r})")
     if not isinstance(raw, dict):
         return None, ["the file must be a JSON object"]
-    errors += [f"unknown field: {k}" for k in raw if k not in ("name", "motto", "author", "colors", "shape", "pattern")]
-    c = {"slug": slug}
+    errors += [f"unknown field: {k}" for k in raw if k not in ("name", "motto", "author", "species", "colors", "shape", "pattern")]
+    c = {"slug": slug, "species": raw.get("species", "cat")}
+    if c["species"] not in SPECIES:
+        errors.append(f"species: must be one of {', '.join(SPECIES)}")
+        c["species"] = "cat"
     for k, hi in (("name", 16), ("motto", 48), ("author", 39)):
         v = raw.get(k)
         if not isinstance(v, str) or not v.strip() or len(v) > hi or any(x in v for x in "<>\n\r"):
@@ -192,7 +200,7 @@ def load(path):
 
 
 def load_all(*extra):
-    """Tekir first, the rest by name. A broken file is skipped so it can never stop the app from starting."""
+    """Tekir first, the other cats by name, then the other animals. A broken file is skipped so it can never stop the app."""
     out = {}
     for d in (folder(), *extra):
         if not os.path.isdir(d):
@@ -202,12 +210,12 @@ def load_all(*extra):
                 c, errors = load(os.path.join(d, f))
                 if c and not errors:
                     out.setdefault(c["slug"], c)
-    return dict(sorted(out.items(), key=lambda kv: (kv[0] != DEFAULT, kv[1]["name"])))
+    return dict(sorted(out.items(), key=lambda kv: (kv[0] != DEFAULT, kv[1]["species"] != "cat", kv[1]["name"])))
 
 
 def uniforms(c):
     """Shape and pattern numbers in the layout the shader expects."""
-    b, d = c["shape"], c["pattern"]
-    return dict(shape=(b["head"], b["ear_length"], b["ear_width"], b["tail_length"]),
+    b, d, k = c["shape"], c["pattern"], kind_of(c.get("species", "cat"))
+    return dict(kind=(k["snout"], k["beak"], k["whisk"], 1 if k["droop"] or k["ear"] < .5 else 0), shape=(b["head"], b["ear_length"], b["ear_width"], b["tail_length"]),
                 pat=(d["stripes"], d["spots"], d["mask"], d["socks"]),
                 pat2=(d["rings"], TIPS.index(d["tail_tip"]), 1, 4), pat3=(d["patches"], d["crown"], d["points"], 0))

@@ -1,0 +1,29 @@
+{
+  "name": "Ponpon",
+  "motto": "Thumps the desk when you scroll too fast.",
+  "author": "husamettyn",
+  "species": "rabbit",
+  "colors": {
+    "fur": "#b99d84",
+    "shade": "#9f836b",
+    "belly": "#f7f0e7",
+    "mark": "#8b7262",
+    "collar": "#d64f73",
+    "eyes": "#3b2a24",
+    "stage": "#8fcfca"
+  },
+  "shape": {
+    "ear_length": 1.8,
+    "ear_width": 0.92,
+    "ear_round": 0.7,
+    "body": 1.2,
+    "tail_width": 1.6,
+    "tail_fluff": 1
+  },
+  "pattern": {
+    "stripes": 0,
+    "socks": 1,
+    "mask": 0.3,
+    "tail_tip": "belly"
+  }
+}
